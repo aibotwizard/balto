@@ -174,14 +174,30 @@ func TestModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	direct := 0
-	for _, line := range strings.Split(string(gomod), "\n") {
-		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "require "))
-		if line == "" || strings.HasPrefix(line, "//") || strings.HasPrefix(line, "module") || strings.HasPrefix(line, "go ") || line == "(" || line == ")" || strings.HasSuffix(line, "// indirect") {
+	inRequire := false
+	for _, raw := range strings.Split(string(gomod), "\n") {
+		line := strings.TrimSpace(raw)
+		var dep string
+		switch {
+		case line == "require (":
+			inRequire = true
+			continue
+		case inRequire && line == ")":
+			inRequire = false
+			continue
+		case inRequire:
+			dep = line
+		case strings.HasPrefix(line, "require "):
+			dep = strings.TrimSpace(strings.TrimPrefix(line, "require "))
+		default:
+			continue
+		}
+		if dep == "" || strings.HasPrefix(dep, "//") || strings.HasSuffix(dep, "// indirect") {
 			continue
 		}
 		direct++
-		if !strings.HasPrefix(line, "modernc.org/sqlite ") {
-			t.Errorf("go.mod requires %q: the only approved module is modernc.org/sqlite", line)
+		if !strings.HasPrefix(dep, "modernc.org/sqlite ") {
+			t.Errorf("go.mod requires %q: the only approved module is modernc.org/sqlite", dep)
 		}
 	}
 	if direct != 1 {
