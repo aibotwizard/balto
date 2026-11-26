@@ -21,8 +21,8 @@ const doc = parse(readFileSync(contract, 'utf8'));
 const schemas = JSON.stringify({ $id: 'balto', components: { schemas: doc.components.schemas } }, null, 2) + '\n';
 
 const outputs = [
-  ['backend/src/http/generated/api.ts', types],
-  ['backend/src/http/generated/schemas.json', schemas],
+  // The Go server validates request bodies and the use-case tests check answers against these schemas.
+  ['internal/contract/schemas.json', schemas],
   ['app/src/api/api.ts', types],
   ['extension/src/api/api.ts', types],
   // The extension cannot import JSON in its service worker, and cannot compile a schema with eval.

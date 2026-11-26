@@ -184,24 +184,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/auth/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Which identity provider this installation uses, and what the web app needs to open it. */
-        get: operations["signInOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/auth/identity": {
+    "/api/app/teams": {
         parameters: {
             query?: never;
             header?: never;
@@ -210,15 +193,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Starts a session from the identity provider's proof of a verified address (UC-02, UC-18, UC-19). Balto stores no proof. */
-        post: operations["enterWithProof"];
+        /** @description Creates a team (UC-18). Anyone who can reach the server may, unless the server was started with --allow-create=false. The answer holds the creator's member token and the join link, shown here and kept by the device. */
+        post: operations["createTeam"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/app/auth/code/start": {
+    "/api/app/join/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -227,15 +210,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Mails a six-digit sign-in code to the address (UC-02 A8). The answer is the same whether or not the address belongs to a team. One code a minute and five an hour per address, counting name+tag@ as name@ (UC-02 E3); none for 24 hours after ten wrong tries (UC-02 E8); ten an hour per network address (UC-02 E9); 200 a day for the whole installation (UC-02 E3). */
-        post: operations["startSignInCode"];
+        /** @description The team a join link opens (UC-02). A wrong, old or unknown link answers 404 without saying whether the team exists. */
+        post: operations["previewJoin"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/app/auth/code/verify": {
+    "/api/app/join": {
         parameters: {
             query?: never;
             header?: never;
@@ -244,15 +227,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Starts a session from the code mailed to the address (UC-02 A8). The code works once, for ten minutes, and stops working after five wrong tries. Balto stores only its hash. A network address that typed 20 wrong codes in an hour is refused with 429 (UC-02 E9). */
-        post: operations["enterWithCode"];
+        /** @description Joins a team through its link (UC-02). Whoever has the link joins at once. */
+        post: operations["joinTeam"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/app/auth/signout": {
+    "/api/app/device": {
         parameters: {
             query?: never;
             header?: never;
@@ -261,7 +244,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["signOut"];
+        /** @description Opens Balto on another device for the member who made the device link (UC-27 A1). The link works once, for 15 minutes. */
+        post: operations["useDeviceLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -284,7 +268,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/teams": {
+    "/api/app/session/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -293,39 +277,58 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["createTeam"];
+        /** @description Forgets this device: its member token stops working. The member stays in the team. */
+        post: operations["endSession"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/app/invites/{invite}": {
+    "/api/app/leave": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getInvite"];
+        get?: never;
         put?: never;
+        /** @description Leaves the team (UC-20 A6): the member is removed and every token of theirs stops working. The last admin cannot leave while others are in the team. */
+        post: operations["leaveTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/device-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A one-time link that opens Balto on another device as the same member (UC-27 A1). Valid 15 minutes. */
+        post: operations["createDeviceLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["putAvatar"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/join": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["joinTeam"];
         delete?: never;
         options?: never;
         head?: never;
@@ -380,7 +383,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/team/invite-link": {
+    "/api/app/team/join-link": {
         parameters: {
             query?: never;
             header?: never;
@@ -389,9 +392,9 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Revokes the active link and creates a new one. The link is shown once. */
-        post: operations["createInviteLink"];
-        delete: operations["revokeInviteLink"];
+        /** @description Replaces the join link (UC-19 A2, admins only). The old link stops working; members already in are not affected. */
+        post: operations["rotateJoinLink"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -423,26 +426,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description An admin removes a member (UC-20 A5). Every token of theirs stops working. */
+        delete: operations["removeMember"];
         options?: never;
         head?: never;
         patch: operations["patchMember"];
-        trace?: never;
-    };
-    "/api/app/members/{id}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["decideJoinRequest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/app/tokens": {
@@ -1255,6 +1243,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/avatars/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A member's picture. The id is random and unguessable, so an img tag can load it without a token. */
+        get: operations["getAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1412,99 +1417,73 @@ export interface components {
             }[];
             rights: ("sync" | "read")[];
         };
-        AuthOptions: {
-            /**
-             * @description dev exists only on a local run and in the emulator
-             * @enum {string}
-             */
-            identity: "firebase" | "dev";
-            /** @description Whether Balto can mail a sign-in code here (UC-02 A8). False when no mail relay is configured */
-            code: boolean;
-            /** @description Present when "Continue with Microsoft" is set up (UC-02 A7). The tenant is the company's own directory. */
-            microsoft?: {
-                tenant: string;
-            };
-            /** @description What the web app needs to open Firebase Authentication. None of it is a secret. */
-            firebase?: {
-                apiKey: string;
-                authDomain: string;
-                projectId: string;
-            };
-        };
-        AuthIdentity: {
-            /** @description The ID token Firebase Authentication gave the web app */
-            proof: string;
-            /** @enum {string} */
-            purpose: "sign_in" | "create_team" | "join";
-            invite?: string;
-            firstName?: string;
-            lastName?: string;
-        };
-        AuthCodeStart: {
-            email: string;
-        };
-        AuthCodeSent: {
-            sent: boolean;
-            resendAfterSeconds: number;
-            validMinutes: number;
-        };
-        AuthCodeVerify: {
-            email: string;
-            /** @description The six digits mailed to the address */
-            code: string;
-            /** @enum {string} */
-            purpose: "sign_in" | "create_team" | "join";
-            invite?: string;
-            firstName?: string;
-            lastName?: string;
-        };
-        SignOut: {
-            everywhere?: boolean;
-        };
         SessionInfo: {
             /** @enum {string} */
-            state: "member" | "waiting_for_approval" | "verified";
-            member?: components["schemas"]["Member"];
-            team?: {
+            state: "member";
+            member: components["schemas"]["Member"];
+            team: {
                 id: string;
                 name: string;
-            };
-            /** @description A verified address that has no member yet */
-            verified?: {
-                email: string;
-                /** @enum {string} */
-                purpose: "create_team" | "join";
-                firstName?: string;
-                lastName?: string;
-                teamName?: string;
-                suggestedDomain?: string;
             };
         };
         TeamCreate: {
             name: string;
-            firstName?: string;
-            lastName?: string;
-            allowedEmailDomains: string[];
-        };
-        TeamCreated: {
-            team: components["schemas"]["Team"];
-            inviteLink: components["schemas"]["InviteLinkCreated"];
-        };
-        InviteInfo: {
-            teamName: string;
-            allowedEmailDomains: string[];
-        };
-        JoinInput: {
             firstName: string;
             lastName: string;
+            avatar?: components["schemas"]["AvatarInput"];
         };
-        JoinDecision: {
-            approve: boolean;
+        /** @description What a device keeps after creating or joining a team. The member token is shown here only. */
+        AccessGranted: {
+            team: {
+                id: string;
+                name: string;
+            };
+            member: components["schemas"]["Member"];
+            /** @description Starts with bm_ */
+            memberToken: string;
+            /** @description Null after a device link */
+            joinLink: string | null;
+        };
+        JoinPreviewInput: {
+            teamId: string;
+            secret: string;
+        };
+        JoinPreview: {
+            teamName: string;
+            memberCount: number;
+        };
+        JoinInput: {
+            teamId: string;
+            secret: string;
+            firstName: string;
+            lastName: string;
+            avatar?: components["schemas"]["AvatarInput"];
+        };
+        DeviceInput: {
+            teamId: string;
+            secret: string;
+        };
+        DeviceLink: {
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        JoinLink: {
+            joinLink: string;
+            /** Format: date-time */
+            changedAt: string;
+        };
+        /** @description A picture resized by the browser to 128 by 128. At most 64 KB once decoded; the type is checked by its first bytes. remove true takes the picture away. */
+        AvatarInput: {
+            /** @enum {string} */
+            mime?: "image/png" | "image/jpeg" | "image/webp";
+            /** @description Base64 of the picture */
+            data?: string;
+            remove?: boolean;
         };
         Team: {
             id: string;
             name: string;
-            allowedEmailDomains: string[];
             gitlabUrl: string | null;
             jiraUrl: string | null;
             aiReviewerUsername: string | null;
@@ -1517,19 +1496,14 @@ export interface components {
                 /** @description The proposing member's name */
                 proposedBy: string;
             } | null;
-            /** @description The settings of the active link. The link itself is shown once, when created. */
-            inviteLink: {
-                /** Format: date-time */
-                expiresAt: string;
-                /** @description Null means all of the team's projects */
-                defaultProjectIds: string[] | null;
-            } | null;
-            /** @description Members whose address no longer matches an allowed domain (admins only) */
-            domainMismatches?: string[];
+            /**
+             * Format: date-time
+             * @description When the join link was last made. A device whose saved link is older holds a link that no longer works
+             */
+            joinLinkChangedAt: string;
         };
         TeamPatch: {
             name?: string;
-            allowedEmailDomains?: string[];
             aiReviewerUsername?: string | null;
             /** @enum {string} */
             whoMayAddProjects?: "any_member" | "admins_only";
@@ -1551,15 +1525,6 @@ export interface components {
         ProposalDecision: {
             confirm: boolean;
         };
-        InviteLinkInput: {
-            expiresInDays?: number;
-            defaultProjectIds?: string[] | null;
-        };
-        InviteLinkCreated: {
-            url: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
         /** @description A member as teammates see them. No speed numbers, no reason for time off. */
         Member: {
             id: string;
@@ -1568,8 +1533,9 @@ export interface components {
             /** @enum {string} */
             role: "admin" | "member";
             /** @enum {string} */
-            status: "waiting_for_approval" | "active" | "removed";
-            email: string;
+            status: "active" | "removed";
+            /** @description /avatars/<id> */
+            avatarUrl: string | null;
             gitlabUsername: string | null;
             projectIds: string[];
             extensionConnected: boolean;
@@ -2822,155 +2788,6 @@ export interface operations {
             409: components["responses"]["Refused"];
         };
     };
-    signInOptions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The identity provider */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthOptions"];
-                };
-            };
-        };
-    };
-    enterWithProof: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AuthIdentity"];
-            };
-        };
-        responses: {
-            /** @description The address is verified and a session started */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionInfo"];
-                };
-            };
-            400: components["responses"]["Refused"];
-            401: components["responses"]["Refused"];
-            404: components["responses"]["Refused"];
-            409: components["responses"]["Refused"];
-        };
-    };
-    startSignInCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AuthCodeStart"];
-            };
-        };
-        responses: {
-            /** @description The code was mailed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthCodeSent"];
-                };
-            };
-            400: components["responses"]["Refused"];
-            429: components["responses"]["Refused"];
-            503: components["responses"]["Refused"];
-        };
-    };
-    enterWithCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AuthCodeVerify"];
-            };
-        };
-        responses: {
-            /** @description The code is right and a session started */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionInfo"];
-                };
-            };
-            400: components["responses"]["Refused"];
-            401: components["responses"]["Refused"];
-            404: components["responses"]["Refused"];
-            409: components["responses"]["Refused"];
-            429: components["responses"]["Refused"];
-        };
-    };
-    signOut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SignOut"];
-            };
-        };
-        responses: {
-            /** @description Signed out */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ok"];
-                };
-            };
-        };
-    };
-    getSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Who is signed in */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionInfo"];
-                };
-            };
-            401: components["responses"]["Refused"];
-        };
-    };
     createTeam: {
         parameters: {
             query?: never;
@@ -2984,39 +2801,46 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The team, its admin and its invite link */
+            /** @description The team, its first admin, a member token and the join link */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TeamCreated"];
+                    "application/json": components["schemas"]["AccessGranted"];
                 };
             };
             400: components["responses"]["Refused"];
+            403: components["responses"]["Refused"];
+            409: components["responses"]["Refused"];
+            429: components["responses"]["Refused"];
         };
     };
-    getInvite: {
+    previewJoin: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                invite: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinPreviewInput"];
+            };
+        };
         responses: {
-            /** @description The team the link invites to */
+            /** @description The team the link opens */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InviteInfo"];
+                    "application/json": components["schemas"]["JoinPreview"];
                 };
             };
+            400: components["responses"]["Refused"];
             404: components["responses"]["Refused"];
+            429: components["responses"]["Refused"];
         };
     };
     joinTeam: {
@@ -3032,7 +2856,58 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Joined, or waiting for approval */
+            /** @description The new member, its member token and the link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessGranted"];
+                };
+            };
+            400: components["responses"]["Refused"];
+            404: components["responses"]["Refused"];
+            409: components["responses"]["Refused"];
+            429: components["responses"]["Refused"];
+        };
+    };
+    useDeviceLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceInput"];
+            };
+        };
+        responses: {
+            /** @description A new member token for the same member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessGranted"];
+                };
+            };
+            400: components["responses"]["Refused"];
+            404: components["responses"]["Refused"];
+            429: components["responses"]["Refused"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whose member token this is */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3041,7 +2916,97 @@ export interface operations {
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
+            401: components["responses"]["Refused"];
+        };
+    };
+    endSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            401: components["responses"]["Refused"];
+        };
+    };
+    leaveTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            401: components["responses"]["Refused"];
+            409: components["responses"]["Refused"];
+        };
+    };
+    createDeviceLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link, shown once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceLink"];
+                };
+            };
+            401: components["responses"]["Refused"];
+        };
+    };
+    putAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarInput"];
+            };
+        };
+        responses: {
+            /** @description The member with the new picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"];
+                };
+            };
             400: components["responses"]["Refused"];
+            401: components["responses"]["Refused"];
         };
     };
     getTeam: {
@@ -3140,32 +3105,7 @@ export interface operations {
             403: components["responses"]["Refused"];
         };
     };
-    createInviteLink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InviteLinkInput"];
-            };
-        };
-        responses: {
-            /** @description The new link, shown once */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InviteLinkCreated"];
-                };
-            };
-            403: components["responses"]["Refused"];
-        };
-    };
-    revokeInviteLink: {
+    rotateJoinLink: {
         parameters: {
             query?: never;
             header?: never;
@@ -3174,15 +3114,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Revoked */
+            /** @description The new link */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ok"];
+                    "application/json": components["schemas"]["JoinLink"];
                 };
             };
+            403: components["responses"]["Refused"];
         };
     };
     listMembers: {
@@ -3203,6 +3144,31 @@ export interface operations {
                     "application/json": components["schemas"]["MemberList"];
                 };
             };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            403: components["responses"]["Refused"];
+            404: components["responses"]["Refused"];
+            409: components["responses"]["Refused"];
         };
     };
     patchMember: {
@@ -3230,34 +3196,6 @@ export interface operations {
                 };
             };
             400: components["responses"]["Refused"];
-            403: components["responses"]["Refused"];
-            404: components["responses"]["Refused"];
-        };
-    };
-    decideJoinRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JoinDecision"];
-            };
-        };
-        responses: {
-            /** @description Decided */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ok"];
-                };
-            };
             403: components["responses"]["Refused"];
             404: components["responses"]["Refused"];
         };
@@ -4648,6 +4586,31 @@ export interface operations {
                 };
             };
             403: components["responses"]["Refused"];
+        };
+    };
+    getAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                    "image/jpeg": unknown;
+                    "image/webp": unknown;
+                };
+            };
+            404: components["responses"]["Refused"];
         };
     };
 }

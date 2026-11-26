@@ -696,192 +696,19 @@ export const schemas = {
           }
         }
       },
-      "AuthOptions": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "identity",
-          "code"
-        ],
-        "properties": {
-          "identity": {
-            "type": "string",
-            "enum": [
-              "firebase",
-              "dev"
-            ],
-            "description": "dev exists only on a local run and in the emulator"
-          },
-          "code": {
-            "type": "boolean",
-            "description": "Whether Balto can mail a sign-in code here (UC-02 A8). False when no mail relay is configured"
-          },
-          "microsoft": {
-            "description": "Present when \"Continue with Microsoft\" is set up (UC-02 A7). The tenant is the company's own directory.",
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "tenant"
-            ],
-            "properties": {
-              "tenant": {
-                "type": "string"
-              }
-            }
-          },
-          "firebase": {
-            "description": "What the web app needs to open Firebase Authentication. None of it is a secret.",
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "apiKey",
-              "authDomain",
-              "projectId"
-            ],
-            "properties": {
-              "apiKey": {
-                "type": "string"
-              },
-              "authDomain": {
-                "type": "string"
-              },
-              "projectId": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      },
-      "AuthIdentity": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "proof",
-          "purpose"
-        ],
-        "properties": {
-          "proof": {
-            "type": "string",
-            "maxLength": 5000,
-            "description": "The ID token Firebase Authentication gave the web app"
-          },
-          "purpose": {
-            "type": "string",
-            "enum": [
-              "sign_in",
-              "create_team",
-              "join"
-            ]
-          },
-          "invite": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "firstName": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "lastName": {
-            "type": "string",
-            "maxLength": 100
-          }
-        }
-      },
-      "AuthCodeStart": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "email"
-        ],
-        "properties": {
-          "email": {
-            "type": "string",
-            "maxLength": 320
-          }
-        }
-      },
-      "AuthCodeSent": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "sent",
-          "resendAfterSeconds",
-          "validMinutes"
-        ],
-        "properties": {
-          "sent": {
-            "type": "boolean"
-          },
-          "resendAfterSeconds": {
-            "type": "integer"
-          },
-          "validMinutes": {
-            "type": "integer"
-          }
-        }
-      },
-      "AuthCodeVerify": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "email",
-          "code",
-          "purpose"
-        ],
-        "properties": {
-          "email": {
-            "type": "string",
-            "maxLength": 320
-          },
-          "code": {
-            "type": "string",
-            "maxLength": 20,
-            "description": "The six digits mailed to the address"
-          },
-          "purpose": {
-            "type": "string",
-            "enum": [
-              "sign_in",
-              "create_team",
-              "join"
-            ]
-          },
-          "invite": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "firstName": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "lastName": {
-            "type": "string",
-            "maxLength": 100
-          }
-        }
-      },
-      "SignOut": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "everywhere": {
-            "type": "boolean"
-          }
-        }
-      },
       "SessionInfo": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "state"
+          "state",
+          "member",
+          "team"
         ],
         "properties": {
           "state": {
             "type": "string",
             "enum": [
-              "member",
-              "waiting_for_approval",
-              "verified"
+              "member"
             ]
           },
           "member": {
@@ -902,39 +729,6 @@ export const schemas = {
                 "type": "string"
               }
             }
-          },
-          "verified": {
-            "description": "A verified address that has no member yet",
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "email",
-              "purpose"
-            ],
-            "properties": {
-              "email": {
-                "type": "string"
-              },
-              "purpose": {
-                "type": "string",
-                "enum": [
-                  "create_team",
-                  "join"
-                ]
-              },
-              "firstName": {
-                "type": "string"
-              },
-              "lastName": {
-                "type": "string"
-              },
-              "teamName": {
-                "type": "string"
-              },
-              "suggestedDomain": {
-                "type": "string"
-              }
-            }
           }
         }
       },
@@ -943,7 +737,8 @@ export const schemas = {
         "additionalProperties": false,
         "required": [
           "name",
-          "allowedEmailDomains"
+          "firstName",
+          "lastName"
         ],
         "properties": {
           "name": {
@@ -953,54 +748,94 @@ export const schemas = {
           },
           "firstName": {
             "type": "string",
+            "minLength": 1,
             "maxLength": 100
           },
           "lastName": {
             "type": "string",
+            "minLength": 1,
             "maxLength": 100
           },
-          "allowedEmailDomains": {
-            "type": "array",
-            "maxItems": 10,
-            "items": {
-              "type": "string",
-              "maxLength": 255
-            }
+          "avatar": {
+            "$ref": "#/components/schemas/AvatarInput"
           }
         }
       },
-      "TeamCreated": {
+      "AccessGranted": {
+        "description": "What a device keeps after creating or joining a team. The member token is shown here only.",
         "type": "object",
         "additionalProperties": false,
         "required": [
           "team",
-          "inviteLink"
+          "member",
+          "memberToken",
+          "joinLink"
         ],
         "properties": {
           "team": {
-            "$ref": "#/components/schemas/Team"
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
           },
-          "inviteLink": {
-            "$ref": "#/components/schemas/InviteLinkCreated"
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "memberToken": {
+            "type": "string",
+            "description": "Starts with bm_"
+          },
+          "joinLink": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null after a device link",
+            "which carries no join secret": null
           }
         }
       },
-      "InviteInfo": {
+      "JoinPreviewInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "teamId",
+          "secret"
+        ],
+        "properties": {
+          "teamId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "JoinPreview": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "teamName",
-          "allowedEmailDomains"
+          "memberCount"
         ],
         "properties": {
           "teamName": {
             "type": "string"
           },
-          "allowedEmailDomains": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "memberCount": {
+            "type": "integer"
           }
         }
       },
@@ -1008,10 +843,22 @@ export const schemas = {
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "teamId",
+          "secret",
           "firstName",
           "lastName"
         ],
         "properties": {
+          "teamId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
           "firstName": {
             "type": "string",
             "minLength": 1,
@@ -1021,17 +868,85 @@ export const schemas = {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "avatar": {
+            "$ref": "#/components/schemas/AvatarInput"
           }
         }
       },
-      "JoinDecision": {
+      "DeviceInput": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "approve"
+          "teamId",
+          "secret"
         ],
         "properties": {
-          "approve": {
+          "teamId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "DeviceLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "JoinLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "joinLink",
+          "changedAt"
+        ],
+        "properties": {
+          "joinLink": {
+            "type": "string"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AvatarInput": {
+        "description": "A picture resized by the browser to 128 by 128. At most 64 KB once decoded; the type is checked by its first bytes. remove true takes the picture away.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mime": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 90000,
+            "description": "Base64 of the picture"
+          },
+          "remove": {
             "type": "boolean"
           }
         }
@@ -1042,12 +957,11 @@ export const schemas = {
         "required": [
           "id",
           "name",
-          "allowedEmailDomains",
           "gitlabUrl",
           "jiraUrl",
           "aiReviewerUsername",
           "addressProposal",
-          "inviteLink",
+          "joinLinkChangedAt",
           "whoMayAddProjects"
         ],
         "properties": {
@@ -1056,12 +970,6 @@ export const schemas = {
           },
           "name": {
             "type": "string"
-          },
-          "allowedEmailDomains": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "gitlabUrl": {
             "type": "string",
@@ -1108,36 +1016,10 @@ export const schemas = {
               }
             }
           },
-          "inviteLink": {
-            "description": "The settings of the active link. The link itself is shown once, when created.",
-            "type": "object",
-            "nullable": true,
-            "additionalProperties": false,
-            "required": [
-              "expiresAt",
-              "defaultProjectIds"
-            ],
-            "properties": {
-              "expiresAt": {
-                "type": "string",
-                "format": "date-time"
-              },
-              "defaultProjectIds": {
-                "type": "array",
-                "nullable": true,
-                "description": "Null means all of the team's projects",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "domainMismatches": {
-            "description": "Members whose address no longer matches an allowed domain (admins only)",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "joinLinkChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the join link was last made. A device whose saved link is older holds a link that no longer works"
           }
         }
       },
@@ -1149,14 +1031,6 @@ export const schemas = {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
-          },
-          "allowedEmailDomains": {
-            "type": "array",
-            "maxItems": 10,
-            "items": {
-              "type": "string",
-              "maxLength": 255
-            }
           },
           "aiReviewerUsername": {
             "type": "string",
@@ -1234,41 +1108,6 @@ export const schemas = {
           }
         }
       },
-      "InviteLinkInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "expiresInDays": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 90
-          },
-          "defaultProjectIds": {
-            "type": "array",
-            "nullable": true,
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "InviteLinkCreated": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "url",
-          "expiresAt"
-        ],
-        "properties": {
-          "url": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "Member": {
         "description": "A member as teammates see them. No speed numbers, no reason for time off.",
         "type": "object",
@@ -1277,9 +1116,9 @@ export const schemas = {
           "id",
           "firstName",
           "lastName",
+          "avatarUrl",
           "role",
           "status",
-          "email",
           "gitlabUsername",
           "projectIds",
           "extensionConnected",
@@ -1306,13 +1145,15 @@ export const schemas = {
           "status": {
             "type": "string",
             "enum": [
-              "waiting_for_approval",
               "active",
               "removed"
             ]
           },
-          "email": {
-            "type": "string"
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "/avatars/<id>",
+            "or null for initials": null
           },
           "gitlabUsername": {
             "type": "string",

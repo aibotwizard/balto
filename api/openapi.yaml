@@ -11,10 +11,13 @@ info:
     diff, a file's content, a comment's text or a description's text, and unknown fields
     are refused.
 
-    **App API** (`/api/app`, tag `app`): called by the web app with a session cookie.
-    A token cannot call it. Every changing request must carry the header `X-Balto-Client`.
+    **App API** (`/api/app`, tag `app`): called by the web app with a member token in the
+    `Authorization: Bearer bm_…` header. An API token cannot call it. A member token is
+    received by creating a team, joining it through its link, or opening a device link.
 servers:
-  - url: https://balto-review.web.app
+  - url: http://127.0.0.1:5005
+security:
+  - member: []
 tags:
   - name: public
   - name: app
@@ -25,6 +28,7 @@ paths:
     get:
       tags: [system]
       operationId: health
+      security: []
       responses:
         '200':
           description: The API is up
@@ -204,116 +208,13 @@ paths:
         '409': { $ref: '#/components/responses/Refused' }
 
   # ------------------------------------------------------------------- app API
-  /api/app/auth/options:
-    get:
-      tags: [app]
-      operationId: signInOptions
-      description: Which identity provider this installation uses, and what the web app needs to open it.
-      responses:
-        '200':
-          description: The identity provider
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthOptions' }
-  /api/app/auth/identity:
-    post:
-      tags: [app]
-      operationId: enterWithProof
-      description: >-
-        Starts a session from the identity provider's proof of a verified address (UC-02, UC-18, UC-19).
-        Balto stores no proof.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AuthIdentity' }
-      responses:
-        '200':
-          description: The address is verified and a session started
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SessionInfo' }
-        '400': { $ref: '#/components/responses/Refused' }
-        '401': { $ref: '#/components/responses/Refused' }
-        '404': { $ref: '#/components/responses/Refused' }
-        '409': { $ref: '#/components/responses/Refused' }
-  /api/app/auth/code/start:
-    post:
-      tags: [app]
-      operationId: startSignInCode
-      description: >-
-        Mails a six-digit sign-in code to the address (UC-02 A8). The answer is the same whether or not
-        the address belongs to a team. One code a minute and five an hour per address, counting
-        name+tag@ as name@ (UC-02 E3); none for 24 hours after ten wrong tries (UC-02 E8); ten an
-        hour per network address (UC-02 E9); 200 a day for the whole installation (UC-02 E3).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AuthCodeStart' }
-      responses:
-        '200':
-          description: The code was mailed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthCodeSent' }
-        '400': { $ref: '#/components/responses/Refused' }
-        '429': { $ref: '#/components/responses/Refused' }
-        '503': { $ref: '#/components/responses/Refused' }
-  /api/app/auth/code/verify:
-    post:
-      tags: [app]
-      operationId: enterWithCode
-      description: >-
-        Starts a session from the code mailed to the address (UC-02 A8). The code works once, for ten
-        minutes, and stops working after five wrong tries. Balto stores only its hash. A network
-        address that typed 20 wrong codes in an hour is refused with 429 (UC-02 E9).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AuthCodeVerify' }
-      responses:
-        '200':
-          description: The code is right and a session started
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SessionInfo' }
-        '400': { $ref: '#/components/responses/Refused' }
-        '401': { $ref: '#/components/responses/Refused' }
-        '404': { $ref: '#/components/responses/Refused' }
-        '409': { $ref: '#/components/responses/Refused' }
-        '429': { $ref: '#/components/responses/Refused' }
-  /api/app/auth/signout:
-    post:
-      tags: [app]
-      operationId: signOut
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/SignOut' }
-      responses:
-        '200':
-          description: Signed out
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Ok' }
-  /api/app/session:
-    get:
-      tags: [app]
-      operationId: getSession
-      responses:
-        '200':
-          description: Who is signed in
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SessionInfo' }
-        '401': { $ref: '#/components/responses/Refused' }
   /api/app/teams:
     post:
       tags: [app]
       operationId: createTeam
+      security: []
+      description: >-
+        Creates a team (UC-18). Anyone who can reach the server may, unless the server was started with --allow-create=false. The answer holds the creator's member token and the join link, shown here and kept by the device.
       requestBody:
         required: true
         content:
@@ -321,28 +222,42 @@ paths:
             schema: { $ref: '#/components/schemas/TeamCreate' }
       responses:
         '200':
-          description: The team, its admin and its invite link
+          description: The team, its first admin, a member token and the join link
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TeamCreated' }
+              schema: { $ref: '#/components/schemas/AccessGranted' }
         '400': { $ref: '#/components/responses/Refused' }
-  /api/app/invites/{invite}:
-    get:
+        '403': { $ref: '#/components/responses/Refused' }
+        '409': { $ref: '#/components/responses/Refused' }
+        '429': { $ref: '#/components/responses/Refused' }
+  /api/app/join/preview:
+    post:
       tags: [app]
-      operationId: getInvite
-      parameters:
-        - { name: invite, in: path, required: true, schema: { type: string } }
+      operationId: previewJoin
+      security: []
+      description: >-
+        The team a join link opens (UC-02). A wrong, old or unknown link answers 404 without saying whether the team exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JoinPreviewInput' }
       responses:
         '200':
-          description: The team the link invites to
+          description: The team the link opens
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/InviteInfo' }
+              schema: { $ref: '#/components/schemas/JoinPreview' }
+        '400': { $ref: '#/components/responses/Refused' }
         '404': { $ref: '#/components/responses/Refused' }
+        '429': { $ref: '#/components/responses/Refused' }
   /api/app/join:
     post:
       tags: [app]
       operationId: joinTeam
+      security: []
+      description: >-
+        Joins a team through its link (UC-02). Whoever has the link joins at once.
       requestBody:
         required: true
         content:
@@ -350,11 +265,103 @@ paths:
             schema: { $ref: '#/components/schemas/JoinInput' }
       responses:
         '200':
-          description: Joined, or waiting for approval
+          description: The new member, its member token and the link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessGranted' }
+        '400': { $ref: '#/components/responses/Refused' }
+        '404': { $ref: '#/components/responses/Refused' }
+        '409': { $ref: '#/components/responses/Refused' }
+        '429': { $ref: '#/components/responses/Refused' }
+  /api/app/device:
+    post:
+      tags: [app]
+      operationId: useDeviceLink
+      security: []
+      description: >-
+        Opens Balto on another device for the member who made the device link (UC-27 A1). The link works once, for 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceInput' }
+      responses:
+        '200':
+          description: A new member token for the same member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessGranted' }
+        '400': { $ref: '#/components/responses/Refused' }
+        '404': { $ref: '#/components/responses/Refused' }
+        '429': { $ref: '#/components/responses/Refused' }
+  /api/app/session:
+    get:
+      tags: [app]
+      operationId: getSession
+      responses:
+        '200':
+          description: Whose member token this is
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SessionInfo' }
+        '401': { $ref: '#/components/responses/Refused' }
+  /api/app/session/end:
+    post:
+      tags: [app]
+      operationId: endSession
+      description: >-
+        Forgets this device: its member token stops working. The member stays in the team.
+      responses:
+        '200':
+          description: Ended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+        '401': { $ref: '#/components/responses/Refused' }
+  /api/app/leave:
+    post:
+      tags: [app]
+      operationId: leaveTeam
+      description: >-
+        Leaves the team (UC-20 A6): the member is removed and every token of theirs stops working. The last admin cannot leave while others are in the team.
+      responses:
+        '200':
+          description: Left
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+        '401': { $ref: '#/components/responses/Refused' }
+        '409': { $ref: '#/components/responses/Refused' }
+  /api/app/device-link:
+    post:
+      tags: [app]
+      operationId: createDeviceLink
+      description: >-
+        A one-time link that opens Balto on another device as the same member (UC-27 A1). Valid 15 minutes.
+      responses:
+        '200':
+          description: The link, shown once
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceLink' }
+        '401': { $ref: '#/components/responses/Refused' }
+  /api/app/me/avatar:
+    put:
+      tags: [app]
+      operationId: putAvatar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AvatarInput' }
+      responses:
+        '200':
+          description: The member with the new picture
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
         '400': { $ref: '#/components/responses/Refused' }
+        '401': { $ref: '#/components/responses/Refused' }
   /api/app/team:
     get:
       tags: [app]
@@ -413,32 +420,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Team' }
         '403': { $ref: '#/components/responses/Refused' }
-  /api/app/team/invite-link:
+  /api/app/team/join-link:
     post:
       tags: [app]
-      operationId: createInviteLink
-      description: Revokes the active link and creates a new one. The link is shown once.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/InviteLinkInput' }
+      operationId: rotateJoinLink
+      description: >-
+        Replaces the join link (UC-19 A2, admins only). The old link stops working; members already in are not affected.
       responses:
         '200':
-          description: The new link, shown once
+          description: The new link
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/InviteLinkCreated' }
+              schema: { $ref: '#/components/schemas/JoinLink' }
         '403': { $ref: '#/components/responses/Refused' }
-    delete:
-      tags: [app]
-      operationId: revokeInviteLink
-      responses:
-        '200':
-          description: Revoked
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Ok' }
   /api/app/members:
     get:
       tags: [app]
@@ -450,6 +444,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MemberList' }
   /api/app/members/{id}:
+    delete:
+      tags: [app]
+      operationId: removeMember
+      description: An admin removes a member (UC-20 A5). Every token of theirs stops working.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+        '403': { $ref: '#/components/responses/Refused' }
+        '404': { $ref: '#/components/responses/Refused' }
+        '409': { $ref: '#/components/responses/Refused' }
     patch:
       tags: [app]
       operationId: patchMember
@@ -467,25 +476,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Member' }
         '400': { $ref: '#/components/responses/Refused' }
-        '403': { $ref: '#/components/responses/Refused' }
-        '404': { $ref: '#/components/responses/Refused' }
-  /api/app/members/{id}/decision:
-    post:
-      tags: [app]
-      operationId: decideJoinRequest
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/JoinDecision' }
-      responses:
-        '200':
-          description: Decided
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Ok' }
         '403': { $ref: '#/components/responses/Refused' }
         '404': { $ref: '#/components/responses/Refused' }
   /api/app/tokens:
@@ -1377,16 +1367,33 @@ paths:
               schema: { $ref: '#/components/schemas/HolidayList' }
         '403': { $ref: '#/components/responses/Refused' }
 
+  /avatars/{id}:
+    get:
+      tags: [system]
+      operationId: getAvatar
+      security: []
+      description: A member's picture. The id is random and unguessable, so an img tag can load it without a token.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/webp: {}
+        '404': { $ref: '#/components/responses/Refused' }
+
 components:
   securitySchemes:
     token:
       type: http
       scheme: bearer
       description: A member's API token. It starts with `balto_`.
-    session:
-      type: apiKey
-      in: cookie
-      name: __session
+    member:
+      type: http
+      scheme: bearer
+      description: A member token, kept by the web app on the device. It starts with `bm_`.
   responses:
     Refused:
       description: The request was refused, with the reason
@@ -1642,75 +1649,12 @@ components:
           items: { type: string, enum: [sync, read] }
 
     # ------------------------------------------------------------------- access
-    AuthOptions:
-      type: object
-      additionalProperties: false
-      required: [identity, code]
-      properties:
-        identity: { type: string, enum: [firebase, dev], description: dev exists only on a local run and in the emulator }
-        code: { type: boolean, description: Whether Balto can mail a sign-in code here (UC-02 A8). False when no mail relay is configured }
-        microsoft:
-          description: Present when "Continue with Microsoft" is set up (UC-02 A7). The tenant is the company's own directory.
-          type: object
-          additionalProperties: false
-          required: [tenant]
-          properties:
-            tenant: { type: string }
-        firebase:
-          description: What the web app needs to open Firebase Authentication. None of it is a secret.
-          type: object
-          additionalProperties: false
-          required: [apiKey, authDomain, projectId]
-          properties:
-            apiKey: { type: string }
-            authDomain: { type: string }
-            projectId: { type: string }
-    AuthIdentity:
-      type: object
-      additionalProperties: false
-      required: [proof, purpose]
-      properties:
-        proof: { type: string, maxLength: 5000, description: The ID token Firebase Authentication gave the web app }
-        purpose: { type: string, enum: [sign_in, create_team, join] }
-        invite: { type: string, maxLength: 200 }
-        firstName: { type: string, maxLength: 100 }
-        lastName: { type: string, maxLength: 100 }
-    AuthCodeStart:
-      type: object
-      additionalProperties: false
-      required: [email]
-      properties:
-        email: { type: string, maxLength: 320 }
-    AuthCodeSent:
-      type: object
-      additionalProperties: false
-      required: [sent, resendAfterSeconds, validMinutes]
-      properties:
-        sent: { type: boolean }
-        resendAfterSeconds: { type: integer }
-        validMinutes: { type: integer }
-    AuthCodeVerify:
-      type: object
-      additionalProperties: false
-      required: [email, code, purpose]
-      properties:
-        email: { type: string, maxLength: 320 }
-        code: { type: string, maxLength: 20, description: The six digits mailed to the address }
-        purpose: { type: string, enum: [sign_in, create_team, join] }
-        invite: { type: string, maxLength: 200 }
-        firstName: { type: string, maxLength: 100 }
-        lastName: { type: string, maxLength: 100 }
-    SignOut:
-      type: object
-      additionalProperties: false
-      properties:
-        everywhere: { type: boolean }
     SessionInfo:
       type: object
       additionalProperties: false
-      required: [state]
+      required: [state, member, team]
       properties:
-        state: { type: string, enum: [member, waiting_for_approval, verified] }
+        state: { type: string, enum: [member] }
         member: { $ref: '#/components/schemas/Member' }
         team:
           type: object
@@ -1719,71 +1663,93 @@ components:
           properties:
             id: { type: string }
             name: { type: string }
-        verified:
-          description: A verified address that has no member yet
-          type: object
-          additionalProperties: false
-          required: [email, purpose]
-          properties:
-            email: { type: string }
-            purpose: { type: string, enum: [create_team, join] }
-            firstName: { type: string }
-            lastName: { type: string }
-            teamName: { type: string }
-            suggestedDomain: { type: string }
     TeamCreate:
       type: object
       additionalProperties: false
-      required: [name, allowedEmailDomains]
+      required: [name, firstName, lastName]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
-        firstName: { type: string, maxLength: 100 }
-        lastName: { type: string, maxLength: 100 }
-        allowedEmailDomains:
-          type: array
-          maxItems: 10
-          items: { type: string, maxLength: 255 }
-    TeamCreated:
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+        avatar: { $ref: '#/components/schemas/AvatarInput' }
+    AccessGranted:
+      description: What a device keeps after creating or joining a team. The member token is shown here only.
       type: object
       additionalProperties: false
-      required: [team, inviteLink]
+      required: [team, member, memberToken, joinLink]
       properties:
-        team: { $ref: '#/components/schemas/Team' }
-        inviteLink: { $ref: '#/components/schemas/InviteLinkCreated' }
-    InviteInfo:
+        team:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+        member: { $ref: '#/components/schemas/Member' }
+        memberToken: { type: string, description: Starts with bm_ }
+        joinLink: { type: string, nullable: true, description: Null after a device link, which carries no join secret }
+    JoinPreviewInput:
       type: object
       additionalProperties: false
-      required: [teamName, allowedEmailDomains]
+      required: [teamId, secret]
+      properties:
+        teamId: { type: string, minLength: 1, maxLength: 100 }
+        secret: { type: string, minLength: 1, maxLength: 200 }
+    JoinPreview:
+      type: object
+      additionalProperties: false
+      required: [teamName, memberCount]
       properties:
         teamName: { type: string }
-        allowedEmailDomains:
-          type: array
-          items: { type: string }
+        memberCount: { type: integer }
     JoinInput:
       type: object
       additionalProperties: false
-      required: [firstName, lastName]
+      required: [teamId, secret, firstName, lastName]
       properties:
+        teamId: { type: string, minLength: 1, maxLength: 100 }
+        secret: { type: string, minLength: 1, maxLength: 200 }
         firstName: { type: string, minLength: 1, maxLength: 100 }
         lastName: { type: string, minLength: 1, maxLength: 100 }
-    JoinDecision:
+        avatar: { $ref: '#/components/schemas/AvatarInput' }
+    DeviceInput:
       type: object
       additionalProperties: false
-      required: [approve]
+      required: [teamId, secret]
       properties:
-        approve: { type: boolean }
+        teamId: { type: string, minLength: 1, maxLength: 100 }
+        secret: { type: string, minLength: 1, maxLength: 200 }
+    DeviceLink:
+      type: object
+      additionalProperties: false
+      required: [url, expiresAt]
+      properties:
+        url: { type: string }
+        expiresAt: { type: string, format: date-time }
+    JoinLink:
+      type: object
+      additionalProperties: false
+      required: [joinLink, changedAt]
+      properties:
+        joinLink: { type: string }
+        changedAt: { type: string, format: date-time }
+    AvatarInput:
+      description: A picture resized by the browser to 128 by 128. At most 64 KB once decoded; the type is checked by its first bytes. remove true takes the picture away.
+      type: object
+      additionalProperties: false
+      properties:
+        mime: { type: string, enum: [image/png, image/jpeg, image/webp] }
+        data: { type: string, maxLength: 90000, description: Base64 of the picture }
+        remove: { type: boolean }
 
     # --------------------------------------------------------------------- team
     Team:
       type: object
       additionalProperties: false
-      required: [id, name, allowedEmailDomains, gitlabUrl, jiraUrl, aiReviewerUsername, addressProposal, inviteLink, whoMayAddProjects]
+      required: [id, name, gitlabUrl, jiraUrl, aiReviewerUsername, addressProposal, joinLinkChangedAt, whoMayAddProjects]
       properties:
         id: { type: string }
         name: { type: string }
-        allowedEmailDomains:
-          type: array
-          items: { type: string }
         gitlabUrl: { type: string, nullable: true }
         jiraUrl: { type: string, nullable: true }
         aiReviewerUsername: { type: string, nullable: true }
@@ -1797,32 +1763,12 @@ components:
             kind: { type: string, enum: [gitlab, jira] }
             address: { type: string }
             proposedBy: { type: string, description: The proposing member's name }
-        inviteLink:
-          description: The settings of the active link. The link itself is shown once, when created.
-          type: object
-          nullable: true
-          additionalProperties: false
-          required: [expiresAt, defaultProjectIds]
-          properties:
-            expiresAt: { type: string, format: date-time }
-            defaultProjectIds:
-              type: array
-              nullable: true
-              description: Null means all of the team's projects
-              items: { type: string }
-        domainMismatches:
-          description: Members whose address no longer matches an allowed domain (admins only)
-          type: array
-          items: { type: string }
+        joinLinkChangedAt: { type: string, format: date-time, description: When the join link was last made. A device whose saved link is older holds a link that no longer works }
     TeamPatch:
       type: object
       additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
-        allowedEmailDomains:
-          type: array
-          maxItems: 10
-          items: { type: string, maxLength: 255 }
         aiReviewerUsername: { type: string, maxLength: 255, nullable: true }
         whoMayAddProjects: { type: string, enum: [any_member, admins_only] }
     AddressesInput:
@@ -1851,36 +1797,20 @@ components:
       required: [confirm]
       properties:
         confirm: { type: boolean }
-    InviteLinkInput:
-      type: object
-      additionalProperties: false
-      properties:
-        expiresInDays: { type: integer, minimum: 1, maximum: 90 }
-        defaultProjectIds:
-          type: array
-          nullable: true
-          items: { type: string }
-    InviteLinkCreated:
-      type: object
-      additionalProperties: false
-      required: [url, expiresAt]
-      properties:
-        url: { type: string }
-        expiresAt: { type: string, format: date-time }
 
     # ------------------------------------------------------------------ members
     Member:
       description: A member as teammates see them. No speed numbers, no reason for time off.
       type: object
       additionalProperties: false
-      required: [id, firstName, lastName, role, status, email, gitlabUsername, projectIds, extensionConnected, extensionLastReportAt, problems]
+      required: [id, firstName, lastName, avatarUrl, role, status, gitlabUsername, projectIds, extensionConnected, extensionLastReportAt, problems]
       properties:
         id: { type: string }
         firstName: { type: string }
         lastName: { type: string }
         role: { type: string, enum: [admin, member] }
-        status: { type: string, enum: [waiting_for_approval, active, removed] }
-        email: { type: string }
+        status: { type: string, enum: [active, removed] }
+        avatarUrl: { type: string, nullable: true, description: /avatars/<id>, or null for initials }
         gitlabUsername: { type: string, nullable: true }
         projectIds:
           type: array
