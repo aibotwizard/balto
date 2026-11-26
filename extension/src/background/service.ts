@@ -7,12 +7,14 @@ import { fingerprintOf, mrKey } from './sync/fingerprint.js';
 import type { Outbox } from './sync/outbox.js';
 import { NOT_CONNECTED, type Connection, type GitLabProblem, type Status, type StatusStore } from './status.js';
 import { REST_READER_VERSION } from '../content/readers/rest_reader.js';
+import { normaliseServerAddress, UNPROTECTED_SERVER } from '../server_address.js';
 import { looksLikeToken, type TokenStore } from './token/token_store.js';
 
 /** Messages the popup and the options page may send. A content script may send none of them. */
 export type PopupMessage =
   | { type: 'status' }
-  | { type: 'connect'; token: string }
+  /** UC-23 steps 3 and 4, ROADMAP R13: the Balto server's address and a token for it. */
+  | { type: 'connect'; server: string; token: string; acceptUnprotected?: boolean }
   | { type: 'disconnect' }
   | { type: 'set_address'; kind: 'gitlab' | 'jira'; base: string; acceptUnprotected?: boolean }
   | { type: 'set_background_refresh'; on: boolean }
@@ -23,7 +25,7 @@ export type AddressAnswer =
   | { ok: true; outcome: 'saved' | 'proposed'; status: Status }
   | { ok: false; message: string; needs?: 'accept_unprotected' };
 
-export type ConnectAnswer = { ok: true; status: Status } | { ok: false; message: string };
+export type ConnectAnswer = { ok: true; status: Status } | { ok: false; message: string; needs?: 'accept_unprotected' };
 
 export type SendOutcome =
   | { sent: number; same: number; dropped: number; freshLooks: FreshLook[] }
@@ -81,10 +83,12 @@ export function createService(deps: Deps) {
     await save({ ...(await deps.status.get()), queued });
   }
 
+  /** Every status names the Balto server this browser talks to, as the token store holds it. */
   async function save(status: Status): Promise<Status> {
-    await deps.status.set(status);
-    await deps.onStatus(status);
-    return status;
+    const full = { ...status, baltoUrl: await deps.tokens.server() };
+    await deps.status.set(full);
+    await deps.onStatus(full);
+    return full;
   }
 
   /** Records a failed call. Returns the kind for the caller. */
@@ -98,25 +102,38 @@ export function createService(deps: Deps) {
 
   return {
     async status(): Promise<Status> {
-      return deps.status.get();
+      return { ...(await deps.status.get()), baltoUrl: await deps.tokens.server() };
     },
 
-    /** UC-23 steps 3 and 4: the member pastes a token; Balto answers who it belongs to. */
-    async connect(token: string): Promise<ConnectAnswer> {
+    /**
+     * UC-23 steps 3 and 4, ROADMAP R13: the member gives Balto's address and pastes a token; Balto
+     * answers who it belongs to. The address is checked here again, whatever the popup did. An
+     * http:// address off this computer needs the member to accept that it is unprotected.
+     */
+    async connect(server: string, token: string, acceptUnprotected = false): Promise<ConnectAnswer> {
+      const address = normaliseServerAddress(server);
+      if (!address.ok) return { ok: false, message: address.message };
+      if (address.unprotected && !acceptUnprotected) return { ok: false, message: UNPROTECTED_SERVER, needs: 'accept_unprotected' };
       const text = token.trim();
       if (!looksLikeToken(text)) return { ok: false, message: TOKEN_NOT_ACCEPTED };
-      const me = await deps.client.me(text);
+      const me = await deps.client.me({ server: address.base, token: text });
       if (!me.ok) {
         if (me.kind === 'token_refused' || me.kind === 'refused') return { ok: false, message: TOKEN_NOT_ACCEPTED };
         if (me.kind === 'slowed_down') return { ok: false, message: `Balto asked this browser to slow down. Try again in ${me.retryAfterSeconds} seconds.` };
-        return { ok: false, message: 'Balto cannot be reached. Try again in a moment.' };
+        return { ok: false, message: 'Balto cannot be reached at this address. Check it, and try again in a moment.' };
       }
-      await deps.tokens.set(text);
+      const before = await deps.tokens.server();
+      await deps.tokens.set(address.base, text);
       const previous = await deps.status.get();
+      if (before !== address.base) {
+        // Another Balto: nothing this browser sent or kept for the last one carries over.
+        await deps.outbox.clear();
+        return { ok: true, status: await save({ connection: connectionOf(me.value), problem: null, lastSync: null }) };
+      }
       return { ok: true, status: await save({ connection: connectionOf(me.value), problem: null, lastSync: previous.lastSync }) };
     },
 
-    /** The options page's "Disconnect": clears the token. */
+    /** The options page's "Disconnect": clears the token. The address stays for the next connect. */
     async disconnect(): Promise<Status> {
       await deps.tokens.clear();
       return save(NOT_CONNECTED);
@@ -124,10 +141,10 @@ export function createService(deps: Deps) {
 
     /** Re-reads the team, its address and its tracked projects with the stored token. */
     async refreshScope(): Promise<Status> {
-      const token = await deps.tokens.get();
+      const auth = await deps.tokens.get();
       const current = await deps.status.get();
-      if (!token) return current;
-      const me = await deps.client.me(token);
+      if (!auth) return current;
+      const me = await deps.client.me(auth);
       if (!me.ok) {
         await recordFailure(me, current);
         return deps.status.get();
@@ -144,8 +161,8 @@ export function createService(deps: Deps) {
     async sendObservations(candidates: readonly unknown[], options: SendOptions = {}): Promise<SendOutcome> {
       const blocked = (kind: Extract<SendOutcome, { blocked: string }>['blocked'], dropped = candidates.length): SendOutcome => ({ sent: 0, same: 0, dropped, freshLooks: [], blocked: kind });
       const current = await deps.status.get();
-      const token = await deps.tokens.get();
-      if (!token || !current.connection) return blocked('not_connected');
+      const auth = await deps.tokens.get();
+      if (!auth || !current.connection) return blocked('not_connected');
       if (current.problem?.kind === 'token_refused') return blocked('token_refused');
       const scope = { gitlabUrl: current.connection.gitlabUrl, projectPaths: current.connection.projectPaths };
       const { send, dropped } = guardAll(candidates, scope);
@@ -180,7 +197,7 @@ export function createService(deps: Deps) {
         const fullPart = full.slice(i * PER_BATCH, (i + 1) * PER_BATCH);
         const samePart = same.slice(i * PER_BATCH, (i + 1) * PER_BATCH);
         const last = i === portions - 1;
-        const result = await deps.client.postObservations(token, {
+        const result = await deps.client.postObservations(auth, {
           observations: fullPart.map((f) => f.observation),
           ...(samePart.length > 0 ? { stillTheSame: samePart.map((s) => s.item) } : {}),
           ...(completeProject ? { complete: true, projectPath: completeProject } : {}),
@@ -214,7 +231,7 @@ export function createService(deps: Deps) {
       // Balto did not hold what this browser last sent: send those in full, once.
       if (resend.length > 0) {
         await deps.outbox.forget(resend.map((r) => r.observation));
-        const again = await deps.client.postObservations(token, { observations: resend.map((r) => r.observation) });
+        const again = await deps.client.postObservations(auth, { observations: resend.map((r) => r.observation) });
         if (again.ok) {
           const outcomes = new Map(again.value.results.map((r) => [r.webUrl, r.outcome]));
           const accepted = resend.filter((r) => ['stored', 'unchanged'].includes(outcomes.get(r.observation.webUrl) ?? ''));
@@ -246,10 +263,10 @@ export function createService(deps: Deps) {
 
     /** UC-24 A4: the MRs Balto wants seen again. */
     async freshLooksWanted(): Promise<FreshLook[]> {
-      const token = await deps.tokens.get();
+      const auth = await deps.tokens.get();
       const current = await deps.status.get();
-      if (!token || !current.connection || current.problem) return [];
-      const result = await deps.client.freshLooks(token);
+      if (!auth || !current.connection || current.problem) return [];
+      const result = await deps.client.freshLooks(auth);
       if (!result.ok) {
         await recordFailure(result, current);
         return [];
@@ -267,9 +284,9 @@ export function createService(deps: Deps) {
       if (JSON.stringify(before) === JSON.stringify(problem)) return;
       await save({ ...current, gitlab: problem });
       if (problem?.kind !== 'reader_out_of_date') return;
-      const token = await deps.tokens.get();
-      if (token && current.connection) {
-        await deps.client.readerReport(token, { gitlabVersion: problem.gitlabVersion, readerVersion: READER_VERSION, detail: problem.detail.slice(0, 200) });
+      const auth = await deps.tokens.get();
+      if (auth && current.connection) {
+        await deps.client.readerReport(auth, { gitlabVersion: problem.gitlabVersion, readerVersion: READER_VERSION, detail: problem.detail.slice(0, 200) });
       }
     },
 
@@ -292,10 +309,10 @@ export function createService(deps: Deps) {
      * team when the member is an admin, and as a proposal otherwise (A3).
      */
     async setAddress(kind: 'gitlab' | 'jira', base: string, acceptUnprotected = false): Promise<AddressAnswer> {
-      const token = await deps.tokens.get();
+      const auth = await deps.tokens.get();
       const current = await deps.status.get();
-      if (!token || !current.connection) return { ok: false, message: 'Connect to Balto first.' };
-      const result = await deps.client.putAddresses(token, {
+      if (!auth || !current.connection) return { ok: false, message: 'Connect to Balto first.' };
+      const result = await deps.client.putAddresses(auth, {
         ...(kind === 'gitlab' ? { gitlabUrl: base } : { jiraUrl: base }),
         ...(acceptUnprotected ? { acceptUnprotected: true } : {}),
       });
@@ -314,7 +331,7 @@ export function createService(deps: Deps) {
 
     /** Answers a message from the popup. Nothing it returns contains the token. */
     async handle(message: PopupMessage): Promise<Status | ConnectAnswer | AddressAnswer> {
-      if (message.type === 'connect') return this.connect(message.token);
+      if (message.type === 'connect') return this.connect(message.server, message.token, message.acceptUnprotected === true);
       if (message.type === 'set_address') return this.setAddress(message.kind, message.base, message.acceptUnprotected === true);
       if (message.type === 'disconnect') return this.disconnect();
       if (message.type === 'set_background_refresh') return this.setBackgroundRefresh(message.on);
@@ -340,5 +357,9 @@ export function isPopupMessage(message: unknown): message is PopupMessage {
     const a = message as { kind?: unknown; base?: unknown };
     return (a.kind === 'gitlab' || a.kind === 'jira') && typeof a.base === 'string';
   }
-  return m.type === 'connect' && typeof m.token === 'string';
+  if (m.type === 'connect') {
+    const c = message as { server?: unknown; acceptUnprotected?: unknown };
+    return typeof m.token === 'string' && typeof c.server === 'string' && (c.acceptUnprotected === undefined || typeof c.acceptUnprotected === 'boolean');
+  }
+  return false;
 }

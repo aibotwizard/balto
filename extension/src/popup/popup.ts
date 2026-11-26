@@ -3,14 +3,14 @@
 import type { ChromeApi } from '../chrome.js';
 import type { AddressAnswer, ConnectAnswer } from '../background/service.js';
 import type { Status } from '../background/status.js';
-import { BALTO_URL } from '../config.js';
 import { detectInstallation } from '../content/detect/detect.js';
+import { serverPattern } from '../server_address.js';
 import type { PageInfo } from './address_view.js';
 import { renderPopup } from './view.js';
 
 declare const chrome: ChromeApi;
 
-const pattern = (base: string) => `${base}/*`;
+const pattern = serverPattern;
 
 async function currentPage(): Promise<PageInfo> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -31,14 +31,17 @@ async function hasAccess(base: string | null | undefined): Promise<boolean | nul
 const root = document.getElementById('root');
 if (root) {
   const status = (await chrome.runtime.sendMessage({ type: 'status' })) as Status;
-  const [page, gitlab, jira] = await Promise.all([
+  const [page, gitlab, jira, balto] = await Promise.all([
     status.connection ? currentPage() : Promise.resolve(null),
     hasAccess(status.connection?.gitlabUrl),
     hasAccess(status.connection?.jiraUrl),
+    hasAccess(status.baltoUrl),
   ]);
-  renderPopup(root, status, { now: new Date(), page, access: { gitlab, jira } }, {
-    connect: async (token) => (await chrome.runtime.sendMessage({ type: 'connect', token })) as ConnectAnswer,
-    openBalto: (path) => void chrome.tabs.create({ url: `${BALTO_URL}${path}` }),
+  renderPopup(root, status, { now: new Date(), page, access: { gitlab, jira, balto } }, {
+    // ROADMAP R13: the view already asked Chrome for exactly this address during the click.
+    connect: async (server, token, acceptUnprotected) =>
+      (await chrome.runtime.sendMessage({ type: 'connect', server, token, acceptUnprotected })) as ConnectAnswer,
+    openBalto: (url) => void chrome.tabs.create({ url }),
     requestAccess: (base) => chrome.permissions.request({ origins: [pattern(base)] }),
     openGitLab: (base) => void chrome.tabs.create({ url: base }),
     setBackgroundRefresh: async (on) => (await chrome.runtime.sendMessage({ type: 'set_background_refresh', on })) as Status,

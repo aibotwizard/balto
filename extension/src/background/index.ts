@@ -2,7 +2,6 @@
 import type { ChromeApi } from '../chrome.js';
 import { createRestReader } from '../content/readers/rest_reader.js';
 import type { GitLabReader } from '../content/readers/gitlab_reader.js';
-import { BALTO_URL } from '../config.js';
 import { createPanelService, isPanelMessage, isPanelSender } from './panel/panel.js';
 import { syncPanelScript } from './panel/registration.js';
 import { createHistoryImport } from './scheduler/history.js';
@@ -27,10 +26,12 @@ async function showStatus(status: Status) {
 }
 
 // Balto's API gets the token and never a cookie; GitLab gets the member's session and never the token.
+// Every call goes to the server the member set in the popup (ROADMAP R13); without one, nothing is called.
+const baltoClient = createBaltoClient((url, init) => fetch(url, { ...init, credentials: 'omit' }));
 const service = createService({
   tokens,
   status: createStatusStore(chrome.storage.local),
-  client: createBaltoClient((url, init) => fetch(url, { ...init, credentials: 'omit' })),
+  client: baltoClient,
   outbox: createOutbox(chrome.storage.local),
   now: () => new Date(),
   onStatus: showStatus,
@@ -77,10 +78,9 @@ const scheduler = createScheduler({
 const panel = createPanelService({
   tokens,
   status: { get: () => service.status() },
-  client: createBaltoClient((url, init) => fetch(url, { ...init, credentials: 'omit' })),
+  client: baltoClient,
   area: chrome.storage.local,
   now: () => new Date(),
-  baltoUrl: BALTO_URL,
   clicked: (link) => scheduler.clicked(link),
 });
 const registerPanel = () => void service.status().then((status) => syncPanelScript(chrome, status)).catch(() => undefined);

@@ -1,11 +1,14 @@
 import { cx } from './cx';
+import { useState } from 'react';
 import styles from './Avatar.module.css';
 
 export type AvatarProps = {
   name: string;
   /** The member's ID. It picks the tint, so a member keeps one tint everywhere. */
   id: string;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
+  /** The member's own picture, served by Balto (`Member.avatarUrl`). Initials stand in until it loads, and when it fails. */
+  src?: string | null | undefined;
 };
 
 const TINTS = 5;
@@ -30,13 +33,15 @@ export function initials(name: string): string {
 }
 
 /**
- * Initials on a tint. Decorative: the name always stands next to it, so the avatar is
- * hidden from screen readers. Balto does not fetch pictures.
+ * Initials on a tint, or the picture the member gave Balto. Decorative: the name always stands
+ * next to it, so the avatar is hidden from screen readers. Balto does not fetch pictures from GitLab.
  */
-export function Avatar({ name, id, size = 'sm' }: AvatarProps) {
+export function Avatar({ name, id, size = 'sm', src }: AvatarProps) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = src && failed !== src ? src : null;
   return (
-    <span className={cx(styles.avatar, size === 'md' && styles.md)} data-tint={avatarTint(id)} aria-hidden="true">
-      {initials(name)}
+    <span className={cx(styles.avatar, size === 'md' && styles.md, size === 'lg' && styles.lg)} data-tint={avatarTint(id)} aria-hidden="true">
+      {picture ? <img className={styles.picture} src={picture} alt="" loading="lazy" decoding="async" onError={() => setFailed(picture)} /> : initials(name)}
     </span>
   );
 }

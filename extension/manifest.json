@@ -10,9 +10,6 @@
     "activeTab",
     "scripting"
   ],
-  "host_permissions": [
-    "https://balto-review.web.app/*"
-  ],
   "optional_host_permissions": [
     "https://*/*",
     "http://*/*"

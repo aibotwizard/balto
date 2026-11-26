@@ -26,11 +26,11 @@ function files(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (name === 'node_modules' || name === 'lib' || name === 'dist') return [];
-    return statSync(path).isDirectory() ? files(path) : /\.(test|spec)\.(ts|tsx)$/.test(name) ? [path] : [];
+    return statSync(path).isDirectory() ? files(path) : /\.(test|spec)\.(ts|tsx)$|_test\.go$/.test(name) ? [path] : [];
   });
 }
 const named = new Set();
-for (const file of ['backend', 'app', 'extension', 'e2e'].flatMap((d) => files(join(root, d)))) {
+for (const file of ['internal', 'test', 'app', 'extension', 'e2e'].flatMap((d) => files(join(root, d)))) {
   const text = readFileSync(file, 'utf8');
   // "UC-04 E2", and lists such as "UC-23 E1, E2" or "UC-20 A3, E1".
   for (const match of text.matchAll(/(UC-\d\d)((?:[ ,]+(?:[AE]\d+))*)/g)) {

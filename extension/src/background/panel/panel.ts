@@ -6,6 +6,7 @@ import type { MessageSender, StorageArea } from '../../chrome.js';
 import { gitlabPageOf } from '../../content/readers/gitlab_url.js';
 import type { Status } from '../status.js';
 import type { BaltoClient, CallResult, PanelAction, PanelView, PlanInput } from '../sync/client.js';
+import type { TokenStore } from '../token/token_store.js';
 
 export type PanelMessage =
   | { type: 'panel' }
@@ -21,7 +22,8 @@ export type PanelPrefs = { collapsed: boolean | null; side: 'left' | 'right' };
 export type PanelState =
   /** Not an MR page of a tracked project on the team's GitLab: no panel at all. */
   | { kind: 'hidden' }
-  | { kind: 'not_connected'; baltoUrl: string; prefs: PanelPrefs }
+  /** `baltoUrl` is null while the member has not given Balto's address in the popup. */
+  | { kind: 'not_connected'; baltoUrl: string | null; prefs: PanelPrefs }
   /** Balto has not seen this MR yet; the page's own read is on its way. */
   | { kind: 'unknown'; prefs: PanelPrefs }
   /** Balto cannot be reached and this browser holds nothing about the MR. */
@@ -42,12 +44,12 @@ export type PanelState =
     };
 
 export type PanelDeps = {
-  tokens: { get(): Promise<string | null> };
+  /** The Balto server and the token for it; the panel's links point to that server (ROADMAP R13). */
+  tokens: Pick<TokenStore, 'get' | 'server'>;
   status: { get(): Promise<Status> };
   client: Pick<BaltoClient, 'panel' | 'putReviewPlan' | 'panelAction'>;
   area: StorageArea;
   now: () => Date;
-  baltoUrl: string;
   /** The scheduler's read after a click. */
   clicked: (link: string) => Promise<boolean>;
 };
@@ -109,23 +111,23 @@ export function createPanelService(deps: PanelDeps) {
       const projectPath = page ? status.connection?.projectPaths.find((p) => p.toLowerCase() === page.projectPath.toLowerCase()) : undefined;
       if (!base || page?.kind !== 'merge_request' || projectPath === undefined) return { kind: 'hidden' };
       const shownAs = await prefs();
-      const token = await deps.tokens.get();
-      const notConnected: PanelState = { kind: 'not_connected', baltoUrl: deps.baltoUrl, prefs: shownAs };
-      if (!token || status.problem?.kind === 'token_refused') return notConnected;
+      const auth = await deps.tokens.get();
+      const notConnected: PanelState = { kind: 'not_connected', baltoUrl: auth?.server ?? (await deps.tokens.server()), prefs: shownAs };
+      if (!auth || status.problem?.kind === 'token_refused') return notConnected;
 
       const url = `${base}/${projectPath}/-/merge_requests/${page.iid}`;
       const frame = {
         kind: 'shown' as const,
         unreachable: false,
         readerOutOfDate: status.gitlab?.kind === 'reader_out_of_date' ? { gitlabVersion: status.gitlab.gitlabVersion } : null,
-        baltoUrl: deps.baltoUrl,
+        baltoUrl: auth.server,
         gitlab: { base, projectPath, iid: page.iid },
         prefs: shownAs,
       };
 
       /** What Balto says now, or what stands in its way. */
       const show = async (answer: CallResult<PanelView> | null, refused?: string): Promise<PanelState> => {
-        const result = answer ?? (await deps.client.panel(token, url));
+        const result = answer ?? (await deps.client.panel(auth, url));
         const now = deps.now().toISOString();
         if (result.ok) {
           await remember(url, result.value, now);
@@ -145,20 +147,20 @@ export function createPanelService(deps: PanelDeps) {
       }
       if (message.type === 'panel_plan') {
         // What to save is the API's own offer: the ticket's plan, or a plan for this MR only.
-        const current = await deps.client.panel(token, url);
+        const current = await deps.client.panel(auth, url);
         const choice = current.ok ? current.value.planChoice : null;
         if (!choice) return show(current);
         const target = choice.scope === 'ticket' && choice.jiraKey !== null ? { jiraKey: choice.jiraKey } : { mergeRequestUrl: url };
-        return after(await deps.client.putReviewPlan(token, { projectPath: choice.projectPath, ...target, mode: message.mode, people: message.people }));
+        return after(await deps.client.putReviewPlan(auth, { projectPath: choice.projectPath, ...target, mode: message.mode, people: message.people }));
       }
       if (message.type === 'panel_action') {
         const known = (await last())[url]?.view ?? null;
-        const current = known ? null : await deps.client.panel(token, url);
+        const current = known ? null : await deps.client.panel(auth, url);
         const id = known?.mergeRequest.summary.id ?? (current?.ok ? current.value.mergeRequest.summary.id : null);
         if (id === null) return show(current);
         const { type: _type, ...action } = message;
         void _type;
-        const result = await deps.client.panelAction(token, id, action);
+        const result = await deps.client.panelAction(auth, id, action);
         return result.ok ? show(result) : after(result);
       }
       return show(null);

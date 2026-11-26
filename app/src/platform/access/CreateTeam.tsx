@@ -1,177 +1,86 @@
-// A3 Create a team (UC-18): about you and your address, the team's name, who can join, the invite link.
+// Create a team: its name, who you are, an optional picture. Then the team link, to share in chat.
+// Whoever creates the team is its first admin; this device keeps the member token and the link.
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { IdentityChoice } from './IdentityChoice';
-import { Banner, Button, Checkbox, Form, Stack, TextField, formatDay } from '../../design_system';
-import { ApiError, api, messageOf, type Schemas } from '../api';
+import { Banner, Button, Form, Stack, TextField } from '../../design_system';
+import { ApiError, anonymous, messageOf, type Schemas } from '../api';
 import { useSession } from '../session';
-import { AuthLayoutFor } from './SignIn';
+import { AccessLayout } from './AccessLayout';
+import { AvatarPicker, type AvatarChoice } from './AvatarPicker';
+import { LinkReveal } from './LinkReveal';
+
+type Errors = { name?: string; firstName?: string; lastName?: string };
 
 export function CreateTeam() {
-  const { state, refresh } = useSession();
-  const verified = state.status === 'ready' && state.session.state === 'verified' && state.session.verified?.purpose === 'create_team' ? state.session.verified : null;
-  const [created, setCreated] = useState<Schemas['TeamCreated']>();
-
-  if (created) return <InviteStep created={created} onDone={() => refresh()} />;
-  if (verified) return <TeamSteps verified={verified} onCreated={setCreated} />;
-  return <AboutYou />;
-}
-
-function AboutYou() {
+  const { enter } = useSession();
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [errors, setErrors] = useState<{ firstName?: string; lastName?: string }>({});
-
-  const names = () => {
-    const found: typeof errors = {};
-    if (firstName.trim() === '') found.firstName = 'Enter your name';
-    if (lastName.trim() === '') found.lastName = 'Enter your surname';
-    setErrors(found);
-    return Object.keys(found).length > 0 ? null : { firstName: firstName.trim(), lastName: lastName.trim() };
-  };
-
-  return (
-    <AuthLayoutFor title="About you" step="Create a team · Step 1 of 4" footer={<span>Already in a team? <Link to="/signin">Sign in</Link></span>}>
-      <Stack gap={4}>
-        <TextField label="Name" name="firstName" autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} {...(errors.firstName ? { error: errors.firstName } : {})} />
-        <TextField label="Surname" name="lastName" autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} {...(errors.lastName ? { error: errors.lastName } : {})} />
-        <IdentityChoice purpose="create_team" hint="We email you a link, to check that the address is yours." names={names} />
-      </Stack>
-    </AuthLayoutFor>
-  );
-}
-
-function TeamSteps({ verified, onCreated }: { verified: NonNullable<Schemas['SessionInfo']['verified']>; onCreated: (created: Schemas['TeamCreated']) => void }) {
-  const [step, setStep] = useState<3 | 4>(3);
-  const [name, setName] = useState('');
-  const [nameError, setNameError] = useState<string>();
-  // The link was opened in another browser, or the name was never typed: ask for it here.
-  const askWho = !verified.firstName || !verified.lastName;
-  const [firstName, setFirstName] = useState(verified.firstName ?? '');
-  const [lastName, setLastName] = useState(verified.lastName ?? '');
-  const [whoError, setWhoError] = useState<string>();
-  const [restrict, setRestrict] = useState(Boolean(verified.suggestedDomain));
-  const [domains, setDomains] = useState(verified.suggestedDomain ?? '');
-  const [domainError, setDomainError] = useState<string>();
+  const [picture, setPicture] = useState<AvatarChoice | null>(null);
+  const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
-
-  const nameTeam = (event: FormEvent) => {
-    event.preventDefault();
-    const who = askWho && (firstName.trim() === '' || lastName.trim() === '') ? 'Enter your name and surname' : undefined;
-    setWhoError(who);
-    setNameError(name.trim() === '' ? 'Give the team a name' : undefined);
-    if (who || name.trim() === '') return;
-    setStep(4);
-  };
+  const [created, setCreated] = useState<Schemas['AccessGranted']>();
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setDomainError(undefined);
+    const found: Errors = {};
+    if (name.trim() === '') found.name = 'Give the team a name';
+    if (firstName.trim() === '') found.firstName = 'Enter your name';
+    if (lastName.trim() === '') found.lastName = 'Enter your surname';
+    setErrors(found);
     setFailure(undefined);
+    if (Object.keys(found).length > 0) return;
+    setBusy(true);
     try {
-      const allowedEmailDomains = restrict ? domains.split(/[\s,]+/).filter((d) => d !== '') : [];
-      onCreated(await api.post<Schemas['TeamCreated']>('/teams', { name: name.trim(), allowedEmailDomains, ...(askWho ? { firstName: firstName.trim(), lastName: lastName.trim() } : {}) }));
+      const body: Schemas['TeamCreate'] = { name: name.trim(), firstName: firstName.trim(), lastName: lastName.trim(), ...(picture ? { avatar: picture.upload } : {}) };
+      const granted = await anonymous.post<Schemas['AccessGranted']>('/teams', body);
+      enter(granted);
+      setCreated(granted);
     } catch (caught) {
-      if (caught instanceof ApiError && caught.field === 'allowedEmailDomains') setDomainError(caught.message);
+      if (caught instanceof ApiError && (caught.field === 'name' || caught.field === 'firstName' || caught.field === 'lastName')) setErrors({ [caught.field]: caught.message });
       else setFailure(messageOf(caught));
     } finally {
       setBusy(false);
     }
   };
 
-  if (step === 3) {
+  if (created) {
     return (
-      <AuthLayoutFor title="Name your team" step="Create a team · Step 2 of 4">
-        <Form onSubmit={nameTeam}>
-          <Stack gap={4}>
-            {askWho && (
-              <>
-                <TextField label="Name" name="firstName" autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-                <TextField label="Surname" name="lastName" autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} {...(whoError ? { error: whoError } : {})} />
-              </>
-            )}
-            <TextField label="Team name" name="teamName" value={name} onChange={(e) => setName(e.target.value)} hint="The people who review each other's work, for example Payments." autoFocus={!askWho} {...(nameError ? { error: nameError } : {})} />
-            <Button type="submit" variant="primary" fullWidth>Continue</Button>
-          </Stack>
-        </Form>
-      </AuthLayoutFor>
+      <AccessLayout title="Share the team link" step="Create a team · Step 2 of 2">
+        <Stack gap={4}>
+          <p>{created.team.name} exists and you are its admin.</p>
+          <p>Share this link in your team&apos;s chat. Whoever opens it joins the team.</p>
+          {created.joinLink && <LinkReveal label="Team link" url={created.joinLink} />}
+          <Banner tone="info">This device keeps the link. You find it again in Settings.</Banner>
+          <Button variant="primary" fullWidth onClick={() => navigate('/queue', { replace: true })}>Continue</Button>
+        </Stack>
+      </AccessLayout>
     );
   }
+
   return (
-    <AuthLayoutFor title={`Who can join ${name.trim()}?`} step="Create a team · Step 3 of 4">
+    <AccessLayout title="Create a team" step="Create a team · Step 1 of 2" footer={<Link to="/start">Back to the start</Link>}>
       <Form onSubmit={create}>
         <Stack gap={4}>
-          <Checkbox label="Only addresses from my company's domain" checked={restrict} onChange={(e) => setRestrict(e.target.checked)} />
-          {restrict ? (
-            <TextField
-              label="Allowed email domains"
-              name="domains"
-              value={domains}
-              onChange={(e) => setDomains(e.target.value)}
-              hint="Separate several domains with a comma. Anyone with such an address and the invite link can join."
-              {...(domainError ? { error: domainError } : {})}
-            />
-          ) : (
-            <p>Anyone with the invite link can ask to join. You approve each request.</p>
-          )}
+          <TextField
+            label="Team name"
+            name="teamName"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            hint="The people who review each other's work, for example Payments."
+            maxLength={100}
+            autoFocus
+            {...(errors.name ? { error: errors.name } : {})}
+          />
+          <TextField label="Name" name="firstName" autoComplete="given-name" maxLength={100} value={firstName} onChange={(e) => setFirstName(e.target.value)} {...(errors.firstName ? { error: errors.firstName } : {})} />
+          <TextField label="Surname" name="lastName" autoComplete="family-name" maxLength={100} value={lastName} onChange={(e) => setLastName(e.target.value)} {...(errors.lastName ? { error: errors.lastName } : {})} />
+          <AvatarPicker name={`${firstName} ${lastName}`} id="new-member" value={picture} onChange={setPicture} />
           <Button type="submit" variant="primary" fullWidth busy={busy}>Create the team</Button>
-          <Button type="button" variant="quiet" onClick={() => setStep(3)}>Back</Button>
           {failure && <p role="alert">{failure}</p>}
         </Stack>
       </Form>
-    </AuthLayoutFor>
-  );
-}
-
-function InviteStep({ created, onDone }: { created: Schemas['TeamCreated']; onDone: () => Promise<void> }) {
-  const navigate = useNavigate();
-  return (
-    <AuthLayoutFor title="Invite your developers" step="Create a team · Step 4 of 4">
-      <Stack gap={4}>
-        <p>{created.team.name} exists and you are its admin. Share this link with your developers, for example in chat.</p>
-        <InviteLinkReveal url={created.inviteLink.url} expiresAt={created.inviteLink.expiresAt} />
-        <Button
-          variant="primary"
-          fullWidth
-          onClick={() => {
-            void onDone().then(() => navigate('/team/setup', { replace: true }));
-          }}
-        >
-          Continue to team setup
-        </Button>
-        <Button
-          variant="quiet"
-          onClick={() => {
-            // The session still says "verified address": refresh it, or Home sends the admin back here.
-            void onDone().then(() => navigate('/', { replace: true }));
-          }}
-        >
-          Skip for now
-        </Button>
-      </Stack>
-    </AuthLayoutFor>
-  );
-}
-
-/** The invite link, shown once: only its hash is stored (constitution article 15). */
-export function InviteLinkReveal({ url, expiresAt }: { url: string; expiresAt: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      if (navigator.share && window.matchMedia('(max-width: 599px)').matches) await navigator.share({ title: 'Join my team on Balto', url });
-      else await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return (
-    <Stack gap={2}>
-      <TextField label="Invite link" readOnly value={url} onFocus={(e) => e.target.select()} hint={`Expires ${formatDay(expiresAt)}.`} />
-      <Button variant="secondary" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy the link'}</Button>
-      <Banner tone="info">Copy it now. Balto keeps no copy of the link, so it cannot show it again. You can always create a new one in Team setup.</Banner>
-    </Stack>
+    </AccessLayout>
   );
 }

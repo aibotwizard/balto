@@ -223,6 +223,13 @@ describe('X3: the Balto panel', () => {
     expect(text).not.toContain('holds it');
   });
 
+  it('ROADMAP R13: before Balto\'s address is set, the panel links nowhere and says where to set it', () => {
+    const { node, text } = draw({ kind: 'not_connected', baltoUrl: null, prefs: { collapsed: false, side: 'right' } });
+    expect(text).toContain('Connect to Balto to see who holds this MR');
+    expect(text).toContain("give it Balto's address");
+    expect(node.querySelector('a')).toBeNull();
+  });
+
   it('UC-24 E3: while Balto cannot be reached, the last known holder is shown with its age and actions are disabled', () => {
     const state = shown(panelView({ summary: { allowedActions: ['commit', 'cant_review'] }, reviewOptions: OPTIONS }), { unreachable: true, at: '2026-11-23T08:40:00.000Z' });
     const { node, text } = draw(state);

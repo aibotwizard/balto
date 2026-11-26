@@ -1,23 +1,23 @@
 {
   "name": "balto",
   "private": true,
-  "description": "Balto: every merge request has one named person whose move it is",
+  "description": "Balto: every merge request has one named person whose move it is. One Go binary with SQLite.",
   "scripts": {
-    "setup": "npm install && npm --prefix backend install && npm --prefix app install && npx playwright install chromium",
+    "setup": "npm install && npm --prefix app install && npm --prefix extension install && go mod download && npx playwright install chromium",
     "generate": "node scripts/generate-api.mjs",
     "generate:check": "node scripts/generate-api.mjs --check",
-    "typecheck": "tsc -p backend --noEmit && tsc -p app --noEmit && tsc -p e2e --noEmit && tsc -p extension/tsconfig.test.json",
+    "typecheck": "tsc -p app --noEmit && tsc -p e2e --noEmit && tsc -p extension/tsconfig.test.json",
     "lint": "eslint .",
-    "test:unit": "vitest run --root backend && vitest run --root app && vitest run --root extension",
+    "go:vet": "go vet ./...",
+    "go:test": "go test ./...",
+    "go:build": "bash scripts/build.sh --go-only",
+    "test:unit": "vitest run --root app && vitest run --root extension",
     "test:uc": "bash scripts/test-uc.sh",
-    "build": "npm --prefix backend run build && npm --prefix app run build && npm --prefix extension run build",
+    "build": "bash scripts/build.sh",
     "test:e2e": "bash scripts/test-e2e.sh",
     "uc:coverage": "node scripts/uc-coverage.mjs",
     "verify": "bash scripts/verify.sh",
-    "dev": "npm run build && node backend/lib/dev_server.js",
-    "emulators": "npm run build && firebase emulators:start --project demo-balto",
-    "deploy": "bash deploy/deploy.sh",
-    "deploy:fast": "bash deploy/deploy.sh --skip-verify"
+    "dev": "bash scripts/build.sh && ./bin/balto serve --dev --data ./data"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

@@ -10,8 +10,11 @@
   font: 650 .6875rem/1 var(--font);
   letter-spacing: 0;
   user-select: none;
+  overflow: hidden;
 }
 .md { width: 36px; height: 36px; font-size: .875rem; }
+.lg { width: 64px; height: 64px; font-size: 1.375rem; }
+.picture { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .avatar[data-tint="1"] { --av-bg: var(--av1-bg); --av-fg: var(--av1-fg); }
 .avatar[data-tint="2"] { --av-bg: var(--av2-bg); --av-fg: var(--av2-fg); }
 .avatar[data-tint="3"] { --av-bg: var(--av3-bg); --av-fg: var(--av3-fg); }

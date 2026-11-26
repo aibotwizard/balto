@@ -20,4 +20,5 @@ data/
 *.db
 *.db-wal
 *.db-shm
-internal/web/dist/
+internal/web/dist/*
+!internal/web/dist/.gitkeep

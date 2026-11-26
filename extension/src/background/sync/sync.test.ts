@@ -9,6 +9,7 @@ import { fingerprintOf } from './fingerprint.js';
 import { createOutbox } from './outbox.js';
 
 const TOKEN = 'balto_0123456789abcdefghij';
+const BALTO = 'https://balto.test';
 const ME = {
   member: { id: 'm1', firstName: 'Teo', lastName: 'E', role: 'member' },
   team: { id: 't1', name: 'Payments', gitlabUrl: GITLAB, jiraUrl: null, aiReviewerUsername: null },
@@ -45,7 +46,7 @@ function setup() {
   const service = createService({
     tokens: createTokenStore(area),
     status: createStatusStore(area),
-    client: createBaltoClient(fetchFn, 'https://balto.test'),
+    client: createBaltoClient(fetchFn),
     outbox: createOutbox(area),
     now: () => clock.now,
     onStatus: async (s) => void shown.push(s),
@@ -57,7 +58,7 @@ function setup() {
 describe('T0.24 AC1: an observation identical to the last sent goes as "still the same"', () => {
   it('UC-24 A8: the second identical read sends only the fingerprint', async () => {
     const { service, posts } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     await service.sendObservations([observation()]);
     const outcome = await service.sendObservations([observation({ trigger: 'background' })]);
     expect(outcome).toEqual({ sent: 0, same: 1, dropped: 0, freshLooks: [] });
@@ -67,7 +68,7 @@ describe('T0.24 AC1: an observation identical to the last sent goes as "still th
 
   it('UC-24 A8: anything seen differently goes in full', async () => {
     const { service, posts } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     await service.sendObservations([observation()]);
     await service.sendObservations([observation({ pipeline: 'failed' })]);
     expect(posts[1]?.observations).toHaveLength(1);
@@ -76,7 +77,7 @@ describe('T0.24 AC1: an observation identical to the last sent goes as "still th
 
   it('UC-24 A8: when Balto does not hold it, the observation is sent in full at once', async () => {
     const { service, posts, balto } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     await service.sendObservations([observation()]);
     balto.forget = true;
     const outcome = await service.sendObservations([observation()]);
@@ -88,7 +89,7 @@ describe('T0.24 AC1: an observation identical to the last sent goes as "still th
 
   it('UC-24 A8, E6: a complete snapshot may mix full observations and "still the same"', async () => {
     const { service, posts } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     await service.sendObservations([observation({ iid: 1, webUrl: `${GITLAB}/payments/api/-/merge_requests/1` })]);
     await service.sendObservations([observation({ iid: 1, webUrl: `${GITLAB}/payments/api/-/merge_requests/1` }), observation({ iid: 2, webUrl: `${GITLAB}/payments/api/-/merge_requests/2` })], { complete: true, projectPath: 'payments/api' });
     expect(posts[1]).toMatchObject({ complete: true, observations: [{ iid: 2 }], stillTheSame: [{ webUrl: `${GITLAB}/payments/api/-/merge_requests/1` }] });
@@ -96,7 +97,7 @@ describe('T0.24 AC1: an observation identical to the last sent goes as "still th
 
   it('UC-24 E6: more MRs than one batch holds go in portions, and none is marked complete', async () => {
     const { service, posts } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     const many = Array.from({ length: 250 }, (_, i) => observation({ iid: i + 1, webUrl: `${GITLAB}/payments/api/-/merge_requests/${i + 1}` }));
     const outcome = await service.sendObservations(many, { complete: true, projectPath: 'payments/api' });
     expect(posts.map((p) => p.observations.length)).toEqual([200, 50]);
@@ -108,7 +109,7 @@ describe('T0.24 AC1: an observation identical to the last sent goes as "still th
 describe('T0.24 AC2: while Balto cannot be reached, the latest observation per MR is kept for 24 hours', () => {
   it('UC-24 E3: kept, counted in the status, and sent when Balto is back', async () => {
     const { service, posts, balto } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     balto.down = true;
     expect(await service.sendObservations([observation()])).toMatchObject({ blocked: 'unreachable' });
     expect((await service.status()).queued).toBe(1);
@@ -121,7 +122,7 @@ describe('T0.24 AC2: while Balto cannot be reached, the latest observation per M
 
   it('UC-24 E3: only the latest observation of each MR is kept; an older one never replaces it', async () => {
     const { service, posts, balto } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     balto.down = true;
     await service.sendObservations([observation({ pipeline: 'running', gitlabUpdatedAt: '2026-11-23T09:00:00.000Z' })]);
     await service.sendObservations([observation({ pipeline: 'success', gitlabUpdatedAt: '2026-11-23T09:05:00.000Z' })]);
@@ -134,7 +135,7 @@ describe('T0.24 AC2: while Balto cannot be reached, the latest observation per M
 
   it('UC-24 E3: after 24 hours what was kept is dropped, and failed retries do not extend it', async () => {
     const { service, posts, balto, advance } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     balto.down = true;
     await service.sendObservations([observation()]);
     advance(12 * 60);
@@ -147,7 +148,7 @@ describe('T0.24 AC2: while Balto cannot be reached, the latest observation per M
 
   it('UC-23 E3: a browser asked to slow down keeps what it read for later', async () => {
     const { service, balto } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     balto.slow = true;
     expect(await service.sendObservations([observation()])).toMatchObject({ blocked: 'slowed_down' });
     expect((await service.status()).queued).toBe(1);
@@ -155,7 +156,7 @@ describe('T0.24 AC2: while Balto cannot be reached, the latest observation per M
 
   it('UC-24 E5: kept observations pass the guard again, so a project untracked meanwhile is not sent', async () => {
     const { service, posts, balto, area } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     balto.down = true;
     await service.sendObservations([observation()]);
     balto.down = false;
@@ -169,7 +170,7 @@ describe('T0.24 AC2: while Balto cannot be reached, the latest observation per M
 describe('T0.24: the sync line', () => {
   it('UC-24 step 5: a history portion with no MRs does not replace "Synced 1 MR"', async () => {
     const { service } = setup();
-    await service.connect(TOKEN);
+    await service.connect(BALTO, TOKEN);
     await service.sendObservations([observation()]);
     await service.sendObservations([], { historyImport: { projectPath: 'payments/api', read: 0, total: 0, done: true } });
     expect((await service.status()).lastSync).toEqual({ at: '2026-11-23T09:00:00.000Z', count: 1 });

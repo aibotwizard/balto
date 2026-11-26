@@ -1,0 +1,828 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/health",
+    "operationId": "health",
+    "answers": {
+      "200": "Health"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me",
+    "operationId": "getMe",
+    "answers": {
+      "200": "Me",
+      "401": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/team/addresses",
+    "operationId": "putTeamAddressesByToken",
+    "answers": {
+      "200": "AddressesResult",
+      "400": "Refusal",
+      "401": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/projects",
+    "operationId": "trackProjectByToken",
+    "answers": {
+      "200": "Project",
+      "400": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/observations",
+    "operationId": "postObservations",
+    "answers": {
+      "200": "ObservationResult",
+      "400": "Refusal",
+      "401": "Refusal",
+      "429": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/fresh-looks",
+    "operationId": "getFreshLooks",
+    "answers": {
+      "200": "FreshLooks"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/reader-reports",
+    "operationId": "postReaderReport",
+    "answers": {
+      "200": "Ok"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/merge-requests",
+    "operationId": "getMergeRequestByUrl",
+    "answers": {
+      "200": "MergeRequest",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/review-plans",
+    "operationId": "putReviewPlan",
+    "answers": {
+      "200": "PublicReviewPlanSaved",
+      "400": "Refusal",
+      "403": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/panel",
+    "operationId": "getPanel",
+    "answers": {
+      "200": "PanelView",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/merge-requests/{id}/actions",
+    "operationId": "postPanelAction",
+    "answers": {
+      "200": "PanelView",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/teams",
+    "operationId": "createTeam",
+    "answers": {
+      "200": "AccessGranted",
+      "400": "Refusal",
+      "403": "Refusal",
+      "409": "Refusal",
+      "429": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/join/preview",
+    "operationId": "previewJoin",
+    "answers": {
+      "200": "JoinPreview",
+      "400": "Refusal",
+      "404": "Refusal",
+      "429": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/join",
+    "operationId": "joinTeam",
+    "answers": {
+      "200": "AccessGranted",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal",
+      "429": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/device",
+    "operationId": "useDeviceLink",
+    "answers": {
+      "200": "AccessGranted",
+      "400": "Refusal",
+      "404": "Refusal",
+      "429": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/session",
+    "operationId": "getSession",
+    "answers": {
+      "200": "SessionInfo",
+      "401": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/session/end",
+    "operationId": "endSession",
+    "answers": {
+      "200": "Ok",
+      "401": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/leave",
+    "operationId": "leaveTeam",
+    "answers": {
+      "200": "Ok",
+      "401": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/device-link",
+    "operationId": "createDeviceLink",
+    "answers": {
+      "200": "DeviceLink",
+      "401": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/me/avatar",
+    "operationId": "putAvatar",
+    "answers": {
+      "200": "Member",
+      "400": "Refusal",
+      "401": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/team",
+    "operationId": "getTeam",
+    "answers": {
+      "200": "Team"
+    }
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/app/team",
+    "operationId": "patchTeam",
+    "answers": {
+      "200": "Team",
+      "400": "Refusal",
+      "403": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/team/addresses",
+    "operationId": "putTeamAddresses",
+    "answers": {
+      "200": "AddressesResult",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/team/address-proposal",
+    "operationId": "decideAddressProposal",
+    "answers": {
+      "200": "Team",
+      "403": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/team/join-link",
+    "operationId": "rotateJoinLink",
+    "answers": {
+      "200": "JoinLink",
+      "403": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/members",
+    "operationId": "listMembers",
+    "answers": {
+      "200": "MemberList"
+    }
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/app/members/{id}",
+    "operationId": "removeMember",
+    "answers": {
+      "200": "Ok",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/app/members/{id}",
+    "operationId": "patchMember",
+    "answers": {
+      "200": "Member",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/tokens",
+    "operationId": "listTokens",
+    "answers": {
+      "200": "TokenList"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/tokens",
+    "operationId": "createToken",
+    "answers": {
+      "200": "TokenCreated",
+      "400": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/app/tokens/{id}",
+    "operationId": "revokeToken",
+    "answers": {
+      "200": "Ok",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/tokens/{id}/exclusion",
+    "operationId": "excludeTokenObservations",
+    "answers": {
+      "200": "Ok",
+      "403": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/projects",
+    "operationId": "listProjects",
+    "answers": {
+      "200": "ProjectList"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/projects",
+    "operationId": "addProject",
+    "answers": {
+      "200": "Project",
+      "400": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/app/projects/{id}",
+    "operationId": "patchProject",
+    "answers": {
+      "200": "Project",
+      "403": "Refusal",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/home",
+    "operationId": "getHome",
+    "answers": {
+      "200": "Home"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests",
+    "operationId": "addMergeRequestByHand",
+    "answers": {
+      "200": "MrAdded",
+      "400": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/steps",
+    "operationId": "recordMergeRequestStep",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/merge-requests/{id}",
+    "operationId": "getMergeRequest",
+    "answers": {
+      "200": "MergeRequest",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/queue",
+    "operationId": "getQueue",
+    "answers": {
+      "200": "Queue",
+      "401": "Refusal",
+      "429": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/take",
+    "operationId": "takeMergeRequest",
+    "answers": {
+      "200": "MergeRequest",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/mine",
+    "operationId": "getMine",
+    "answers": {
+      "200": "Mine",
+      "401": "Refusal",
+      "429": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/merge-requests/{id}/author-options",
+    "operationId": "getAuthorOptions",
+    "answers": {
+      "200": "AuthorOptions",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/nudge",
+    "operationId": "nudgeReviewer",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/reassign",
+    "operationId": "reassignReview",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/urgent",
+    "operationId": "markUrgent",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/hand-back",
+    "operationId": "handBack",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/merge-requests/{id}/review-options",
+    "operationId": "getReviewOptions",
+    "answers": {
+      "200": "ReviewOptions",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/commit",
+    "operationId": "commitToReview",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/hand-off",
+    "operationId": "handOffReview",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/snooze",
+    "operationId": "snoozeReview",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/merge-requests/{id}/fresh-look",
+    "operationId": "askFreshLook",
+    "answers": {
+      "200": "MergeRequest",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/changes",
+    "operationId": "getChanges",
+    "answers": {
+      "200": "Changes"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/attention",
+    "operationId": "getAttention",
+    "answers": {
+      "200": "Attention"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/agreement",
+    "operationId": "getAgreement",
+    "answers": {
+      "200": "Agreement"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/agreement/draft",
+    "operationId": "saveAgreementDraft",
+    "answers": {
+      "200": "Agreement",
+      "400": "Refusal",
+      "403": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/app/agreement/draft",
+    "operationId": "discardAgreementDraft",
+    "answers": {
+      "200": "Agreement",
+      "403": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/agreement/publish",
+    "operationId": "publishAgreement",
+    "answers": {
+      "200": "Agreement",
+      "403": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/agreement/history",
+    "operationId": "getAgreementHistory",
+    "answers": {
+      "200": "AgreementHistory"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/review-plans",
+    "operationId": "listReviewPlans",
+    "answers": {
+      "200": "ReviewPlanList"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/review-plans",
+    "operationId": "createReviewPlan",
+    "answers": {
+      "200": "ReviewPlanSaved",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/review-plans/candidates",
+    "operationId": "listPartnerCandidates",
+    "answers": {
+      "200": "PartnerCandidates",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/review-plans/{id}",
+    "operationId": "getReviewPlan",
+    "answers": {
+      "200": "ReviewPlanDetail",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/review-plans/{id}",
+    "operationId": "changeReviewPlan",
+    "answers": {
+      "200": "ReviewPlanDetail",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/review-plans/{id}/answer",
+    "operationId": "answerReviewPlan",
+    "answers": {
+      "200": "ReviewPlanDetail",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/review-plans/{id}/end",
+    "operationId": "endReviewPlan",
+    "answers": {
+      "200": "ReviewPlanDetail",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/merge-requests/{id}/review-plan",
+    "operationId": "attachMergeRequestToPlan",
+    "answers": {
+      "200": "MergeRequest",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/general-partner",
+    "operationId": "getGeneralPartner",
+    "answers": {
+      "200": "GeneralPartner"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/general-partner",
+    "operationId": "setGeneralPartner",
+    "answers": {
+      "200": "GeneralPartner",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/general-partner/answer",
+    "operationId": "answerGeneralPartner",
+    "answers": {
+      "200": "GeneralPartner",
+      "400": "Refusal",
+      "403": "Refusal",
+      "404": "Refusal",
+      "409": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/insights/baseline",
+    "operationId": "getBaseline",
+    "answers": {
+      "200": "Baseline"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/calendar/me",
+    "operationId": "getMyCalendar",
+    "answers": {
+      "200": "MyCalendar",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/calendar/me/schedule",
+    "operationId": "setSchedule",
+    "answers": {
+      "200": "MyCalendar",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/calendar/time-off",
+    "operationId": "addTimeOff",
+    "answers": {
+      "200": "TimeOffSaved",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/calendar/time-off/preview",
+    "operationId": "previewTimeOff",
+    "answers": {
+      "200": "TimeOffPreview",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/calendar/time-off/{id}",
+    "operationId": "changeTimeOff",
+    "answers": {
+      "200": "TimeOffSaved",
+      "400": "Refusal",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/app/calendar/time-off/{id}",
+    "operationId": "deleteTimeOff",
+    "answers": {
+      "200": "Ok",
+      "404": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/calendar/away",
+    "operationId": "goAway",
+    "answers": {
+      "200": "TimeOffSaved",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/app/calendar/back",
+    "operationId": "comeBack",
+    "answers": {
+      "200": "Availability"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/calendar/availability",
+    "operationId": "getAvailability",
+    "answers": {
+      "200": "Availability"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/calendar/capacity",
+    "operationId": "setCapacity",
+    "answers": {
+      "200": "Availability"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/app/calendar/team",
+    "operationId": "getTeamCalendar",
+    "answers": {
+      "200": "TeamCalendar",
+      "400": "Refusal"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/app/calendar/holidays/{day}",
+    "operationId": "setHoliday",
+    "answers": {
+      "200": "HolidayList",
+      "400": "Refusal",
+      "403": "Refusal"
+    }
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/app/calendar/holidays/{day}",
+    "operationId": "deleteHoliday",
+    "answers": {
+      "200": "HolidayList",
+      "403": "Refusal"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/avatars/{id}",
+    "operationId": "getAvatar",
+    "answers": {
+      "200": "binary",
+      "404": "Refusal"
+    }
+  }
+]

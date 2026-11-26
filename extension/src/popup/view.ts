@@ -1,11 +1,15 @@
 // The popup's view (X1, docs/ux/extension.md). It shows what the background reports and sends
 // the member's choices back. It holds no rule of its own and never sees the token after "Use".
+import type { ConnectAnswer } from '../background/service.js';
 import type { Status } from '../background/status.js';
+import { normaliseServerAddress, SERVER_ADDRESS_EXAMPLE, UNPROTECTED_SERVER } from '../server_address.js';
 import { addressBlocks, type AddressActions, type PageInfo } from './address_view.js';
 
 export type PopupActions = AddressActions & {
-  connect(token: string): Promise<{ ok: true; status: Status } | { ok: false; message: string }>;
-  openBalto(path: string): void;
+  /** ROADMAP R13: Balto's address, already tidied and allowed by Chrome, and a token for it. */
+  connect(server: string, token: string, acceptUnprotected: boolean): Promise<ConnectAnswer>;
+  /** Opens a page of the Balto server this browser talks to. */
+  openBalto(url: string): void;
   openGitLab(base: string): void;
   setBackgroundRefresh(on: boolean): Promise<Status>;
   importHistory(projectPath: string): Promise<Status>;
@@ -15,7 +19,7 @@ export type PopupActions = AddressActions & {
 export type PopupContext = {
   now: Date;
   page: PageInfo | null;
-  access: { gitlab: boolean | null; jira: boolean | null };
+  access: { gitlab: boolean | null; jira: boolean | null; balto?: boolean | null };
 };
 
 const BERN = 'Europe/Zurich';
@@ -50,9 +54,27 @@ function block(doc: Document, mark: string, lines: string[], button?: { label: s
   return section;
 }
 
-function tokenForm(doc: Document, actions: PopupActions, onConnected: (status: Status) => void): HTMLElement {
+const OFF = 'Balto is off for this address. Click Use to be asked again, or open Chrome\'s settings for this extension and choose Site access.';
+
+/**
+ * UC-23 steps 3 and 4, ROADMAP R13: Balto's address and an API token. The address is tidied and
+ * Chrome is asked for exactly it during the click, then the token goes to the background once and
+ * the field is cleared. An http:// address off this computer needs "Use it anyway" first.
+ */
+function tokenForm(doc: Document, status: Status, actions: PopupActions, onConnected: (status: Status) => void): HTMLElement {
   const form = el(doc, 'form', undefined, 'token');
-  const label = el(doc, 'label', 'Or paste an API token');
+  const serverLabel = el(doc, 'label', 'Balto\'s address');
+  const server = el(doc, 'input');
+  server.type = 'text';
+  server.name = 'server';
+  server.id = 'server';
+  server.inputMode = 'url';
+  server.autocomplete = 'url' as AutoFill;
+  server.spellcheck = false;
+  server.placeholder = SERVER_ADDRESS_EXAMPLE;
+  server.value = status.baltoUrl ?? '';
+  serverLabel.htmlFor = 'server';
+  const label = el(doc, 'label', 'API token');
   const input = el(doc, 'input');
   input.type = 'password';
   input.name = 'token';
@@ -64,20 +86,72 @@ function tokenForm(doc: Document, actions: PopupActions, onConnected: (status: S
   use.type = 'submit';
   const error = el(doc, 'p', '', 'error');
   error.setAttribute('role', 'alert');
+  // Shown only after the warning about an unprotected address.
+  const anyway = el(doc, 'button', 'Use it anyway', 'secondary');
+  anyway.type = 'button';
   const hint = el(doc, 'p', 'Create one in Balto under Settings, API tokens.', 'muted');
-  form.append(label, input, use, error, hint);
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
+  form.append(serverLabel, server, label, input, use, error, hint);
+
+  /** The address the member accepted to use unprotected, if any. */
+  let accepted: string | null = null;
+  const submit = () => {
+    error.textContent = '';
+    anyway.remove();
+    const address = normaliseServerAddress(server.value);
+    if (!address.ok) {
+      error.textContent = address.message;
+      return;
+    }
+    server.value = address.base;
+    if (address.unprotected && accepted !== address.base) {
+      error.textContent = UNPROTECTED_SERVER;
+      error.after(anyway);
+      return;
+    }
     const value = input.value;
     input.value = '';
     use.disabled = true;
-    void actions.connect(value).then((answer) => {
+    // Chrome grants access only inside the click, so its question comes before anything else.
+    void actions.requestAccess(address.base).then(async (granted) => {
+      if (!granted) {
+        use.disabled = false;
+        error.textContent = OFF;
+        return;
+      }
+      const answer = await actions.connect(address.base, value, address.unprotected);
       use.disabled = false;
       if (answer.ok) onConnected(answer.status);
       else error.textContent = answer.message;
     });
+  };
+  anyway.addEventListener('click', () => {
+    const address = normaliseServerAddress(server.value);
+    accepted = address.ok ? address.base : null;
+    submit();
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submit();
   });
   return form;
+}
+
+/** ROADMAP R13: Chrome no longer lets this browser reach the Balto server it was connected to. */
+function allowBaltoBlock(doc: Document, base: string, actions: PopupActions, onAllowed: () => void): HTMLElement {
+  const section = el(doc, 'section', undefined, 'block');
+  section.append(el(doc, 'p', `Allow Balto on ${base}?`, 'lead'), el(doc, 'p', 'This browser cannot reach your Balto server until you allow it. Nothing is sent meanwhile.', 'muted'));
+  const note = el(doc, 'p', '', 'error');
+  note.setAttribute('role', 'alert');
+  const allow = el(doc, 'button', 'Allow', 'primary');
+  allow.type = 'button';
+  allow.addEventListener('click', () => {
+    void actions.requestAccess(base).then((granted) => {
+      if (granted) onAllowed();
+      else note.textContent = 'Balto is off for this address. Click Allow to be asked again, or open Chrome\'s settings for this extension and choose Site access.';
+    });
+  });
+  section.append(allow, note);
+  return section;
 }
 
 export function renderPopup(root: HTMLElement, status: Status, context: PopupContext, actions: PopupActions): void {
@@ -85,34 +159,40 @@ export function renderPopup(root: HTMLElement, status: Status, context: PopupCon
   const now = context.now;
   root.replaceChildren();
   const rerender = (next: Status, access = context.access) => renderPopup(root, next, { ...context, access }, actions);
+  // Chrome allowed the address during the click that connected.
+  const connected = (next: Status) => rerender(next, { ...context.access, balto: true });
 
+  // Every link to Balto goes to the server the member set (ROADMAP R13); none before one is set.
+  const baltoUrl = status.baltoUrl ?? null;
   const header = el(doc, 'header');
   header.append(el(doc, 'strong', 'Balto'));
-  if (status.connection || status.problem) {
+  if (baltoUrl && (status.connection || status.problem)) {
     const open = el(doc, 'button', 'Open ↗', 'link');
     open.type = 'button';
-    open.addEventListener('click', () => actions.openBalto('/'));
+    open.addEventListener('click', () => actions.openBalto(`${baltoUrl}/`));
     header.append(open);
   }
   root.append(header);
 
   if (status.problem?.kind === 'token_refused') {
-    root.append(block(doc, '▲', ['Your token expired or was revoked.', 'Nothing is being sent.'], {
+    root.append(block(doc, '▲', ['Your token expired or was revoked.', 'Nothing is being sent.'], baltoUrl ? {
       label: 'Reconnect',
-      onClick: () => actions.openBalto('/settings/tokens'),
-    }));
-    root.append(tokenForm(doc, actions, rerender));
+      onClick: () => actions.openBalto(`${baltoUrl}/settings/tokens`),
+    } : undefined));
+    root.append(tokenForm(doc, status, actions, connected));
     return;
   }
 
-  if (!status.connection) {
+  // ROADMAP R13: no Balto address or no token yet is the setup state.
+  if (!status.connection || !baltoUrl) {
     root.append(block(doc, '', ['This browser is not connected', 'Nothing is read and nothing is sent.']));
-    root.append(tokenForm(doc, actions, rerender));
+    root.append(tokenForm(doc, status, actions, connected));
     return;
   }
 
   const c = status.connection;
-  root.append(block(doc, '●', [`Connected as ${c.memberFirstName} · ${c.teamName}`]));
+  root.append(block(doc, '●', [`Connected as ${c.memberFirstName} · ${c.teamName}`, baltoUrl]));
+  if (context.access.balto === false) root.append(allowBaltoBlock(doc, baltoUrl, actions, () => rerender(status, { ...context.access, balto: true })));
 
   if (status.problem?.kind === 'unreachable') {
     const kept = status.queued ?? 0;

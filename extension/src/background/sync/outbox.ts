@@ -23,6 +23,8 @@ export interface Outbox {
   /** The kept observations younger than 24 hours. Older ones are dropped here. */
   pending(now: Date): Promise<MrObservation[]>;
   release(observations: MrObservation[]): Promise<void>;
+  /** Forgets everything: what one Balto server was sent or owed means nothing to another (ROADMAP R13). */
+  clear(): Promise<void>;
 }
 
 export function createOutbox(area: StorageArea): Outbox {
@@ -75,6 +77,9 @@ export function createOutbox(area: StorageArea): Outbox {
         if (held && held.observation.gitlabUpdatedAt <= o.gitlabUpdatedAt) delete pending[mrKey(o)];
       }
       await area.set({ [PENDING]: pending });
+    },
+    async clear() {
+      await area.remove([SENT, PENDING]);
     },
   };
 }

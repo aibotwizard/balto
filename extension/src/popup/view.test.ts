@@ -5,6 +5,7 @@ import { renderPopup, syncedAgo } from './view.js';
 
 const now = new Date('2026-11-23T09:00:00.000Z');
 const connected: Status = {
+  baltoUrl: 'https://balto.test',
   connection: { memberFirstName: 'Teo', teamName: 'Payments', isAdmin: true, gitlabUrl: 'https://gitlab.company.test', jiraUrl: null, projectPaths: ['payments/api', 'payments/web'] },
   problem: null,
   lastSync: { at: '2026-11-23T08:48:00.000Z', count: 12 },
@@ -33,6 +34,11 @@ const click = (root: HTMLElement, label: string) => {
   b.click();
 };
 
+const serverField = (root: HTMLElement) => root.querySelector<HTMLInputElement>('input[name=server]')!;
+const tokenField = (root: HTMLElement) => root.querySelector<HTMLInputElement>('input[name=token]')!;
+const submit = (root: HTMLElement) => root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+const notConnected: Status = { connection: null, problem: null, lastSync: null };
+
 const gitlabPage = { kind: 'detected', detected: { kind: 'gitlab', base: 'https://gitlab.company.test', version: null, projectPath: 'payments/api', pageType: 'projects:merge_requests:index' } } as const;
 const noAddress: Status = { ...connected, connection: { ...connected.connection!, gitlabUrl: null } };
 
@@ -47,23 +53,24 @@ describe('T0.21 AC4: the popup (X1)', () => {
   it('X1: not connected offers the token field, masked', () => {
     const { root } = render({ connection: null, problem: null, lastSync: null });
     expect(root.textContent).toContain('This browser is not connected');
-    expect(root.querySelector('input')?.type).toBe('password');
+    expect(tokenField(root).type).toBe('password');
   });
 
-  it('UC-23 E1: after a refused token it shows Reconnect', () => {
+  it('UC-23 E1: after a refused token it shows Reconnect, on the member\'s Balto', () => {
     const { root, openBalto } = render({ ...connected, problem: { kind: 'token_refused' } });
     expect(root.textContent).toContain('Your token expired or was revoked.');
     const button = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Reconnect');
     button?.click();
-    expect(openBalto).toHaveBeenCalledWith('/settings/tokens');
+    expect(openBalto).toHaveBeenCalledWith('https://balto.test/settings/tokens');
   });
 
   it('UC-23 E2: a token Balto does not accept is said under the field, and the field is cleared', async () => {
     const connect = vi.fn().mockResolvedValue({ ok: false, message: 'Balto does not accept this token.' });
     const { root } = render({ connection: null, problem: null, lastSync: null }, connect);
-    const input = root.querySelector('input')!;
+    serverField(root).value = 'https://balto.test';
+    const input = tokenField(root);
     input.value = 'balto_wrongwrongwrongwrong';
-    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    submit(root);
     expect(input.value).toBe('');
     await vi.waitFor(() => expect(root.querySelector('[role=alert]')?.textContent).toBe('Balto does not accept this token.'));
   });
@@ -200,5 +207,93 @@ describe('T0.24: sync, background refresh and history in the popup (X1)', () => 
   it('UC-01 E2: the import is not offered before Chrome allows Balto on the GitLab address', () => {
     const { root } = render(connected, vi.fn(), { access: { gitlab: false, jira: null } });
     expect(root.querySelector('ul.history')).toBeNull();
+  });
+});
+
+describe('ROADMAP R13: Balto\'s address in the popup', () => {
+  it('UC-23 step 3: asks for Balto\'s address next to the token, offering the one set before', () => {
+    const { root } = render({ ...notConnected, baltoUrl: 'https://balto.company.internal' });
+    expect(root.textContent).toContain("Balto's address");
+    expect(serverField(root).value).toBe('https://balto.company.internal');
+    expect(serverField(root).placeholder).toBe('https://balto.company.internal');
+    expect(render(notConnected).root.querySelector<HTMLInputElement>('input[name=server]')!.value).toBe('');
+  });
+
+  it('UC-23 step 4: tidies the address, asks Chrome for exactly it during the click, then connects', async () => {
+    const connect = vi.fn().mockResolvedValue({ ok: true, status: connected });
+    const { root, requestAccess } = render(notConnected, connect);
+    serverField(root).value = ' Balto.Company.Internal/tools/balto/ ';
+    tokenField(root).value = 'balto_0123456789abcdefghij';
+    submit(root);
+    expect(requestAccess).toHaveBeenCalledWith('https://balto.company.internal/tools/balto');
+    expect(tokenField(root).value).toBe('');
+    await vi.waitFor(() => expect(connect).toHaveBeenCalledWith('https://balto.company.internal/tools/balto', 'balto_0123456789abcdefghij', false));
+    await vi.waitFor(() => expect(root.textContent).toContain('Connected as Teo'));
+  });
+
+  it('a malformed address is said under the field; nothing is asked and the token stays', () => {
+    const connect = vi.fn();
+    const { root, requestAccess } = render(notConnected, connect);
+    serverField(root).value = 'https://balto.test/queue?x=1';
+    tokenField(root).value = 'balto_0123456789abcdefghij';
+    submit(root);
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('without a page');
+    expect(tokenField(root).value).toBe('balto_0123456789abcdefghij');
+    expect(requestAccess).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('UC-01 E4 for Balto: an http:// address needs "Use it anyway" before anything is asked', async () => {
+    const connect = vi.fn().mockResolvedValue({ ok: true, status: connected });
+    const { root, requestAccess } = render(notConnected, connect);
+    serverField(root).value = 'http://balto.lan';
+    tokenField(root).value = 'balto_0123456789abcdefghij';
+    submit(root);
+    expect(root.textContent).toContain('This address is not protected.');
+    expect(requestAccess).not.toHaveBeenCalled();
+    click(root, 'Use it anyway');
+    expect(requestAccess).toHaveBeenCalledWith('http://balto.lan');
+    await vi.waitFor(() => expect(connect).toHaveBeenCalledWith('http://balto.lan', 'balto_0123456789abcdefghij', true));
+  });
+
+  it('a Balto on this computer over http needs no warning', async () => {
+    const connect = vi.fn().mockResolvedValue({ ok: true, status: connected });
+    const { root } = render(notConnected, connect);
+    serverField(root).value = 'http://127.0.0.1:5005';
+    tokenField(root).value = 'balto_0123456789abcdefghij';
+    submit(root);
+    await vi.waitFor(() => expect(connect).toHaveBeenCalledWith('http://127.0.0.1:5005', 'balto_0123456789abcdefghij', false));
+  });
+
+  it('UC-01 E3 for Balto: when the member refuses Chrome\'s question, the token is not sent', async () => {
+    const connect = vi.fn();
+    const requestAccess = vi.fn<Actions['requestAccess']>().mockResolvedValue(false);
+    const { root } = render(notConnected, connect, {}, { requestAccess });
+    serverField(root).value = 'https://balto.test';
+    tokenField(root).value = 'balto_0123456789abcdefghij';
+    submit(root);
+    await vi.waitFor(() => expect(root.textContent).toContain('Balto is off for this address.'));
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('"Open" goes to the member\'s Balto, and the address is shown with the connection', () => {
+    const { root, openBalto } = render(connected);
+    expect(root.textContent).toContain('https://balto.test');
+    click(root, 'Open ↗');
+    expect(openBalto).toHaveBeenCalledWith('https://balto.test/');
+  });
+
+  it('without an address there is no link to Balto, only the setup', () => {
+    const { root } = render({ ...connected, baltoUrl: null });
+    expect(root.textContent).toContain('This browser is not connected');
+    expect([...root.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Open ↗');
+  });
+
+  it('UC-01 A2 for Balto: when Chrome no longer allows the server, the popup asks again', async () => {
+    const { root, requestAccess } = render(connected, vi.fn(), { access: { gitlab: true, jira: null, balto: false } });
+    expect(root.textContent).toContain('Allow Balto on https://balto.test?');
+    click(root, 'Allow');
+    expect(requestAccess).toHaveBeenCalledWith('https://balto.test');
+    await vi.waitFor(() => expect(root.textContent).not.toContain('Allow Balto on https://balto.test?'));
   });
 });

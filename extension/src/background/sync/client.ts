@@ -1,7 +1,9 @@
 // The extension's client of Balto's public API. The token goes only into the Authorization
-// header; it is never logged and never part of an answer to anyone (AGENTS.md rule 20).
+// header; it is never logged and never part of an answer to anyone (AGENTS.md rule 20). Every
+// call goes to the server the token belongs to, as the token store holds them (ROADMAP R13).
 import type { components } from '../../api/api.js';
-import { BALTO_URL, EXTENSION_VERSION } from '../../config.js';
+import { EXTENSION_VERSION } from '../../config.js';
+import type { Credentials } from '../token/token_store.js';
 
 type Schemas = components['schemas'];
 export type Me = Schemas['Me'];
@@ -30,25 +32,25 @@ export type Fetch = (url: string, init: { method: string; headers: Record<string
 }>;
 
 export interface BaltoClient {
-  me(token: string): Promise<CallResult<Me>>;
-  postObservations(token: string, batch: ObservationBatch): Promise<CallResult<ObservationResult>>;
-  putAddresses(token: string, input: AddressesInput): Promise<CallResult<AddressesResult>>;
-  freshLooks(token: string): Promise<CallResult<Schemas['FreshLooks']>>;
-  readerReport(token: string, report: ReaderReport): Promise<CallResult<Schemas['Ok']>>;
+  me(auth: Credentials): Promise<CallResult<Me>>;
+  postObservations(auth: Credentials, batch: ObservationBatch): Promise<CallResult<ObservationResult>>;
+  putAddresses(auth: Credentials, input: AddressesInput): Promise<CallResult<AddressesResult>>;
+  freshLooks(auth: Credentials): Promise<CallResult<Schemas['FreshLooks']>>;
+  readerReport(auth: Credentials, report: ReaderReport): Promise<CallResult<Schemas['Ok']>>;
   /** UC-25: what the panel on an MR's GitLab page shows. */
-  panel(token: string, mergeRequestUrl: string): Promise<CallResult<PanelView>>;
-  putReviewPlan(token: string, input: PlanInput): Promise<CallResult<Schemas['PublicReviewPlanSaved']>>;
-  panelAction(token: string, mergeRequestId: string, action: PanelAction): Promise<CallResult<PanelView>>;
+  panel(auth: Credentials, mergeRequestUrl: string): Promise<CallResult<PanelView>>;
+  putReviewPlan(auth: Credentials, input: PlanInput): Promise<CallResult<Schemas['PublicReviewPlanSaved']>>;
+  panelAction(auth: Credentials, mergeRequestId: string, action: PanelAction): Promise<CallResult<PanelView>>;
 }
 
-export function createBaltoClient(fetchFn: Fetch, baseUrl: string = BALTO_URL): BaltoClient {
-  async function call<T>(token: string, method: string, path: string, body?: unknown): Promise<CallResult<T>> {
+export function createBaltoClient(fetchFn: Fetch): BaltoClient {
+  async function call<T>(auth: Credentials, method: string, path: string, body?: unknown): Promise<CallResult<T>> {
     let response: Awaited<ReturnType<Fetch>>;
     try {
-      response = await fetchFn(`${baseUrl}${path}`, {
+      response = await fetchFn(`${auth.server}${path}`, {
         method,
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${auth.token}`,
           Accept: 'application/json',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
@@ -71,14 +73,14 @@ export function createBaltoClient(fetchFn: Fetch, baseUrl: string = BALTO_URL): 
     return { ok: false, kind: 'refused', error: refusal.error ?? 'refused', message: refusal.message ?? 'Balto refused the request.' };
   }
   return {
-    me: (token) => call<Me>(token, 'GET', '/api/v1/me'),
-    postObservations: (token, batch) =>
-      call<ObservationResult>(token, 'POST', '/api/v1/observations', { ...batch, extensionVersion: EXTENSION_VERSION }),
-    putAddresses: (token, input) => call<AddressesResult>(token, 'PUT', '/api/v1/team/addresses', input),
-    freshLooks: (token) => call<Schemas['FreshLooks']>(token, 'GET', '/api/v1/fresh-looks'),
-    readerReport: (token, report) => call<Schemas['Ok']>(token, 'POST', '/api/v1/reader-reports', report),
-    panel: (token, mergeRequestUrl) => call<PanelView>(token, 'GET', `/api/v1/panel?url=${encodeURIComponent(mergeRequestUrl)}`),
-    putReviewPlan: (token, input) => call<Schemas['PublicReviewPlanSaved']>(token, 'PUT', '/api/v1/review-plans', input),
-    panelAction: (token, mergeRequestId, action) => call<PanelView>(token, 'POST', `/api/v1/merge-requests/${encodeURIComponent(mergeRequestId)}/actions`, action),
+    me: (auth) => call<Me>(auth, 'GET', '/api/v1/me'),
+    postObservations: (auth, batch) =>
+      call<ObservationResult>(auth, 'POST', '/api/v1/observations', { ...batch, extensionVersion: EXTENSION_VERSION }),
+    putAddresses: (auth, input) => call<AddressesResult>(auth, 'PUT', '/api/v1/team/addresses', input),
+    freshLooks: (auth) => call<Schemas['FreshLooks']>(auth, 'GET', '/api/v1/fresh-looks'),
+    readerReport: (auth, report) => call<Schemas['Ok']>(auth, 'POST', '/api/v1/reader-reports', report),
+    panel: (auth, mergeRequestUrl) => call<PanelView>(auth, 'GET', `/api/v1/panel?url=${encodeURIComponent(mergeRequestUrl)}`),
+    putReviewPlan: (auth, input) => call<Schemas['PublicReviewPlanSaved']>(auth, 'PUT', '/api/v1/review-plans', input),
+    panelAction: (auth, mergeRequestId, action) => call<PanelView>(auth, 'POST', `/api/v1/merge-requests/${encodeURIComponent(mergeRequestId)}/actions`, action),
   };
 }

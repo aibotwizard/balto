@@ -117,7 +117,10 @@ export function renderPanel(doc: Document, state: PanelState, ui: Ui, actions: P
   root.append(header, body);
 
   if (state.kind === 'not_connected') {
-    body.append(el('p', 'Connect to Balto to see who holds this MR'), link('Connect to Balto', `${state.baltoUrl}/settings/tokens`, 'connect primary'));
+    body.append(el('p', 'Connect to Balto to see who holds this MR'));
+    // Without Balto's address there is nowhere to link to: the popup asks for it (ROADMAP R13).
+    if (state.baltoUrl) body.append(link('Connect to Balto', `${state.baltoUrl}/settings/tokens`, 'connect primary'));
+    else body.append(el('p', 'Open the Balto extension from Chrome\'s toolbar and give it Balto\'s address.', 'muted'));
     return root;
   }
   if (state.kind === 'unknown') {

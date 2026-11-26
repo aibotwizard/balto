@@ -7,6 +7,8 @@ import type { CallResult } from '../sync/client.js';
 import { createPanelService, isPanelMessage, isPanelSender } from './panel.js';
 
 const TOKEN = 'balto_secret_token_value';
+const BALTO = 'https://balto.test';
+const AUTH = { server: BALTO, token: TOKEN };
 const LINK = `${GITLAB}/payments/api/-/merge_requests/12`;
 const CONNECTED: Status = {
   connection: { memberFirstName: 'Teo', teamName: 'Payments', isAdmin: false, gitlabUrl: GITLAB, jiraUrl: null, projectPaths: ['payments/api'] },
@@ -15,13 +17,19 @@ const CONNECTED: Status = {
 };
 const refused = (error: string, message: string): CallResult<never> => ({ ok: false, kind: 'refused', error, message });
 
-function setup(over: { status?: Status; token?: string | null } = {}) {
+function setup(over: { status?: Status; token?: string | null; server?: string | null } = {}) {
   const clock = { now: new Date('2026-11-23T09:05:00.000Z') };
   const state = { status: over.status ?? CONNECTED, view: panelView() as PanelView, panel: null as CallResult<PanelView> | null, plan: null as CallResult<unknown> | null, action: null as CallResult<PanelView> | null };
   const calls: unknown[][] = [];
   const clicked: string[] = [];
   const panel = createPanelService({
-    tokens: { get: async () => (over.token === undefined ? TOKEN : over.token) },
+    tokens: {
+      get: async () => {
+        const token = over.token === undefined ? TOKEN : over.token;
+        return token === null || over.server === null ? null : { server: over.server ?? BALTO, token };
+      },
+      server: async () => (over.server === undefined ? BALTO : over.server),
+    },
     status: { get: async () => state.status },
     client: {
       panel: async (token, url) => (calls.push(['panel', token, url]), state.panel ?? { ok: true, value: state.view }),
@@ -30,7 +38,6 @@ function setup(over: { status?: Status; token?: string | null } = {}) {
     },
     area: fakeArea(),
     now: () => clock.now,
-    baltoUrl: 'https://balto.test',
     clicked: async (link) => (clicked.push(link), true),
   });
   return { panel, state, calls, clicked, clock };
@@ -41,7 +48,7 @@ describe('T1.14: what the background answers the Balto panel', () => {
     const { panel, calls } = setup();
     const answer = await panel.handle({ type: 'panel' }, `${LINK}/diffs?tab=1`);
     expect(answer).toMatchObject({ kind: 'shown', unreachable: false, baltoUrl: 'https://balto.test', gitlab: { base: GITLAB, projectPath: 'payments/api', iid: 12 }, at: '2026-11-23T09:05:00.000Z' });
-    expect(calls).toEqual([['panel', TOKEN, LINK]]);
+    expect(calls).toEqual([['panel', AUTH, LINK]]);
     expect(JSON.stringify(answer)).not.toContain(TOKEN);
   });
 
@@ -57,7 +64,11 @@ describe('T1.14: what the background answers the Balto panel', () => {
     const expired = setup({ status: { ...CONNECTED, problem: { kind: 'token_refused' } } });
     expect(await expired.panel.handle({ type: 'panel' }, LINK)).toMatchObject({ kind: 'not_connected', baltoUrl: 'https://balto.test' });
     const none = setup({ token: null });
-    expect(await none.panel.handle({ type: 'panel' }, LINK)).toMatchObject({ kind: 'not_connected' });
+    expect(await none.panel.handle({ type: 'panel' }, LINK)).toMatchObject({ kind: 'not_connected', baltoUrl: BALTO });
+    // ROADMAP R13: before the member gave Balto's address, there is nowhere to link to.
+    const nowhere = setup({ server: null });
+    expect(await nowhere.panel.handle({ type: 'panel' }, LINK)).toMatchObject({ kind: 'not_connected', baltoUrl: null });
+    expect(nowhere.calls).toEqual([]);
     expect([...expired.calls, ...none.calls]).toEqual([]);
     const refusedNow = setup();
     refusedNow.state.panel = { ok: false, kind: 'token_refused' };
@@ -75,7 +86,7 @@ describe('T1.14: what the background answers the Balto panel', () => {
     state.view = panelView({ planChoice: { scope: 'ticket', jiraKey: 'PAY-123', projectPath: 'payments/api', prefilled: { mode: 'anyone', people: [] }, candidates: CANDIDATES } });
     await panel.handle({ type: 'panel' }, LINK);
     const answer = await panel.handle({ type: 'panel_plan', mode: 'sparring', people: ['ana'] }, LINK);
-    expect(calls.find((c) => c[0] === 'plan')).toEqual(['plan', TOKEN, { projectPath: 'payments/api', jiraKey: 'PAY-123', mode: 'sparring', people: ['ana'] }]);
+    expect(calls.find((c) => c[0] === 'plan')).toEqual(['plan', AUTH, { projectPath: 'payments/api', jiraKey: 'PAY-123', mode: 'sparring', people: ['ana'] }]);
     expect(answer).toMatchObject({ kind: 'shown' });
     expect(answer).not.toHaveProperty('refused');
   });
@@ -84,7 +95,7 @@ describe('T1.14: what the background answers the Balto panel', () => {
     const { panel, state, calls } = setup();
     state.view = panelView({ planChoice: { scope: 'merge_request', jiraKey: null, projectPath: 'payments/api', prefilled: { mode: 'anyone', people: [] }, candidates: CANDIDATES } });
     await panel.handle({ type: 'panel_plan', mode: 'pool', people: ['ana', 'ben'] }, LINK);
-    expect(calls.find((c) => c[0] === 'plan')).toEqual(['plan', TOKEN, { projectPath: 'payments/api', mergeRequestUrl: LINK, mode: 'pool', people: ['ana', 'ben'] }]);
+    expect(calls.find((c) => c[0] === 'plan')).toEqual(['plan', AUTH, { projectPath: 'payments/api', mergeRequestUrl: LINK, mode: 'pool', people: ['ana', 'ben'] }]);
   });
 
   it('UC-25 E3: a refused plan is shown with the API\'s reason', async () => {
@@ -104,7 +115,7 @@ describe('T1.14: what the background answers the Balto panel', () => {
     const { panel, state, calls } = setup();
     state.action = { ok: true, value: panelView({ summary: { commitment: { by: 'Ana', promisedFor: '2026-11-23T10:05:00.000Z', mine: true } } }) };
     const answer = await panel.handle({ type: 'panel_action', action: 'commit', choice: 'within_1_hour' }, LINK);
-    expect(calls.at(-1)).toEqual(['action', TOKEN, 'mr-12', { action: 'commit', choice: 'within_1_hour' }]);
+    expect(calls.at(-1)).toEqual(['action', AUTH, 'mr-12', { action: 'commit', choice: 'within_1_hour' }]);
     expect(answer).toMatchObject({ kind: 'shown', view: { mergeRequest: { summary: { commitment: { mine: true } } } } });
   });
 
@@ -132,7 +143,7 @@ describe('T1.14: what the background answers the Balto panel', () => {
     const { panel, clicked, calls } = setup();
     expect(await panel.handle({ type: 'panel_clicked' }, LINK)).toMatchObject({ kind: 'shown' });
     expect(clicked).toEqual([LINK]);
-    expect(calls).toEqual([['panel', TOKEN, LINK]]);
+    expect(calls).toEqual([['panel', AUTH, LINK]]);
   });
 
   it('X3: collapsed and the side are remembered in this browser', async () => {

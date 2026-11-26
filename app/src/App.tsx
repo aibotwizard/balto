@@ -1,5 +1,5 @@
 // Routes (docs/ux/navigation.md, section 2) and who may see what.
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { Banner, Button, Spinner } from './design_system';
 import { Agreement } from './features/agreement/Agreement';
@@ -20,11 +20,9 @@ import { Partner } from './features/settings/Partner';
 import { Profile, Tokens } from './features/settings/Settings';
 import { Attention, TeamSetup } from './features/setup/TeamSetup';
 import { CreateTeam } from './platform/access/CreateTeam';
-import { SignInCode } from './platform/access/SignInCode';
-import { CheckInbox, SignInLink } from './platform/access/SignInLink';
-import { Join, JoinName, Waiting } from './platform/access/Join';
-import { SignIn } from './platform/access/SignIn';
-import { loadPending, ownPath } from './platform/access/flow';
+import { DeviceJoin } from './platform/access/DeviceJoin';
+import { JoinTeam } from './platform/access/JoinTeam';
+import { Start } from './platform/access/Start';
 import { api, type Schemas } from './platform/api';
 import { SessionProvider, useSession } from './platform/session';
 import { AppShell, AuthLayout } from './platform/shell';
@@ -39,15 +37,16 @@ function Centered({ children }: { children: ReactNode }) {
  * The member's availability for the shell, read once and after each change, and the sheet the
  * avatar opens (UC-12 A2). At capacity for too long asks for a confirmation on opening (UC-12 E3).
  */
-function useAvailability(signedIn: boolean) {
+function useAvailability(teamId: string | undefined) {
   const [availability, setAvailability] = useState<Schemas['Availability']>();
   const [open, setOpen] = useState(false);
   const load = useCallback(() => {
     api.get<Schemas['Availability']>('/calendar/availability').then(setAvailability, () => undefined);
   }, []);
   useEffect(() => {
-    if (signedIn) load();
-  }, [signedIn, load]);
+    setAvailability(undefined);
+    if (teamId) load();
+  }, [teamId, load]);
   const sheet = (
     <AvailabilitySheet
       open={open}
@@ -66,47 +65,33 @@ function useAvailability(signedIn: boolean) {
   return { label: availability ? availabilityLabel(availability) : undefined, open: () => setOpen(true), sheet, banner };
 }
 
-/** Everything behind the sign-in: a signed-out visitor goes to /signin and comes back afterwards. */
+/** Everything behind a team: a tab with no team open goes to /start and comes back afterwards. */
 function MembersOnly() {
-  const { state, signOut, refresh } = useSession();
+  const { state, teams, refresh, switchTeam, forgetDevice } = useSession();
   const location = useLocation();
-  const signedIn = state.status === 'ready' && state.session.state === 'member' && state.session.member?.status === 'active';
-  const availability = useAvailability(signedIn);
+  const availability = useAvailability(state.status === 'ready' ? state.session.team.id : undefined);
   if (state.status === 'loading') return <Centered><Spinner /></Centered>;
   if (state.status === 'error') return <Centered><Banner tone="danger" action={<Button size="sm" variant="secondary" onClick={() => void refresh()}>Try again</Button>}>{state.message}</Banner></Centered>;
-  // An expired session returns to the page it was on. Someone who chose to sign out starts at Home.
-  if (state.status === 'signed_out') return <Navigate to="/signin" replace {...(state.byChoice ? {} : { state: { from: location.pathname + location.search } })} />;
+  // Without a team the visitor returns to the page they asked for. Someone who chose to leave starts afresh.
+  if (state.status === 'signed_out') return <Navigate to="/start" replace {...(state.byChoice || state.notice ? {} : { state: { from: location.pathname + location.search } })} />;
   const { session } = state;
-  if (session.state === 'verified') return <Navigate to={session.verified?.purpose === 'create_team' ? '/create-team' : '/join/name'} replace />;
-  if (session.state === 'waiting_for_approval' || !session.member || !session.team) return <Navigate to="/join/waiting" replace />;
   return (
     <AppShell
       member={session.member}
       teamName={session.team.name}
-      onSignOut={() => void signOut()}
+      teams={teams.map((t) => ({ teamId: t.teamId, teamName: t.teamName }))}
+      currentTeamId={session.team.id}
+      onSwitchTeam={(teamId) => void switchTeam(teamId)}
+      onForgetDevice={forgetDevice}
       onAvailability={availability.open}
       {...(availability.label ? { availability: availability.label } : {})}
       {...(availability.banner ? { banner: availability.banner } : {})}
     >
-      <Outlet />
+      {/* Another team opened in this tab draws every screen afresh, with that team's data. */}
+      <Outlet key={session.team.id} />
       {availability.sheet}
     </AppShell>
   );
-}
-
-/** The sign-in screens: someone who is already a member goes Home. */
-function VisitorsOnly() {
-  const { state } = useSession();
-  const location = useLocation();
-  if (state.status === 'loading') return <Centered><Spinner /></Centered>;
-  // Back to the page the visitor asked for before signing in.
-  // After the emailed link, which may have opened in a new tab, the page is remembered with the link asked for.
-  const from = (location.state as { from?: string } | null)?.from ?? ownPath(loadPending()?.from);
-  // Kept once known: the link's note is forgotten the moment the person is in, while this still renders.
-  const back = useRef<string | undefined>(undefined);
-  if (from) back.current = from;
-  if (state.status === 'ready' && state.session.state === 'member') return <Navigate to={back.current ?? '/'} replace />;
-  return <Outlet />;
 }
 
 function NoAccess() {
@@ -119,16 +104,10 @@ export function App() {
       <BrowserRouter>
         <Suspense fallback={<Spinner />}>
           <Routes>
-            <Route element={<VisitorsOnly />}>
-              <Route path="/signin" element={<SignIn />} />
-              <Route path="/signin/sent" element={<CheckInbox />} />
-              <Route path="/signin/link" element={<SignInLink />} />
-              <Route path="/signin/code" element={<SignInCode />} />
-              <Route path="/join/:invite" element={<Join />} />
-            </Route>
+            <Route path="/start" element={<Start />} />
             <Route path="/create-team" element={<CreateTeam />} />
-            <Route path="/join/name" element={<JoinName />} />
-            <Route path="/join/waiting" element={<Waiting />} />
+            <Route path="/join/:teamId" element={<JoinTeam />} />
+            <Route path="/device/:teamId" element={<DeviceJoin />} />
             <Route path="/_gallery" element={<Gallery />} />
             <Route element={<MembersOnly />}>
               <Route path="/" element={<Navigate to="/queue" replace />} />

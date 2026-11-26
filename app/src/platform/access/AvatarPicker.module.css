@@ -1,0 +1,16 @@
+.picker { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.label { font: var(--type-label); }
+.optional { font-weight: 400; color: var(--color-text-muted); }
+.row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.preview { display: block; flex: none; width: 64px; height: 64px; border-radius: var(--radius-full); }
+/* The file input stays in the page for the label and for tests, but the button opens it. */
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.hint { font: 400 .8125rem/1.125rem var(--font); color: var(--color-text-muted); }
+.error { font: 500 .8125rem/1.125rem var(--font); color: var(--color-late-text); }

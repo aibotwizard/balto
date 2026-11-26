@@ -24,6 +24,8 @@ export type GitLabProblem =
 export type HistoryProgress = { projectPath: string; read: number; total: number | null; done: boolean; stopped: string | null };
 
 export type Status = {
+  /** The Balto server this browser talks to (ROADMAP R13), set with the token. Null until the member set one. */
+  baltoUrl?: string | null;
   connection: Connection | null;
   problem: Problem | null;
   lastSync: { at: string; count: number } | null;
