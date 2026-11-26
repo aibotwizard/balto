@@ -15,3 +15,13 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 )
+
+// Folders of the web app, the extension and the tests that hold no Go code of Balto's.
+ignore (
+	./node_modules
+	./app
+	./extension
+	./e2e
+	./legacy
+	./docs
+)
