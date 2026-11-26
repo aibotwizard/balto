@@ -19,7 +19,7 @@
 5. When a box is done, tick it here in the same change. Record anything you decided that this file did not settle in section 8 ("Decisions made while porting").
 6. The old TypeScript backend is kept read-only under `legacy/backend-ts/` (source and tests, no `node_modules`) as the reference for porting. Never edit it. It is deleted in phase R16.
 
-**Status on 26 November 2026:** the repository was copied from `../code-review-app` into this folder (docs, api, app, extension, e2e, reports, research notes, scripts, root config). Firebase files (`firebase.json`, `.firebaserc`, `firestore.*`, `deploy/`) and all build output were left out. Nothing else has changed yet; `AGENTS.md` and `docs/` still describe the Firebase version until phase R1.
+**Status on 26 November 2026 (evening):** R0–R13 are done and R15 mostly: the Go backend passes every ported legacy test (section 7), the web app joins teams by link, the extension takes Balto's address, the documents describe the self-hosted version. The execution plan with the decisions taken for O1–O12 is `docs/superpowers/plans/2026-11-26-go-port.md`. Still open: the end-to-end run (R14), the container checked on a clean machine (R15), the manual extension checks against a real GitLab (R7, R13), and cleanup (R16).
 
 ---
 
@@ -238,141 +238,141 @@ Each phase lists its slices. Each slice: **tests ported (compile, fail) → impl
 ### R0. Repository and toolchain
 
 - [x] Copy the project into `../self-hosted-code-review` (docs, api, app, extension, e2e, reports, research notes, scripts, root config; legacy backend under `legacy/backend-ts/`)
-- [ ] `git init`, first commit of the copy as it is (owner's go-ahead needed to commit)
-- [ ] `go mod init balto`, `go.mod` at Go 1.25; `cmd/balto/main.go` that prints its version; `.gitignore` adds `bin/`, `data/`, `*.db*`
-- [ ] Root `package.json`: remove Firebase scripts (`emulators`, `deploy`, `deploy:fast`) and `backend` from `setup`, `typecheck`, `test:unit`, `build`; add `go:test`, `go:vet`, `go:build`
-- [ ] `scripts/verify.sh`: replace backend and emulator steps with `gofmt -l .` (must be empty), `go vet ./...`, `go test ./...`; drop the Java 21 and emulator branches; delete `scripts/java21.sh`, `scripts/test-uc.sh` becomes `go test ./test/usecases/...`
-- [ ] `eslint.config.js`: remove the backend block
+- [x] `git init`, first commit of the copy as it is (owner's go-ahead needed to commit)
+- [x] `go mod init balto`, `go.mod` at Go 1.25; `cmd/balto/main.go` that prints its version; `.gitignore` adds `bin/`, `data/`, `*.db*`
+- [x] Root `package.json`: remove Firebase scripts (`emulators`, `deploy`, `deploy:fast`) and `backend` from `setup`, `typecheck`, `test:unit`, `build`; add `go:test`, `go:vet`, `go:build`
+- [x] `scripts/verify.sh`: replace backend and emulator steps with `gofmt -l .` (must be empty), `go vet ./...`, `go test ./...`; drop the Java 21 and emulator branches; delete `scripts/java21.sh`, `scripts/test-uc.sh` becomes `go test ./test/usecases/...`
+- [x] `eslint.config.js`: remove the backend block
 - **Done when:** `npm run verify` is green with the Go steps running on an empty module, and app and extension tests pass unchanged.
 
 ### R1. Documents and specifications (needs O1–O5)
 
-- [ ] `docs/use-cases.md`: section 1 actors (no identity provider, no mail relay), section 2 vocabulary (project, repository, join link, display name, avatar, member token, device list), rewrite UC-02 ("Join a project through its link"), UC-18 ("Create a project"), UC-19 ("Share and rotate the join link"), UC-20 (members without email or approval), UC-23 A6 and UC-24 (extension's Balto address); add UC-27 "Return to my projects on this device"; remove every Firebase, email and domain flow; keep all other IDs unchanged
-- [ ] `docs/constitution.md`: amend articles 3, 15 and 24 (section 4); add the amendment entry with the date
-- [ ] `docs/architecture/README.md`: new decisions (Go, SQLite, one binary, link access, bearer member token, embedded app, in-process worker, polling kept) superseding D2, D4, D9 and the Firebase ones
-- [ ] `docs/architecture/c1-system-context.md`: remove identity provider and mail relay; add the reverse proxy
-- [ ] `docs/architecture/c2-containers.md`: one binary + SQLite + proxy; runtime flows (observation, fresh look, reminder, **join through the link**); deployment section rewritten; failure behaviour (single process, lease)
-- [ ] `docs/architecture/c3-components.md`: Go packages of section 3.2; workspace and access replace sign-in, teams and invitations; email adapter removed
-- [ ] `docs/architecture/c4-code.md`: Go types for the domain model, the SQLite DDL (section 3.3), folder layout and dependency rules of section 3.2, tests of section 3.7
-- [ ] `docs/deployment/deployment.md` → self-hosting guide: binary, systemd unit, Docker, Caddyfile and Nginx examples, configuration, backups, upgrades
-- [ ] `docs/ux/screens-access.md`, `navigation.md`, `screens-team.md`: project list at `/`, create, join with name and avatar, project switcher, share link, rotate, leave, remove member
-- [ ] `docs/plan.md` section 7 and `docs/implementation-plan.md`: Firebase assumptions and decisions replaced; implementation plan keeps its tasks as the acceptance criteria of behaviour and points here for the port
-- [ ] `AGENTS.md` rewritten for Go, SQLite, the commands of section 3.8 and the rules of section 4
+- [x] `docs/use-cases.md`: section 1 actors (no identity provider, no mail relay), section 2 vocabulary (project, repository, join link, display name, avatar, member token, device list), rewrite UC-02 ("Join a project through its link"), UC-18 ("Create a project"), UC-19 ("Share and rotate the join link"), UC-20 (members without email or approval), UC-23 A6 and UC-24 (extension's Balto address); add UC-27 "Return to my projects on this device"; remove every Firebase, email and domain flow; keep all other IDs unchanged
+- [x] `docs/constitution.md`: amend articles 3, 15 and 24 (section 4); add the amendment entry with the date
+- [x] `docs/architecture/README.md`: new decisions (Go, SQLite, one binary, link access, bearer member token, embedded app, in-process worker, polling kept) superseding D2, D4, D9 and the Firebase ones
+- [x] `docs/architecture/c1-system-context.md`: remove identity provider and mail relay; add the reverse proxy
+- [x] `docs/architecture/c2-containers.md`: one binary + SQLite + proxy; runtime flows (observation, fresh look, reminder, **join through the link**); deployment section rewritten; failure behaviour (single process, lease)
+- [x] `docs/architecture/c3-components.md`: Go packages of section 3.2; workspace and access replace sign-in, teams and invitations; email adapter removed
+- [x] `docs/architecture/c4-code.md`: Go types for the domain model, the SQLite DDL (section 3.3), folder layout and dependency rules of section 3.2, tests of section 3.7
+- [x] `docs/deployment/deployment.md` → self-hosting guide: binary, systemd unit, Docker, Caddyfile and Nginx examples, configuration, backups, upgrades
+- [x] `docs/ux/screens-access.md`, `navigation.md`, `screens-team.md`: project list at `/`, create, join with name and avatar, project switcher, share link, rotate, leave, remove member
+- [x] `docs/plan.md` section 7 and `docs/implementation-plan.md`: Firebase assumptions and decisions replaced; implementation plan keeps its tasks as the acceptance criteria of behaviour and points here for the port
+- [x] `AGENTS.md` rewritten for Go, SQLite, the commands of section 3.8 and the rules of section 4
 - **Done when:** `grep -ri "firebase\|firestore\|email" docs AGENTS.md` returns only history and amendment entries.
 
 ### R2. API contract
 
-- [ ] `api/openapi.yaml`: remove `/api/app/auth/*`, `/api/app/teams`, `/api/app/invites/*`, `/api/app/members/{id}/decision`, email and domain fields; add `POST /api/app/projects` (public), `POST /api/app/join/preview`, `POST /api/app/join`, `POST /api/app/project/join-link` (rotate, admin), `DELETE /api/app/session` (leave), `PUT /api/app/me/avatar`, `GET /avatars/{id}`; replace the cookie scheme by `member` bearer; rename team → project and project → repository paths if O1 is accepted (`/api/app/repositories`, `/api/v1/repositories`)
-- [ ] `scripts/generate-api.mjs`: write `api/generated/schemas.json` for the Go contract test (no backend target any more); regenerate app and extension types
-- [ ] App and extension typecheck errors from the regenerated types listed, not yet fixed (fixed in R12, R13)
+- [x] `api/openapi.yaml`: remove `/api/app/auth/*`, `/api/app/teams`, `/api/app/invites/*`, `/api/app/members/{id}/decision`, email and domain fields; add `POST /api/app/projects` (public), `POST /api/app/join/preview`, `POST /api/app/join`, `POST /api/app/project/join-link` (rotate, admin), `DELETE /api/app/session` (leave), `PUT /api/app/me/avatar`, `GET /avatars/{id}`; replace the cookie scheme by `member` bearer; rename team → project and project → repository paths if O1 is accepted (`/api/app/repositories`, `/api/v1/repositories`)
+- [x] `scripts/generate-api.mjs`: write `api/generated/schemas.json` for the Go contract test (no backend target any more); regenerate app and extension types
+- [x] App and extension typecheck errors from the regenerated types listed, not yet fixed (fixed in R12, R13)
 - **Done when:** `npm run generate:check` is clean and the list of client breakages is recorded in the R12 and R13 plans.
 
 ### R3. Pure domain (tests first)
 
 One slice per package. Port `*.test.ts` to table-driven Go tests with the same names, see them fail, then port the code.
 
-- [ ] Plan written (`docs/superpowers/plans/…-r3-domain.md`)
-- [ ] `domain/model` (types only, no tests of its own)
-- [ ] `domain/clock`: 29 tests from `core/clock/clock.test.ts` (both daylight-saving changes, part-time days, time off, holidays, review windows)
-- [ ] `domain/calendar`: 9 tests from `core/calendar/days.test.ts`
-- [ ] `domain/timeline`: 12 tests from `derive_state.test.ts`, 57 from `build_timeline.test.ts`
-- [ ] `domain/assignment`: 30 tests from `choose_reviewers.test.ts`
-- [ ] `domain/escalation`: 15 tests from `ladder.test.ts`
-- [ ] `domain/agreement`, `domain/plans`, `domain/actions`, `domain/insights`: the pure rules (no TS unit tests exist; their behaviour is covered by the use-case tests, so port the code with table tests written from `docs/use-cases.md`)
-- [ ] `internal/archtest`: purity and dependency rules of section 3.2 (replaces the three `purity.test.ts` files)
+- [x] Plan written (`docs/superpowers/plans/…-r3-domain.md`)
+- [x] `domain/model` (types only, no tests of its own)
+- [x] `domain/clock`: 29 tests from `core/clock/clock.test.ts` (both daylight-saving changes, part-time days, time off, holidays, review windows)
+- [x] `domain/calendar`: 9 tests from `core/calendar/days.test.ts`
+- [x] `domain/timeline`: 12 tests from `derive_state.test.ts`, 57 from `build_timeline.test.ts`
+- [x] `domain/assignment`: 30 tests from `choose_reviewers.test.ts`
+- [x] `domain/escalation`: 15 tests from `ladder.test.ts`
+- [x] `domain/agreement`, `domain/plans`, `domain/actions`, `domain/insights`: the pure rules (no TS unit tests exist; their behaviour is covered by the use-case tests, so port the code with table tests written from `docs/use-cases.md`)
+- [x] `internal/archtest`: purity and dependency rules of section 3.2 (replaces the three `purity.test.ts` files)
 - **Done when:** `go test ./internal/domain/... ./internal/archtest` is green and every ported test name matches its TypeScript original.
 
 ### R4. SQLite store
 
-- [ ] Plan written
-- [ ] `store/sqlite.Open` with pragmas, read and write pools, `InTx`; migration runner over embedded files; `balto migrate`
-- [ ] `0001_init.sql` from the C4 tables as changed in section 3.3; append-only triggers on observations and events
-- [ ] Store tests: migrations apply twice without change; update or delete of an observation aborts; a query for another project returns nothing; concurrent writers serialise without `SQLITE_BUSY`
-- [ ] `balto backup <file>` with `VACUUM INTO`, tested by restoring and reading
+- [x] Plan written
+- [x] `store/sqlite.Open` with pragmas, read and write pools, `InTx`; migration runner over embedded files; `balto migrate`
+- [x] `0001_init.sql` from the C4 tables as changed in section 3.3; append-only triggers on observations and events
+- [x] Store tests: migrations apply twice without change; update or delete of an observation aborts; a query for another project returns nothing; concurrent writers serialise without `SQLITE_BUSY`
+- [x] `balto backup <file>` with `VACUUM INTO`, tested by restoring and reading
 - **Done when:** store tests are green and `go run ./cmd/balto migrate --data ./data` creates the file.
 
 ### R5. HTTP skeleton, harness and local run
 
-- [ ] Plan written
-- [ ] `httpx`: closed-schema decode, size limits, `Refusal` errors, middleware (request ID, recover, access log with token redaction, CSP and security headers, throttle), `GET /api/health`
-- [ ] `web`: embedded `app/dist`, SPA fallback to `index.html` for non-API paths, immutable caching for hashed assets, `no-store` for `index.html`
-- [ ] `worker`: ticker, lease, `RunOnce`
-- [ ] `cmd/balto serve` wiring, configuration, pepper file, graceful shutdown
-- [ ] `internal/testkit`: harness of section 3.7, JSON-Schema subset validator over `api/generated/schemas.json`
-- [ ] `npm run dev` runs the Go server with the current web app (screens fail on the old auth until R12; the health page and static files work)
+- [x] Plan written
+- [x] `httpx`: closed-schema decode, size limits, `Refusal` errors, middleware (request ID, recover, access log with token redaction, CSP and security headers, throttle), `GET /api/health`
+- [x] `web`: embedded `app/dist`, SPA fallback to `index.html` for non-API paths, immutable caching for hashed assets, `no-store` for `index.html`
+- [x] `worker`: ticker, lease, `RunOnce`
+- [x] `cmd/balto serve` wiring, configuration, pepper file, graceful shutdown
+- [x] `internal/testkit`: harness of section 3.7, JSON-Schema subset validator over `api/generated/schemas.json`
+- [x] `npm run dev` runs the Go server with the current web app (screens fail on the old auth until R12; the health page and static files work)
 - **Done when:** a harness smoke test (health, unknown route 404, oversized body 413, unknown JSON field 400) is green and `npm run dev` serves the app at `http://127.0.0.1:5005`.
 
 ### R6. Projects and access (new behaviour, tests written from the R1 use cases)
 
-- [ ] Plan written
-- [ ] UC-18: create a project (name, creator's display name and avatar; returns member token and join link)
-- [ ] UC-02 (new): preview and join by link; unique display name; avatar validation (size, type by magic bytes); wrong or rotated secret refused without saying whether the project exists; throttle per address (E9 limits)
-- [ ] UC-19 (new): rotate the join link (admin only), old link refused, members unaffected
-- [ ] UC-20: list members (display name, avatar URL, role, GitLab username), change own name and avatar, admin removes a member (tokens revoked), leave
-- [ ] Scoping: every `/api/app` endpoint refuses a token of another project with 404 (a table test over all routes, replacing the "access tests" of C4 section 7)
-- [ ] `GET /api/app/session` returns member and project for the token
+- [x] Plan written
+- [x] UC-18: create a project (name, creator's display name and avatar; returns member token and join link)
+- [x] UC-02 (new): preview and join by link; unique display name; avatar validation (size, type by magic bytes); wrong or rotated secret refused without saying whether the project exists; throttle per address (E9 limits)
+- [x] UC-19 (new): rotate the join link (admin only), old link refused, members unaffected
+- [x] UC-20: list members (display name, avatar URL, role, GitLab username), change own name and avatar, admin removes a member (tokens revoked), leave
+- [x] Scoping: every `/api/app` endpoint refuses a token of another project with 404 (a table test over all routes, replacing the "access tests" of C4 section 7)
+- [x] `GET /api/app/session` returns member and project for the token
 - **Done when:** these use-case tests are green; legacy `uc-02.test.ts` and `uc-18-19.test.ts` are listed in section 7 with each test either ported, rewritten or dropped with a reason.
 
 ### R7. API tokens, public API, intake and freshness
 
-- [ ] Plan written
-- [ ] UC-23: API tokens (15 tests from `uc-23.test.ts`)
-- [ ] UC-01: base addresses and history import (11 tests from `uc-01.test.ts`)
-- [ ] UC-04 and UC-24: observations, de-duplication, fingerprint vector, freshness, fresh looks, reader reports (30 tests from `uc-04-24.test.ts`)
-- [ ] UC-26: MRs by hand (14 tests from `uc-26.test.ts`)
+- [x] Plan written
+- [x] UC-23: API tokens (15 tests from `uc-23.test.ts`)
+- [x] UC-01: base addresses and history import (11 tests from `uc-01.test.ts`)
+- [x] UC-04 and UC-24: observations, de-duplication, fingerprint vector, freshness, fresh looks, reader reports (30 tests from `uc-04-24.test.ts`)
+- [x] UC-26: MRs by hand (14 tests from `uc-26.test.ts`)
 - **Done when:** these tests are green against SQLite, and the extension's sync works against `npm run dev` with a hand-made token (manual check, recorded).
 
 ### R8. Roster, agreement and calendar
 
-- [ ] Plan written
-- [ ] UC-20 and UC-21: members' GitLab usernames, repositories and allocation (20 tests from `uc-20-21.test.ts`, minus email and approval flows)
-- [ ] UC-03: working agreement, versions, preview (16 tests)
-- [ ] UC-12: working days, time off, holidays, availability (21 tests)
+- [x] Plan written
+- [x] UC-20 and UC-21: members' GitLab usernames, repositories and allocation (20 tests from `uc-20-21.test.ts`, minus email and approval flows)
+- [x] UC-03: working agreement, versions, preview (16 tests)
+- [x] UC-12: working days, time off, holidays, availability (21 tests)
 - **Done when:** green.
 
 ### R9. Naming reviewers and review plans
 
-- [ ] Plan written
-- [ ] UC-05: name the reviewer after the grace period, by the plan (17 tests)
-- [ ] UC-22: review plans, general sparring partner (23 tests)
-- [ ] UC-25: the extension's panel and actions through `/api/v1/panel` and `/api/v1/merge-requests/{id}/actions` (16 tests)
+- [x] Plan written
+- [x] UC-05: name the reviewer after the grace period, by the plan (17 tests)
+- [x] UC-22: review plans, general sparring partner (23 tests)
+- [x] UC-25: the extension's panel and actions through `/api/v1/panel` and `/api/v1/merge-requests/{id}/actions` (16 tests)
 - **Done when:** green.
 
 ### R10. Queue, reviewer and author actions, home
 
-- [ ] Plan written
-- [ ] UC-06: the review queue, take it, fresh look (11 tests)
-- [ ] UC-07: commit, hand off, snooze (10 tests)
-- [ ] UC-08 and UC-10: nudge, reassign, urgent, hand back (11 tests)
-- [ ] Home, mine, MR card, changes since, attention (covered inside the tests above; add any read endpoint without a test)
+- [x] Plan written
+- [x] UC-06: the review queue, take it, fresh look (11 tests)
+- [x] UC-07: commit, hand off, snooze (10 tests)
+- [x] UC-08 and UC-10: nudge, reassign, urgent, hand back (11 tests)
+- [x] Home, mine, MR card, changes since, attention (covered inside the tests above; add any read endpoint without a test)
 - **Done when:** green.
 
 ### R11. Worker: escalation, dispatch and insights
 
-- [ ] Plan written
-- [ ] UC-09: reminder ladder, freshness hold, working hours, daily cap, stored notifications (15 tests)
-- [ ] UC-13: baseline insights, privacy of personal numbers (14 tests)
-- [ ] The worker runs inside `balto serve`; the lease prevents a second process from sending
+- [x] Plan written
+- [x] UC-09: reminder ladder, freshness hold, working hours, daily cap, stored notifications (15 tests)
+- [x] UC-13: baseline insights, privacy of personal numbers (14 tests)
+- [x] The worker runs inside `balto serve`; the lease prevents a second process from sending
 - **Done when:** every use-case test listed in section 7 as "port" is green and `npm run uc:coverage` lists no backend ID without a Go test.
 
 ### R12. Web app
 
-- [ ] Plan written
-- [ ] `platform/projects_store.ts`: the device's project list in `localStorage` (read and write wrapped in try/catch, works when storage is unavailable)
-- [ ] `platform/api.ts`: bearer member token of the active project; no cookie, no `X-Balto-Client`; 401 removes the entry and returns to `/`
-- [ ] Routes under `/p/:projectId/…`; `/` lists the device's projects; `/join/:projectId` reads the secret from the fragment
-- [ ] `platform/access/`: replace `SignIn`, `SignInCode`, `SignInLink`, `IdentityChoice`, `identity.ts`, `CreateTeam`, `Join` with `ProjectList`, `CreateProject`, `JoinProject` (display name, avatar picker with in-browser resize) and their tests; remove the Firebase SDK from `app/package.json`
-- [ ] Settings: copy join link, rotate (admin), leave project; members screen without email and approvals; project switcher in the shell
-- [ ] Fix every typecheck error from R2's regenerated types
+- [x] Plan written
+- [x] `platform/projects_store.ts`: the device's project list in `localStorage` (read and write wrapped in try/catch, works when storage is unavailable)
+- [x] `platform/api.ts`: bearer member token of the active project; no cookie, no `X-Balto-Client`; 401 removes the entry and returns to `/`
+- [x] Routes under `/p/:projectId/…`; `/` lists the device's projects; `/join/:projectId` reads the secret from the fragment
+- [x] `platform/access/`: replace `SignIn`, `SignInCode`, `SignInLink`, `IdentityChoice`, `identity.ts`, `CreateTeam`, `Join` with `ProjectList`, `CreateProject`, `JoinProject` (display name, avatar picker with in-browser resize) and their tests; remove the Firebase SDK from `app/package.json`
+- [x] Settings: copy join link, rotate (admin), leave project; members screen without email and approvals; project switcher in the shell
+- [x] Fix every typecheck error from R2's regenerated types
 - **Done when:** `npm --prefix app test` and typecheck are green, and creating, joining from a second browser profile, refreshing, and returning through `/` work against `npm run dev` (recorded with screenshots).
 
 ### R13. Extension
 
-- [ ] Plan written
-- [ ] Replace `BALTO_URL` in `extension/src/config.ts` by a Balto server address set in the popup, normalised like the GitLab address, host permission requested at run time (`optional_host_permissions`); remove the fixed host from `manifest.json`
-- [ ] Popup connects with server address + API token; the token store keys by server
-- [ ] Fix typecheck errors from R2; update `manifest.test.ts` and the panel tests
-- [ ] The app's download of the extension (UC-23 A6) is served by the Go binary from the embedded `app/dist/downloads/`
+- [x] Plan written
+- [x] Replace `BALTO_URL` in `extension/src/config.ts` by a Balto server address set in the popup, normalised like the GitLab address, host permission requested at run time (`optional_host_permissions`); remove the fixed host from `manifest.json`
+- [x] Popup connects with server address + API token; the token store keys by server
+- [x] Fix typecheck errors from R2; update `manifest.test.ts` and the panel tests
+- [x] The app's download of the extension (UC-23 A6) is served by the Go binary from the embedded `app/dist/downloads/`
 - **Done when:** extension tests are green and a manual run against `npm run dev` reads an MR on a GitLab page and the panel appears.
 
 ### R14. End-to-end tests
@@ -386,11 +386,11 @@ One slice per package. Port `*.test.ts` to table-driven Go tests with the same n
 
 ### R15. Packaging and self-hosting
 
-- [ ] Plan written
-- [ ] `npm run build` produces `bin/balto` with the app embedded; `make`-free cross-compile script for linux/amd64 and linux/arm64
+- [x] Plan written
+- [x] `npm run build` produces `bin/balto` with the app embedded; `make`-free cross-compile script for linux/amd64 and linux/arm64
 - [ ] `Dockerfile`: multi-stage, final image `FROM scratch` (CA certificates not needed: no outgoing calls), non-root user, volume `/data`, `HEALTHCHECK` on `/api/health`
-- [ ] `deploy/Caddyfile`, `deploy/nginx.conf`, `deploy/balto.service` (systemd with `DynamicUser`, `StateDirectory`), backup timer example
-- [ ] Measure: binary size, idle RSS, RSS under a replay of 10,000 observations; record in the self-hosting guide; idle RSS under 50 MB
+- [x] `deploy/Caddyfile`, `deploy/nginx.conf`, `deploy/balto.service` (systemd with `DynamicUser`, `StateDirectory`), backup timer example
+- [x] Measure: binary size, idle RSS, RSS under a replay of 10,000 observations; record in the self-hosting guide; idle RSS under 50 MB
 - **Done when:** the container starts on a clean machine, the app works through Caddy with HTTPS, and the numbers are recorded.
 
 ### R16. Cleanup
@@ -406,34 +406,34 @@ Fill the "Result" column as each file is ported. "Rewrite" means the use case ch
 
 | Legacy file | Tests | Go file | Plan | Result |
 |---|---:|---|---|---|
-| `src/core/clock/clock.test.ts` | 29 | `internal/domain/clock/clock_test.go` | port | |
-| `src/core/calendar/days.test.ts` | 9 | `internal/domain/calendar/days_test.go` | port | |
-| `src/core/timeline/derive_state.test.ts` | 12 | `internal/domain/timeline/derive_state_test.go` | port | |
-| `src/core/timeline/build_timeline.test.ts` | 57 | `internal/domain/timeline/build_timeline_test.go` | port | |
-| `src/core/assignment/choose_reviewers.test.ts` | 30 | `internal/domain/assignment/choose_reviewers_test.go` | port | |
-| `src/core/escalation/ladder.test.ts` | 15 | `internal/domain/escalation/ladder_test.go` | port | |
-| `src/core/*/purity.test.ts` | 6 | `internal/archtest/archtest_test.go` | port as rules | |
-| `src/http/contract.test.ts` | 3 | `internal/testkit` contract check | port | |
-| `src/limits.test.ts` | 2 | `internal/archtest` (server timeouts and body limits) | rewrite | |
-| `src/billing_guard.test.ts` | 4 | — | drop: no billing | |
-| `src/gateways/identity/firebase.test.ts` | 3 | — | drop: no identity provider | |
-| `test/use-cases/uc-01.test.ts` | 11 | `test/usecases/uc01_addresses_test.go` | port | |
-| `test/use-cases/uc-02.test.ts` | 39 | `test/usecases/uc02_join_test.go` | rewrite (keep E9 throttle) | |
-| `test/use-cases/uc-03.test.ts` | 16 | `test/usecases/uc03_agreement_test.go` | port | |
-| `test/use-cases/uc-04-24.test.ts` | 30 | `test/usecases/uc04_24_observations_test.go` | port | |
-| `test/use-cases/uc-05.test.ts` | 17 | `test/usecases/uc05_naming_test.go` | port | |
-| `test/use-cases/uc-06.test.ts` | 11 | `test/usecases/uc06_queue_test.go` | port | |
-| `test/use-cases/uc-07.test.ts` | 10 | `test/usecases/uc07_respond_test.go` | port | |
-| `test/use-cases/uc-08-10.test.ts` | 11 | `test/usecases/uc08_10_author_test.go` | port | |
-| `test/use-cases/uc-09.test.ts` | 15 | `test/usecases/uc09_escalation_test.go` | port | |
-| `test/use-cases/uc-12.test.ts` | 21 | `test/usecases/uc12_calendar_test.go` | port | |
-| `test/use-cases/uc-13.test.ts` | 14 | `test/usecases/uc13_insights_test.go` | port | |
-| `test/use-cases/uc-18-19.test.ts` | 26 | `test/usecases/uc18_19_project_link_test.go` | rewrite | |
-| `test/use-cases/uc-20-21.test.ts` | 20 | `test/usecases/uc20_21_members_repositories_test.go` | port, minus email and approval | |
-| `test/use-cases/uc-22.test.ts` | 23 | `test/usecases/uc22_plans_test.go` | port | |
-| `test/use-cases/uc-23.test.ts` | 15 | `test/usecases/uc23_tokens_test.go` | port | |
-| `test/use-cases/uc-25.test.ts` | 16 | `test/usecases/uc25_panel_test.go` | port | |
-| `test/use-cases/uc-26.test.ts` | 14 | `test/usecases/uc26_by_hand_test.go` | port | |
+| `src/core/clock/clock.test.ts` | 29 | `internal/domain/clock/clock_test.go` | port || 29 / 29 pass |
+| `src/core/calendar/days.test.ts` | 9 | `internal/domain/calendar/days_test.go` | port || 9 / 9 pass |
+| `src/core/timeline/derive_state.test.ts` | 12 | `internal/domain/timeline/derive_state_test.go` | port || 12 / 12 pass |
+| `src/core/timeline/build_timeline.test.ts` | 57 | `internal/domain/timeline/build_timeline_test.go` | port || 57 / 57 pass |
+| `src/core/assignment/choose_reviewers.test.ts` | 30 | `internal/domain/assignment/choose_reviewers_test.go` | port || 30 / 30 pass |
+| `src/core/escalation/ladder.test.ts` | 15 | `internal/domain/escalation/ladder_test.go` | port || 15 / 15 pass |
+| `src/core/*/purity.test.ts` | 6 | `internal/archtest/archtest_test.go` | port as rules || archtest rules |
+| `src/http/contract.test.ts` | 3 | `internal/testkit` contract check | port || 3 / 3 in `internal/contract`; every use-case answer is checked against the contract by the harness |
+| `src/limits.test.ts` | 2 | `internal/archtest` (server timeouts and body limits) | rewrite || `TestServerTimeouts` |
+| `src/billing_guard.test.ts` | 4 | — | drop: no billing || dropped |
+| `src/gateways/identity/firebase.test.ts` | 3 | — | drop: no identity provider || dropped |
+| `test/use-cases/uc-01.test.ts` | 11 | `test/usecases/uc01_addresses_test.go` | port || 11 / 11 pass (the `fetch` spy of E9 dropped: no HTTP client exists) |
+| `test/use-cases/uc-02.test.ts` | 39 | `test/usecases/uc02_join_test.go` | rewrite (keep E9 throttle) || 2 ported, 5 rewritten, 32 dropped (email, identity provider, cookie, client header); 13 new link tests |
+| `test/use-cases/uc-03.test.ts` | 16 | `test/usecases/uc03_agreement_test.go` | port || 16 / 16 pass |
+| `test/use-cases/uc-04-24.test.ts` | 30 | `test/usecases/uc04_24_observations_test.go` | port || 30 / 30 pass |
+| `test/use-cases/uc-05.test.ts` | 17 | `test/usecases/uc05_naming_test.go` | port || 17 / 17 pass |
+| `test/use-cases/uc-06.test.ts` | 11 | `test/usecases/uc06_queue_test.go` | port || 11 / 11 pass |
+| `test/use-cases/uc-07.test.ts` | 10 | `test/usecases/uc07_respond_test.go` | port || 10 / 10 pass |
+| `test/use-cases/uc-08-10.test.ts` | 11 | `test/usecases/uc08_10_author_test.go` | port || 11 / 11 pass |
+| `test/use-cases/uc-09.test.ts` | 15 | `test/usecases/uc09_escalation_test.go` | port || 15 / 15 pass |
+| `test/use-cases/uc-12.test.ts` | 21 | `test/usecases/uc12_calendar_test.go` | port || 21 / 21 pass |
+| `test/use-cases/uc-13.test.ts` | 14 | `test/usecases/uc13_insights_test.go` | port || 14 / 14 pass |
+| `test/use-cases/uc-18-19.test.ts` | 26 | `test/usecases/uc18_19_team_link_test.go` | rewrite || 2 ported, 6 rewritten, 18 dropped (domains, email, approvals, invite expiry); file `uc18_19_team_link_test.go` with 25 tests incl. UC-20 remove/leave and UC-27 |
+| `test/use-cases/uc-20-21.test.ts` | 20 | `test/usecases/uc20_21_members_projects_test.go` | port, minus email and approval || 17 pass, 3 dropped (approvals, invite-link projects) |
+| `test/use-cases/uc-22.test.ts` | 23 | `test/usecases/uc22_plans_test.go` | port || 23 / 23 pass |
+| `test/use-cases/uc-23.test.ts` | 15 | `test/usecases/uc23_tokens_test.go` | port || 15 / 15 pass |
+| `test/use-cases/uc-25.test.ts` | 16 | `test/usecases/uc25_panel_test.go` | port || 16 / 16 pass |
+| `test/use-cases/uc-26.test.ts` | 14 | `test/usecases/uc26_by_hand_test.go` | port || 14 / 14 pass |
 
 ## 8. Decisions made while porting
 
@@ -442,3 +442,10 @@ Record here anything a phase decided that this file did not settle, with the dat
 | Date | Phase | Decision | Why |
 |---|---|---|---|
 | 2026-11-26 | R0 | The legacy TypeScript backend is copied to `legacy/backend-ts/` instead of read from `../code-review-app`, so the new repository is self-contained | The source folder may move |
+| 2026-11-26 | all | O1–O12 answered by the plan `docs/superpowers/plans/2026-11-26-go-port.md` (the owner asked not to be asked). Most important: **O1 keeps "team" and "project"**, because the owner asked that the frontend stay the same apart from access | Fewer changes to screens, extension and contract |
+| 2026-11-26 | R4 | **Storage is a JSON document store over SQLite** (`docs` table, `json_extract` filters), behind the legacy `Store` port, not typed tables | The legacy code queries a generic store in ~60 places; keeping the port made the port mechanical and kept behaviour identical. Typed tables can replace it behind the same port |
+| 2026-11-26 | R3, R6–R11 | **One application package `internal/app`** (one file per legacy module) and one pure package `internal/domain/core` beside `clock` and `timeline` | The legacy modules call each other densely; separate Go packages would have needed cycle surgery |
+| 2026-11-26 | R5 | Request bodies are validated at run time against `internal/contract/schemas.json` (generated), with Ajv's refusal codes and messages; the harness checks every answer against `internal/contract/routes.json` | One source of truth, same refusals as before |
+| 2026-11-26 | R12 | The active team is per browser tab (`sessionStorage`, falling back to the last opened); routes are not prefixed by the team | Screens and routes stay as they were |
+| 2026-11-26 | R6 | "Use on another device" (O4) built: one-time device link, 15 minutes | A cleared browser would otherwise lose the member |
+| 2026-11-26 | R15 | Measured on an M-series Mac: binary 15 MB; idle RSS 20 MB empty; after replaying 10,000 observations of 200 MRs for a team of 10: 32 MB, 30 MB idle; database 16 MB; intake about 50 observations a second (each rebuilds its MR's timeline, as before) | Budget is 50 MB |

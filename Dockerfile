@@ -4,7 +4,8 @@
 #   docker build -t balto .
 #   docker run -p 5005:5005 -v balto-data:/data -e BALTO_BASE_URL=https://balto.company.internal balto
 
-FROM node:22-bookworm-slim AS web
+# Node 24 with npm 11, which wrote the lock files.
+FROM node:24-bookworm-slim AS web
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY app/package.json app/package-lock.json app/
