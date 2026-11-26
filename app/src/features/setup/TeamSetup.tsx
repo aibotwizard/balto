@@ -1,11 +1,10 @@
-// S5 Team setup and S8 Attention (UC-01, UC-18, UC-19, UC-23 A4). Members see it read only.
+// S5 Team setup and S8 Attention (UC-01, UC-23 A4). The team link lives in Settings. Members see it read only.
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Banner, Button, Card, CardHeader, Chip, EmptyState, Form, Inline, List, ListItem, Sheet, Stack, Tabs, TextField, formatDay, formatRelative } from '../../design_system';
+import { Banner, Button, ButtonLink, Card, CardHeader, Chip, EmptyState, Form, Inline, List, ListItem, Sheet, Stack, Tabs, TextField, formatDay, formatRelative } from '../../design_system';
 import { ApiError, api, messageOf, type Schemas } from '../../platform/api';
 import { backFirstText } from '../../platform/mr_words';
 import { Screen } from '../../platform/Screen';
-import { InviteLinkReveal } from '../../platform/access/CreateTeam';
 import { useLive } from '../../platform/live';
 import { useMember } from '../../platform/session';
 import { TEAM_TABS as TABS } from '../../platform/team_tabs';
@@ -22,8 +21,10 @@ export function TeamSetup() {
           <Tabs tabs={TABS} label="Team" />
           {!isAdmin && <Banner tone="info">Only a team admin can change these settings.</Banner>}
           <Addresses team={team} isAdmin={isAdmin} onSaved={live.reload} />
-          <WhoCanJoin team={team} isAdmin={isAdmin} onSaved={live.reload} />
-          <InviteLink team={team} isAdmin={isAdmin} onSaved={live.reload} />
+          <Card>
+            <CardHeader title="Team link" action={<ButtonLink to="/settings" size="sm" variant="secondary">Open settings</ButtonLink>} />
+            <p>Whoever opens the team link joins the team. Copy it{isAdmin ? ', or make a new one,' : ''} in Settings.</p>
+          </Card>
           {isAdmin && <TeamTokens />}
         </Stack>
       )}
@@ -94,75 +95,6 @@ function Addresses({ team, isAdmin, onSaved }: SectionProps) {
           <Button variant="secondary" onClick={() => void save({ sameInstallation: false })}>No, it is another installation</Button>
         </Stack>
       </Sheet>
-    </Card>
-  );
-}
-
-function WhoCanJoin({ team, isAdmin, onSaved }: SectionProps) {
-  const [domains, setDomains] = useState(team.allowedEmailDomains.join(', '));
-  const [error, setError] = useState<string>();
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    setError(undefined);
-    try {
-      await api.patch('/team', { allowedEmailDomains: domains.split(/[\s,]+/).filter((d) => d !== '') });
-      await onSaved();
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
-  };
-  return (
-    <Card>
-      <CardHeader title="Who can join" />
-      <Form onSubmit={save}>
-        <Stack gap={3}>
-          <TextField label="Allowed email domains" name="domains" value={domains} onChange={(e) => setDomains(e.target.value)} readOnly={!isAdmin} hint={team.allowedEmailDomains.length === 0 ? 'No domain: you approve every request.' : 'Separate several domains with a comma.'} {...(error ? { error } : {})} />
-          {team.domainMismatches && team.domainMismatches.length > 0 && (
-            <Banner tone="info">{team.domainMismatches.length} {team.domainMismatches.length === 1 ? 'member no longer matches' : 'members no longer match'}: {team.domainMismatches.join(', ')}. They keep their access.</Banner>
-          )}
-          {isAdmin && <Inline><Button type="submit" variant="secondary">Save domains</Button></Inline>}
-        </Stack>
-      </Form>
-    </Card>
-  );
-}
-
-function InviteLink({ team, isAdmin, onSaved }: SectionProps) {
-  const [created, setCreated] = useState<Schemas['InviteLinkCreated']>();
-  const [failure, setFailure] = useState<string>();
-  const create = async () => {
-    setFailure(undefined);
-    try {
-      setCreated(await api.post<Schemas['InviteLinkCreated']>('/team/invite-link', {}));
-      await onSaved();
-    } catch (caught) {
-      setFailure(messageOf(caught));
-    }
-  };
-  const revoke = async () => {
-    await api.delete('/team/invite-link').catch((caught) => setFailure(messageOf(caught)));
-    setCreated(undefined);
-    await onSaved();
-  };
-  return (
-    <Card>
-      <CardHeader title="Invite link" />
-      <Stack gap={3}>
-        {created ? (
-          <InviteLinkReveal url={created.url} expiresAt={created.expiresAt} />
-        ) : team.inviteLink ? (
-          <p>A link is active and expires {day(team.inviteLink.expiresAt)}. New members join {team.inviteLink.defaultProjectIds === null ? 'all projects' : `${team.inviteLink.defaultProjectIds.length} projects`}. Balto keeps no copy of the link itself.</p>
-        ) : (
-          <p>No active link.</p>
-        )}
-        {failure && <p role="alert">{failure}</p>}
-        {isAdmin && (
-          <Inline gap={2}>
-            <Button variant="secondary" onClick={() => void create()}>{team.inviteLink ? 'Revoke and create a new link' : 'Create a link'}</Button>
-            {team.inviteLink && <Button variant="quiet" onClick={() => void revoke()}>Revoke</Button>}
-          </Inline>
-        )}
-      </Stack>
     </Card>
   );
 }
