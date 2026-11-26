@@ -8,150 +8,162 @@ Balto has three applications. This document shows the components of each.
 
 | Application | Section |
 |---|---|
-| Backend: the API and the worker, as Cloud Functions | [Backend components](#backend-components) |
+| Backend: one Go binary, `balto`, with the HTTP server, the worker and the embedded web app | [Backend components](#backend-components) |
 | Web app, for computer and phone | [Client components](#client-components) |
 | Browser extension for Chrome | [Browser extension components](#browser-extension-components) |
 
 ## Backend components
 
-The backend is one codebase with two parts, deployed as Cloud Functions: the API and the worker. The diagram shows the components and which part runs them.
+The backend is one Go program, `balto`, over one SQLite file. `balto serve` runs the HTTP server and, in the same process, the worker as a goroutine. The code is a port of the earlier TypeScript backend (kept read-only under `legacy/backend-ts/` until the port is done, see `ROADMAP.md`). Each component below is one file, or a few, of the Go package named in brackets. Components marked *planned* are still being ported.
 
 ```mermaid
 flowchart TB
-    subgraph apiproc["API part"]
-        pubapi["Public API<br/>[Component]<br/>Versioned endpoints for the extension<br/>and other applications, by token"]
-        intake["Observation intake<br/>[Component]<br/>Validates, de-duplicates<br/>and stores observations"]
-        rest["App API and live updates<br/>[Component]<br/>Endpoints for the web app,<br/>changes since, privacy filter"]
-        auth["Sign-in and sessions<br/>[Component]<br/>Checked proof of identity,<br/>sessions, devices"]
-        tokens["API tokens<br/>[Component]<br/>Create, check, expire, revoke"]
+    subgraph http["HTTP layer [internal/httpapi]"]
+        pubapi["Public API<br/>[Component]<br/>/api/v1, by API token,<br/>for the extension and other applications"]
+        appapi["App API and live updates<br/>[Component]<br/>/api/app, by member token,<br/>changes since, privacy filter"]
+        accessapi["Access endpoints<br/>[Component]<br/>Create a team, preview, join,<br/>device link, avatars"]
+        mw["Middleware<br/>[Component]<br/>Closed-schema decode, refusals,<br/>security headers, access log, throttle"]
     end
 
-    subgraph core["Core, used by both parts"]
-        engine["Timeline engine<br/>[Component, pure]<br/>Observations to state, holder,<br/>intervals and rounds"]
-        clock["Working clock<br/>[Component, pure]<br/>Working hours in Bern time,<br/>time off, holidays"]
-        teams["Teams and invitations<br/>[Component]<br/>Team creation, allowed domains,<br/>invite links, join requests"]
-        roster["Roster and agreement<br/>[Component]<br/>Members, projects, allocation,<br/>agreement versions"]
+    subgraph appl["Application layer [internal/app]"]
+        access["Access<br/>[Component]<br/>Member tokens, join link,<br/>device links, avatars"]
+        tokens["API tokens<br/>[Component]<br/>Create, check, expire, revoke"]
+        throttle["Throttle<br/>[Component]<br/>Limits per network address"]
+        intake["Observation intake<br/>[Component]<br/>Validates, de-duplicates<br/>and stores observations"]
+        teams["Teams and addresses<br/>[Component]<br/>Team settings, GitLab and Jira<br/>base addresses, members"]
+        roster["Roster and agreement<br/>[Component]<br/>Projects, allocation,<br/>agreement versions"]
         calendar["Calendar<br/>[Component]<br/>Working days, time off,<br/>team holidays, review windows"]
         plans["Review plans<br/>[Component]<br/>Mode per ticket, partners, pools,<br/>general sparring partner"]
-        assign["Assignment<br/>[Component]<br/>Applies the review plan,<br/>picks the next developer"]
-        actions["Review actions<br/>[Component]<br/>Nudge, reassign, hand off,<br/>commit, take, mark urgent"]
-        insights["Insights<br/>[Component]<br/>Percentiles, load, health checks"]
-        checks["Automated checks gate<br/>[Component, Phase 2]<br/>Pipeline, AI findings and evidence,<br/>answered by the author first"]
-        lanes["Lanes and track record<br/>[Component, Phase 3]<br/>Filter of gates, earned Low lane,<br/>daily caps"]
-        verify["Verification<br/>[Component, Phase 3]<br/>Named check after merge"]
-        audit["Audit log<br/>[Component]"]
-    end
-
-    subgraph workerproc["Worker part"]
+        naming["Naming the reviewer<br/>[Component]<br/>Gathers candidates,<br/>records the assignment"]
+        actions["Review actions<br/>[Component]<br/>Take, commit, hand off, snooze,<br/>nudge, reassign, urgent, hand back"]
         fresh["Freshness<br/>[Component]<br/>Last seen per MR,<br/>requests for a fresh look"]
         escalate["Escalation scheduler<br/>[Component]<br/>Reminder ladder, digests,<br/>pre-weekend check"]
         dispatch["Notification dispatcher<br/>[Component]<br/>Caps, timing, freshness check,<br/>edit in place"]
+        insights["Insights<br/>[Component]<br/>Baseline, percentiles, load"]
+        views["Views<br/>[Component]<br/>Home, queue, mine, MR card,<br/>changes, attention"]
+        worker["Worker<br/>[Component]<br/>One run: grace periods,<br/>ladder, dispatch"]
+        audit["Audit log<br/>[Component]"]
     end
 
-    subgraph gateways["Adapters to outside systems"]
-        pushad["Push adapter<br/>[Component]<br/>Web Push to the browsers'<br/>push services"]
-        chatad["Chat adapter<br/>[Component, Phase 2]"]
-        emailad["Email adapter<br/>[Component]<br/>Company mail relay"]
-        idad["Identity adapter<br/>[Component]<br/>Firebase Authentication:<br/>confirms a proof of identity"]
+    subgraph domain["Pure domain [internal/domain]"]
+        engine["Timeline engine<br/>[Component, pure]<br/>Observations to state, holder,<br/>intervals and rounds"]
+        clock["Working clock<br/>[Component, pure]<br/>Working hours in Bern time,<br/>time off, holidays"]
+        rules["Core rules<br/>[Component, pure]<br/>Reviewer pick, ladder, agreement and<br/>plan rules, actions, days, percentiles"]
+        checks["Automated checks gate<br/>[Component, Phase 2]"]
+        lanes["Lanes and track record<br/>[Component, Phase 3]"]
+        verify["Verification<br/>[Component, Phase 3]"]
     end
 
-    db[("Database")]
+    subgraph adapters["Adapters"]
+        storeport["Store port<br/>[Component: internal/store]<br/>Documents: get, query, create,<br/>set, update, delete, transaction"]
+        sqlite["SQLite store<br/>[Component: internal/store/sqlite]<br/>One file, WAL, migrations,<br/>backup, worker lease"]
+        channels["Notification channels<br/>[Component, planned with T1.11]<br/>Inbox, Web Push, chat"]
+    end
 
+    db[("SQLite file<br/>data/balto.db")]
+
+    mw --> pubapi
+    mw --> appapi
+    mw --> accessapi
+    accessapi --> access
+    accessapi --> throttle
     pubapi --> tokens
     pubapi --> intake
     pubapi --> plans
     pubapi --> roster
     pubapi --> fresh
-    intake --> db
+    pubapi --> actions
+    appapi --> access
+    appapi --> views
+    appapi --> actions
+    appapi --> teams
+    appapi --> roster
+    appapi --> calendar
+    appapi --> plans
+    appapi --> insights
+    appapi --> tokens
     intake --> engine
+    intake --> fresh
     intake --> audit
+    access --> audit
     tokens --> audit
     engine --> clock
-    engine --> assign
-    engine --> escalate
-    engine --> checks
-    assign --> roster
-    assign --> calendar
-    assign --> plans
-    plans --> roster
-    plans --> calendar
-    plans --> dispatch
-    teams --> roster
-    teams --> emailad
-    auth --> idad
-    rest --> actions
-    rest --> insights
-    rest --> roster
-    rest --> auth
-    rest --> tokens
-    rest --> teams
-    rest --> calendar
-    rest --> plans
-    actions --> assign
-    actions --> dispatch
+    naming --> rules
+    naming --> plans
+    naming --> calendar
+    actions --> rules
+    actions --> naming
     actions --> audit
+    escalate --> rules
     escalate --> clock
     escalate --> calendar
-    escalate --> dispatch
+    worker --> naming
+    worker --> escalate
+    worker --> dispatch
     dispatch --> fresh
-    dispatch --> pushad
-    dispatch --> chatad
-    dispatch --> roster
     dispatch --> calendar
+    dispatch --> channels
+    views --> engine
+    insights --> rules
     checks --> lanes
-    lanes --> assign
-    verify --> assign
-    verify --> escalate
     verify --> lanes
-    insights --> db
-    audit --> db
+    appl --> storeport
+    sqlite -. "implements" .-> storeport
+    sqlite --> db
 ```
+
+The diagram draws every component of `internal/app` as using the store port; it shows only the main calls between them. Nothing in the backend calls GitLab, Jira, a mail relay or an identity provider.
 
 ### What each backend component does
 
-| Component | Responsibility | Depends on | Use cases |
+| Component | Go files | Responsibility | Use cases |
 |---|---|---|---|
-| **Public API** | The versioned endpoints under `/api/v1` that the browser extension and other applications call with an API token: send observations, add a project, create or change a review plan, read an MR's state for the panel, fetch the list of fresh looks wanted. Applies the token's rights and a rate limit per token. Described by the OpenAPI document. | API tokens, observation intake, review plans, roster, freshness | UC-23, UC-24, UC-25 |
-| **Observation intake** | Checks that the observation is for the team's GitLab address and a tracked project, drops duplicates, stores it unchanged with the member and token that sent it, and queues it for processing. Refuses anything that carries a diff or comment text. Also turns an MR added by its link, and each step recorded by hand in the app, into an observation by that member (`by_hand`), which gives way once an extension reads the MR. | Database, audit log, freshness | UC-04, UC-24, UC-26 |
-| **API tokens** | Creates tokens with a name, rights and expiry, shows each once, stores only a hash, checks them on every call, records last use, expires and revokes them. Can mark a token's observations after a moment as excluded. | Audit log | UC-23 |
-| **Timeline engine** | Turns an MR's observations and Balto's own events into its state, holder, timeline intervals and review rounds. Uses the times GitLab recorded for each step. Pure: no database, no network, no current time except what it is given. | Working clock | UC-04, all others read its result |
-| **Working clock** | Converts between wall-clock time and working hours for a person, using the working days, time off and team holidays the calendar hands it as data, all in Bern time (Europe/Zurich). Pure. | — | UC-09, UC-12, UC-13 |
-| **Teams and invitations** | Creates a team for a verified address. Checks the allowed email domains. Issues, expires and revokes invite links. Handles requests to join and their approval. Holds the base addresses of the team's self-hosted GitLab and Jira, normalises them, accepts a change only from an admin, and keeps a member's proposal until an admin confirms it. | Sign-in, roster, email adapter | UC-01, UC-18, UC-19, UC-20 |
-| **Roster and agreement** | Members with name, surname, role, status and GitLab username. Projects and who is allocated to each. Channels and devices. The versions of the working agreement. Matches the GitLab usernames in observations to members. | Database | UC-02, UC-03, UC-20, UC-21 |
-| **Calendar** | Each member's working days and hours, time off, review windows, and the team's holidays. Builds the working-hours data the clock receives. Answers "who is off on which day" and finds days when a project has too few reviewers. Returns the reason for time off only to its owner. | Database | UC-12 |
-| **Review plans** | The lead's choice of who reviews a ticket: mode (Sparring, Pool, Anyone), partners or pool members, and whether every partner reviews. Each member's general sparring partner. Proposes partners, asks them to accept, decides which MRs belong to a ticket (Jira key, stack, attached by hand), handles stand-ins, and prompts the lead to choose, change or end a plan. | Roster, calendar, dispatcher | UC-22, UC-25 |
-| **Assignment** | Applies the review plan of the MR's ticket, or the lead's general sparring partner. Sparring: the partner, or one of several. Pool: the next developer among the pool. Anyone: the next developer among the project's members. The next developer is the free person with the fewest reviews assigned today, then lately. Records the reviewer in Balto. Used for first assignment, hand-off, reassignment and verification. | Roster, calendar, review plans | UC-05, UC-07, UC-08 |
-| **Review actions** | The actions people take: nudge, reassign, hand off, commit to a time, take, hand back, mark urgent. Applies the rules (nudge only after the target, two hand-offs at most). Each action is stored as an event that the timeline engine reads. | Assignment, dispatcher, audit log | UC-06, UC-07, UC-08, UC-10 |
-| **Freshness** | Knows when each open MR was last seen and by whom. Keeps the list of MRs for which a fresh look is wanted, hands it to extensions that ask, and tells the dispatcher whether an MR is fresh enough for a reminder. | Database | UC-04 E3, UC-24 A4 |
-| **Escalation scheduler** | Works out when each step of the reminder ladder is due in the holder's working hours, and schedules or cancels jobs when the holder changes. Builds the daily digest and the pre-weekend list. | Working clock, calendar, dispatcher | UC-09 |
-| **Notification dispatcher** | The only component that sends notifications. Asks freshness for a recent observation, applies the daily cap and working hours, picks channels, and edits earlier messages in place. | Freshness, roster, calendar, push and chat adapters | UC-09, constitution articles 3 and 10 |
-| **Insights** | Team percentiles, where the time went, review load, health checks, the split by review mode and project. Returns a person's own speed numbers only to that person. | Database | All |
-| **Automated checks gate** (Phase 2) | Uses the pipeline status, the count of open AI findings and the evidence-block flag from the observations. Keeps the MR with the author until they are answered, and times out a slow AI reviewer. | Timeline engine | UC-16, constitution article 20 |
-| **Lanes and track record** (Phase 3) | Runs an MR through the gates in order and returns its lane, using the changed paths the extension reported. Computes each work type's track record from the timeline data, applies daily caps, proposes promotion and suspends a lane on a revert or failed verification. A model's verdict can only raise a lane. | Assignment | UC-15, constitution articles 21 and 22 |
-| **Verification** (Phase 3) | Names a verifier for each merged Low-lane MR, runs its clock, records the result, applies sampling. | Assignment, escalation scheduler | UC-17 |
-| **Push adapter** | Sends notifications by Web Push to each device a member registered, through the push service of that device's browser, signed with Balto's own key pair. Describes the notification as data (title, body, link, buttons, badge count), so a browser can show it without running code. Applies the private-payload setting. Removes a device's registration when the push service reports it gone. | — | UC-02, UC-09 |
-| **Chat adapter** (Phase 2) | Sends direct messages and maintains one announcement per MR. One implementation per chat tool behind the same interface. | — | UC-05, UC-09 |
-| **Email adapter** | Sends invitations and the result of a request to join, through the company's mail relay. Used only by teams and invitations. Sign-in does not use it. It is not a notification channel. | — | UC-19 |
-| **Identity adapter** (`gateways/identity/`) | Asks the identity provider whether a proof is genuine and whom it stands for, behind the port `IdentityVerifier`. The adapter for Firebase Authentication checks the ID token with the Admin SDK and returns the address, whether the provider verified it, and when the person signed in. A stand-in exists for the local dev server, the emulator and tests only, and the API refuses to start with it outside dev mode. Also holds the public web configuration the web app needs to open Firebase's sign-in. | — | UC-02, UC-18, UC-19 |
-| **App API and live updates** | The endpoints the web app calls with a session, and "changes since", which open screens poll for what changed. Includes what the notification screens need: one notification with the MR's current state and the allowed actions, and a test notification to the calling device. Scopes every request to the caller's team. | Review actions, insights, roster, teams, calendar, review plans, API tokens | All user-facing |
-| **Sign-in and sessions** | Takes the proof the web app got from Firebase Authentication (Google, Microsoft, or an emailed sign-in link) and has the identity adapter check it. Accepts a Microsoft work address, which the provider does not mark as verified, only where the single-tenant Microsoft sign-in is set up (UC-02 A7). Also mails a six-digit sign-in code through the email adapter and checks it (UC-02 A8): hash only, once, ten minutes, five wrong tries, one a minute and five an hour per address. Refuses a proof the provider does not confirm, an address the provider has not verified, and a proof taken more than 10 minutes after the person signed in. Then starts Balto's own session, for signing in, creating a team or joining. Tells the web app which identity provider the installation uses. Sessions and device registration: a device is one browser a member signed in with, and holds that browser's push registration (an endpoint and keys) when push is on. Stores session tokens only as hashes. Stores no passwords and no proof, and a sign-in code only as a hash. Says that an address belongs to no team only after the address is verified. | Identity adapter, email adapter | UC-02, UC-18, UC-19 |
-| **Audit log** | Records who named, reassigned or handed off a reviewer, every token created, used for the first time from a new place, or revoked, and every observation excluded. | Database | Constitution article 11 |
+| **Public API** | `internal/httpapi/public_routes.go` | The versioned endpoints under `/api/v1` that the browser extension and other applications call with an API token (`Authorization: Bearer balto_…`): send observations, add a project, create or change a review plan, read the panel, the fresh looks wanted, the member's actions from the panel. Applies the token's rights and a rate limit per token. Described by `api/openapi.yaml`. | UC-23, UC-24, UC-25 |
+| **App API and live updates** | `internal/httpapi/app_routes.go` | The endpoints the web app calls with a member token (`Authorization: Bearer bm_…`), and "changes since", which open screens poll. The member token decides the member and so the team: every request is scoped to that team, and an ID of another team's thing answers 404. An API token cannot call it. | All user-facing |
+| **Access endpoints** | `internal/httpapi/access_routes.go` | The four endpoints without a token: `POST /api/app/teams`, `POST /api/app/join/preview`, `POST /api/app/join`, `POST /api/app/device`. And `GET /avatars/{id}`, which an `<img>` loads without a header. Each of the four first takes the throttle. | UC-02, UC-18, UC-27 |
+| **Middleware** | `internal/httpapi/server.go` | `net/http.ServeMux` with method patterns. Every body is read up to 2 MB and checked against the contract before a handler sees it: unknown fields are refused (`internal/contract`). A refusal (`core.Refused`) becomes `{error, message, field?, retryAfterSeconds?}` with its status and `Retry-After`. Sets the Content-Security-Policy and the other security headers on every answer, `Cache-Control: private, no-store` on `/api`, a request ID, recovers from a panic, and logs method, path, status and duration, never a header or a body. Unknown `/api/...` paths answer 404 `not_found`; everything else goes to the web app. | Constitution articles 12 and 15 |
+| **Access** | `internal/app/access.go` (planned) | Creates a team with its first admin (refused once a team exists when `--allow-create=false`). Makes the join secret and stores only its hash on the team (`joinSecretHash`, `joinLinkChangedAt`); rotates it. Checks a join link and adds the member, with a first and last name unique in the team. Issues member tokens (`bm_` + 32 random bytes), stores only their HMAC-SHA-256 hash with the pepper, checks them on every app call, revokes them when a device is forgotten, a member leaves or is removed. Makes device links (hash only, once, 15 minutes). Checks an avatar: at most 64 KB, PNG, JPEG or WebP by its first bytes. Gives one answer, `link_invalid`, for every link that does not work. | UC-02, UC-18, UC-19, UC-20, UC-27 |
+| **Throttle** | `internal/app/throttle.go` | Counts, per network address, requests without a known token (60 a minute) and secrets that did not work (20 an hour). Over a limit it refuses with 429 before reading the database. Kept in memory; off in `--dev`. The address is the socket's, or the last entry of `X-Forwarded-For` with `--trust-proxy`; IPv6 by /64. | UC-02 E9 |
+| **API tokens** | `internal/app/tokens.go` (planned) | Creates tokens with a name, rights and expiry, shows each once, stores only a hash, checks them on every public call, records last use, expires and revokes them. Can mark a token's observations after a moment as excluded. | UC-23 |
+| **Observation intake** | `internal/app/intake.go`, `process.go`, `by_hand.go` (planned) | Checks that the observation is for the team's GitLab address and a tracked project, drops duplicates by fingerprint, stores it unchanged with the member and token that sent it, and wakes the worker. `process.go` derives state, holder and timeline and keeps the MR document in step. `by_hand.go` turns an MR added by its link, and each step recorded by hand, into an observation by that member (`by_hand`), which gives way once an extension reads the MR. | UC-04, UC-24, UC-26 |
+| **Teams and addresses** | `internal/app/teams.go` (planned) | The team's settings: name, who may add projects, the AI reviewer's account. The base addresses of the team's GitLab and Jira, normalised, changed only by an admin, with a member's proposal kept until an admin confirms it. Members: names, roles, GitLab usernames, removal and leaving, with the last admin kept. | UC-01, UC-20 |
+| **Roster and agreement** | `internal/app/roster.go`, `agreement.go` (planned) | Projects and who is allocated to each. The versions of the working agreement, the draft and its preview. Matches the GitLab usernames in observations to members. | UC-03, UC-21 |
+| **Calendar** | `internal/app/calendar.go` (planned) | Each member's working days and hours, time off, review windows, and the team's holidays. Builds the working-hours data the clock receives. Answers "who is off on which day". Returns the reason for time off only to its owner. | UC-12 |
+| **Review plans** | `internal/app/plans.go` (planned) | The lead's choice of who reviews a ticket: mode, partners or pool, whether every partner reviews. Each member's general sparring partner. Asks partners to accept, handles stand-ins, prompts the lead. | UC-22, UC-25 |
+| **Naming the reviewer** | `internal/app/name_reviewer.go`, `review_load.go`, `take_over.go` (planned) | Gathers the candidates with their calendar and load, calls the pure `ChooseReviewers`, and records the outcome: an `assign_reviewer` event, the assignment and the audit entry, in one transaction. Records "Take it". | UC-05, UC-06 |
+| **Review actions** | `internal/app/review_actions.go`, `author_actions.go` (planned) | The reviewer's commit, hand off and snooze, and the author's nudge, reassign, mark urgent and hand back, with their choices. Each is stored as an event the timeline engine reads. | UC-07, UC-08, UC-10 |
+| **Freshness** | `internal/app/freshness.go` (planned) | When each open MR was last seen and by whom. The list of MRs for which a fresh look is wanted, handed to extensions that ask. Tells the dispatcher whether an MR is fresh enough for a reminder. | UC-04 E3, UC-24 A4 |
+| **Escalation scheduler** | `internal/app/schedule.go` (planned) | Keeps the stored reminders in step with the ladder the pure rules plan for the holder, in their working hours. Builds the daily digest and the pre-weekend list (not built yet). | UC-09 |
+| **Notification dispatcher** | `internal/app/dispatcher.go`, `messages.go` (planned) | The only code that sends notifications. Takes the due reminders, asks freshness for a recent observation, applies working hours, recent activity and the daily cap, and hands the message to the channels. `messages.go` words them. | UC-09, constitution articles 3 and 10 |
+| **Notification channels** | `NotificationChannel` in `internal/app/deps.go`; channels planned with T1.11 | One interface. Until T1.11 there is no channel: a notification is stored and waits for the inbox and Web Push. Chat comes in Phase 2. | UC-02, UC-09 |
+| **Insights** | `internal/app/baseline.go` (planned) | The baseline report and, later, team percentiles, load and health checks. Returns a person's own speed numbers only to that person. | UC-13 |
+| **Views** | `internal/app/views.go` (planned) | The read models the screens ask for: Home, the queue, My MRs, the MR card, changes since a version, attention. | UC-06, UC-08 |
+| **Worker** | `internal/app/worker.go` | One run of everything on a clock: the naming grace period, the reminder ladder, the dispatcher. `cmd/balto` calls it every minute (every 5 seconds with `--dev`), and soon after an observation is stored, after taking the `worker` lease. Tests call it directly. | UC-05, UC-09 |
+| **Audit log** | `internal/app/audit.go` | Records who named, reassigned or handed off a reviewer, every token created or revoked, every member added or removed, every join link rotated, and every observation excluded. | Constitution article 11 |
+| **Timeline engine** | `internal/domain/timeline` | Turns an MR's observations and Balto's own events into its state, holder, timeline intervals and review rounds, with the times GitLab recorded. Pure. | UC-04, all others read its result |
+| **Working clock** | `internal/domain/clock` | Converts between wall-clock time and working hours for a person, with the working days, time off and holidays it is given, in Bern time (`Europe/Zurich`). Pure. | UC-09, UC-12, UC-13 |
+| **Core rules** | `internal/domain/core` | The document types and collection names, `Refused`, `ChooseReviewers`, the reminder ladder, the agreement and plan rules, the take, respond and author rules, calendar days and percentiles. Pure. Some are still being ported. | UC-03, UC-05, UC-06 to UC-10, UC-22 |
+| **Automated checks gate** (Phase 2) | — | Keeps the MR with the author until the pipeline, the AI findings and the evidence block are answered. | UC-16 |
+| **Lanes and track record** (Phase 3) | — | Runs an MR through the gates and returns its lane. A model's verdict can only raise a lane. | UC-15 |
+| **Verification** (Phase 3) | — | Names a verifier for each merged Low-lane MR, runs its clock, records the result. | UC-17 |
+| **Store port** | `internal/store` | The interfaces the application layer uses for all data: documents in collections, filters, a transaction. Nothing in it knows SQLite. | All |
+| **SQLite store** | `internal/store/sqlite` | Implements the port over one table of JSON documents in one SQLite file, with the migrations embedded, `Backup` by `VACUUM INTO`, and `TakeLease` for the worker. | All |
 
-There is no GitLab gateway and no Jira gateway. The backend has no component that calls either system.
+There is no GitLab gateway, no Jira gateway, no mail adapter and no identity adapter. The backend has no component that calls any of them.
 
 ### Rules about the backend's structure
 
-1. **MR data enters only through the public API.** There is no other way in: no webhook, no poller, no database import.
-2. **Only adapters talk to outside systems**, and the only outside systems the backend talks to are push, chat, email and the identity provider.
-3. **The timeline engine and the working clock are pure.** They can be tested with tables of observations and expected results, and replayed over stored observations.
-4. **Only the dispatcher sends notifications.** The cap, the freshness check and the working-hours rule live in one place.
-5. **Only the insights component reads other people's timelines in bulk**, and it applies the privacy rule before returning anything.
-6. **Email is for invitations, not for reviews.** Only teams and invitations use the email adapter. Sign-in goes through the identity adapter, and Balto sends no email for it.
-7. **Every request is scoped to one team.** A component never returns a member, project, MR or calendar entry of another team. A token is scoped to its member's team.
-8. **The calendar owns time off; the clock only computes.** Nothing else decides whether a person is working.
-9. **An observation is a claim by one member's browser.** It is stored with its sender and never treated as more trusted than that member.
-10. **The API and the worker share a codebase, not code paths.** Each has its own entry point and is deployed as its own function. They meet only in the core and the database.
-11. **Every job fits one function call.** The worker runs long work, such as a replay of stored observations, as a chain of small jobs, and every job is idempotent because a function can run twice.
+1. **MR data enters only through the public API**, or as a member's hand entry in the app (UC-26). No webhook, no poller, no database import.
+2. **The domain is pure.** `internal/domain/...` reads no database, no network, no file and no clock. The timeline engine and the working clock can be tested with tables and replayed over stored observations.
+3. **Only the dispatcher sends notifications.** The cap, the freshness check and the working-hours rule live in one place.
+4. **Only the insights component reads other people's timelines in bulk**, and it applies the privacy rule before returning anything.
+5. **No mail.** Balto sends none, and has no mail code.
+6. **Every request is scoped to one team, by its token.** A member token or an API token names one member of one team. A component never returns a member, project, MR or calendar entry of another team, and never trusts a team ID from the address or the body alone.
+7. **The calendar owns time off; the clock only computes.** Nothing else decides whether a person is working.
+8. **An observation is a claim by one member's browser.** It is stored with its sender and never treated as more trusted than that member.
+9. **User actions run in the request; everything on a clock runs in the worker.** Both call the same `internal/app` functions, so the rules and the audit trail are identical.
+10. **One worker sends at a time.** A run first takes the `worker` lease row in the database (two minutes). A second process on the same file finds it taken and does nothing.
+11. **Every write that must hold together is one transaction** (`store.InTx`, `BEGIN IMMEDIATE` on the one write connection). Key documents keep what must be unique.
 
 ## Client components
 
@@ -179,13 +191,12 @@ flowchart TB
         apic["API client<br/>[Component]<br/>Generated from the OpenAPI contract"]
         live["Live sync and cache<br/>[Component]<br/>Polls for changes, last-known data offline"]
         pushh["Service worker<br/>[Component]<br/>Offline cache, push notifications,<br/>their buttons, opens the action screen"]
-        authc["Sign-up, join and sign-in<br/>[Component]<br/>Google or an emailed link through<br/>Firebase Authentication, invite links,<br/>secure session storage"]
+        authc["Teams on this device<br/>[Component]<br/>Start page, create a team, join by link,<br/>device link, member tokens per team"]
         links["GitLab links<br/>[Component]<br/>Opens the MR in GitLab"]
     end
 
     apiext["Backend API"]
     pushext["Browser push services"]
-    idpext["Firebase Authentication"]
 
     home --> queue
     home --> mine
@@ -198,7 +209,7 @@ flowchart TB
     features --> live
     live --> apic
     authc --> apic
-    authc --> idpext
+    apic --> authc
     apic --> apiext
     pushh --> apic
     pushh --> shell
@@ -215,18 +226,18 @@ flowchart TB
 | **My MRs and unblock actions** | Each MR with its holder, time held, time left, when it was last seen, and one next action: nudge, reassign, hand back, mark urgent. Shows stacks as groups. | All |
 | **MR card and timeline** | One MR in detail: who held it when, rounds, Jira ticket, review plan, lane, AI findings as a count only, and when and by whom it was last seen. | All |
 | **Calendar** | A member's working days, hours, time off and review windows. The team calendar of who is off when, per project. An "Away now" control in the phone layout. | All |
-| **Members** | The list of developers registered in the team: name, role, projects, whether they are working today, next time off, open reviews, reviews assigned today, tickets as sparring partner, whether their extension is connected. For admins: requests to join, project allocation, roles, removal. | All |
+| **Members** | The list of developers registered in the team: name, role, projects, whether they are working today, next time off, open reviews, reviews assigned today, tickets as sparring partner, whether their extension is connected. For admins: project allocation, roles, removal. | All |
 | **Review plans** | Choose who reviews a ticket: sparring partners, a pool, or anyone. Accept or decline as partner, see the ticket's MRs, change or end the plan. | All |
 | **Insights** | Team numbers with their health checks, the slowest MRs, the private personal view. On a phone the week's summary comes first. | All |
-| **Settings** | Create, list and revoke API tokens, with the token shown once. Name a general sparring partner. Notification channels. Sign out everywhere. | All |
+| **Settings** | Create, list and revoke API tokens, with the token shown once. Name a general sparring partner. Notification channels. The member's name and picture. The team link to copy, and to rotate for admins. "Use on another device", "Forget this device" and "Leave this team". | All |
 | **Notifications** | The action screen that a notification opens, with the MR's current state and the actions of that notification. The inbox of what Balto told this member. The guide for installing Balto and turning on push, which asks the browser's permission after a tap and registers the device. | All |
-| **Team setup, projects and agreement** | The team's GitLab and Jira addresses, projects and their allocated members, the allowed email domain, the invite link, the team's API tokens, the working agreement with its preview. | All |
-| **App shell and routing** | Navigation, adaptive layout, the project filter shared by all screens, deep links into a screen, including invite and sign-in links. | All |
+| **Team setup, projects and agreement** | The team's GitLab and Jira addresses, projects and their allocated members, the team's API tokens, the working agreement with its preview. | All |
+| **App shell and routing** | Navigation, adaptive layout, the project filter shared by all screens, deep links into a screen, including join links (`/join/:teamId#secret`) and device links (`/device/:teamId#secret`). The team switcher in the header. | All |
 | **Design system** | The tokens and shared components of the [UX foundations](../ux/foundations.md), for light and dark. The extension's popup and panel use the same tokens. | All |
 | **API client** | Typed calls generated from the OpenAPI contract. No hand-written request code. | All |
 | **Live sync and cache** | Polls "changes since" every 20 seconds while a screen is visible and at once when it comes back into view, keeps screens current, and shows last-known data with its age when offline. | All |
-| **Service worker** | Caches the app and the last-known data. Receives push notifications and shows them. Where the browser shows buttons on a notification, runs a button's action with the member's session, without opening the app. Opens the action screen on a tap. Closes notifications handled elsewhere while Balto is open on the device, and sets the badge on the app's icon. | All; buttons only where the browser has them |
-| **Sign-up, join and sign-in** | Creating a team, joining through an invite link, and signing in with Google, with Microsoft where it is set up, with an emailed sign-in link, or with a code Balto mails ("Enter your code"). Opens Firebase Authentication with the Firebase web SDK, loaded only when needed, takes the proof, hands it to the API and signs out of Firebase at once, so Balto's session is the only one kept. Secure storage of the session. | All |
+| **Service worker** | Caches the app and the last-known data. Receives push notifications and shows them. Where the browser shows buttons on a notification, runs a button's action with the member's token, without opening the app. Opens the action screen on a tap. Closes notifications handled elsewhere while Balto is open on the device, and sets the badge on the app's icon. | All; buttons only where the browser has them |
+| **Teams on this device** | The device list: the teams this browser created or joined, each with its name, the member's name and picture, the member token and the join link, kept in `localStorage` (reads and writes wrapped, so the app still works when storage is blocked). The active team is per tab (`sessionStorage`), else the last one opened. The start page, "Create a team", joining through a join link and opening a device link; the secret is read from the address after `#` and never sent in a URL. The API client sends the active team's member token as `Authorization: Bearer bm_…`; there is no cookie and no extra client header. An answer 401 removes the team from the list and returns to the start page. The web app loads nothing from another origin, so no other script can read the tokens. | All |
 | **GitLab links** | Opens an MR in GitLab, in a new tab on a computer and in the browser on a phone. Offers "Remind me at my desk" when GitLab cannot be reached from the device. | All |
 
 ### Rules about the client's structure
@@ -261,7 +272,7 @@ flowchart TB
 
     subgraph ui["Popup and options"]
         popup["Popup<br/>[Component]<br/>Connected as, last sync,<br/>reader status"]
-        connect["Connect<br/>[Component]<br/>Paste a token, or one-step connect"]
+        connect["Connect<br/>[Component]<br/>Balto's address and a token,<br/>or one-step connect"]
         addr["Address setup<br/>[Component]<br/>Type it, or take from current page.<br/>Asks Chrome for access"]
     end
 
@@ -314,10 +325,10 @@ flowchart TB
 | **Scheduler** | About once a minute asks Balto which MRs need a fresh look. Every ten minutes, while Chrome runs, re-reads the open MRs of tracked projects if the member allows it. | UC-24 A4, A5 |
 | **Background reader** | Reads an MR without an open tab, using the member's own GitLab session. Used for fresh looks, background refresh and the history import. | UC-24 A4–A5, UC-01 |
 | **Scope guard** | Holds the team's GitLab and Jira base addresses, fetched from Balto. The last check before anything is sent: the page is on one of them, the project is tracked, and the observation holds only the allowed fields. Anything else is dropped. | UC-24 E5, constitution article 12 |
-| **Token store** | Keeps the member's API token in the extension's own storage, never in a page. Clears it on disconnect. | UC-23 |
+| **Token store** | Keeps Balto's address and the member's API token in the extension's own storage, never in a page. Clears them on disconnect. | UC-23 |
 | **API client** | Typed calls generated from the same OpenAPI contract as the app's client. | UC-23 A2 |
 | **Popup** | Shows "Connected as", the last sync, how many MRs were sent, and whether the reader is out of date. Offers "Import history" and "Track this project". | UC-01, UC-21, UC-24 |
-| **Connect** | Accepts a pasted token, or runs the one-step connection in which Balto hands a new token to the extension. | UC-23 |
+| **Connect** | Takes Balto's address, normalised like a GitLab address, asks Chrome for access to it, and accepts a pasted token, or runs the one-step connection in which Balto hands a new token to the extension. | UC-23 |
 | **Address setup** | Lets the user set the base addresses of the self-hosted GitLab and Jira: typed, or with "Take from current page". For the current page it asks the page detector whether it is GitLab or Jira, works out the base address including a sub-path, shows it for confirmation, asks Chrome for access to it, and saves it for the team through the API. For a member whose team already has an address, it only asks for Chrome's access. | UC-01 |
 
 ### Rules about the extension's structure
@@ -328,4 +339,4 @@ flowchart TB
 4. **Nothing leaves without passing the scope guard.** No diff, no file content, no comment text, no description text, nothing from an untracked project or another address.
 5. **The extension changes GitLab in one way only:** setting the reviewer field after the member clicks "Set as reviewer". It has no approve, merge or comment action.
 6. **The token never enters a web page.** Content scripts ask the background worker to make calls; they never see the token.
-7. **Least permission, asked at run time.** The extension is built with access to Balto's address only. It contains no GitLab or Jira address. Access to the team's base addresses is requested from Chrome when the user clicks, and to nothing else.
+7. **Least permission, asked at run time.** The extension is built with no host address at all: not Balto's, not GitLab's, not Jira's. Balto runs on the company's own server, so its address is set by the member (ROADMAP R13, in progress), and access to it and to the team's base addresses is requested from Chrome when the user clicks, and to nothing else.

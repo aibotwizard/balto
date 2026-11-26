@@ -48,7 +48,7 @@ Web platform features the design relies on, and what happens without them:
 | `dvh` units and safe-area insets | Bottom bar and sheets on phones with a home indicator | Required |
 | Web Push and a service worker | Notifications | In-app inbox only |
 | Badging API | The number waiting on me, on the app icon | No badge. The tab title carries the count. |
-| Web Share API | Sharing the invite link from a phone | Copy to clipboard |
+| Web Share API | Sharing the team link from a phone | Copy to clipboard |
 | `prefers-color-scheme`, `prefers-reduced-motion`, `prefers-contrast` | Dark theme, reduced motion, stronger borders | The light theme with standard motion |
 
 ## 3. Layout
@@ -235,7 +235,8 @@ One family: Inter, as a variable font, with the system UI fonts as fallback. Num
 | **Segmented control** | Two to four views of one screen | Labels with counts. Arrow keys move, like tabs. |
 | **Project filter** | Limits every list to chosen projects | [navigation](navigation.md), section 5 |
 | **Field** | One input with label, help and error | The label is always visible. The error sits under the field and says how to fix it. A value with a unit shows the unit inside the field, after the value ("working hours", "a day"); it is read out with the field. |
-| **Code input** | The sign-in code on "Enter your code" (A2b, UC-02 A8), since 26 November 2026 | One field, `inputmode="numeric"`, `autocomplete="one-time-code"`. Accepts a paste with spaces. Submits by itself at six digits. |
+| **Picture field** | A member's picture, when creating or joining a team and in Settings (A2, A3, S1) | The initials in a circle and "Add a picture". The browser crops the chosen PNG, JPEG or WebP to a centred square and resizes it to 128 by 128 before sending. "Change" and "Remove" once there is one. A refused picture is a field error; the form still works without it. |
+| **Link box** | A team link or a device link to hand on (A2, S1) | A read-only field with the link, "Copy", and "Share" where the browser has a share sheet. A device link also shows as a QR code, with the time it stops working. The secret after `#` is never shortened away when copied. |
 | **Secret reveal** | An API token, shown once | Monospace, a Copy button, and "You will not see this again". Leaving the screen asks for confirmation until the token was copied. |
 | **Calendar grid** | Days with working time, time off and holidays | A grid in Medium and above, a list of days in Compact. Each day is a button with a full spoken label. |
 | **Paired chart** | A speed number with its health check | Cannot be built with only one of the two. Has a table view of the same numbers. |
@@ -355,7 +356,6 @@ One banner at a time, under the top bar, in this order of priority:
 | Stale data | No observation from any browser for 30 minutes during working hours | "No browser has reported for 45 min. Reminders are on hold." | How to fix |
 | Reader out of date | The extension reported it (UC-24 E2) | "The extension cannot read GitLab 18.6. Some data is old." | Admins: Details |
 | Extension not connected | This member has no connected extension | "Your browser is not connected. Balto relies on your teammates' browsers." | Connect |
-| Session ending | The session expires within three days | "Sign in again before Friday to stay signed in." | Sign in |
 | Update available | A new version of the app is cached | "A new version is ready." | Reload |
 
 ## 8. Wording
@@ -365,8 +365,8 @@ One banner at a time, under the top bar, in this order of priority:
 - **Buttons are verbs** and say what happens: "Hand off to Ben", not "OK".
 - **Say who is told.** Any action that sends a notification names the people before it is confirmed.
 - **A person is never "late" or "slow".** An MR is "past target". A reminder is "held", not "failed".
-- **Errors say what happened and what to do next.** "This invite link has expired. Ask your team's admin for a new one."
-- **The same answer for a known and an unknown address** when a sign-in link is asked for: "Check your inbox". An address that belongs to no team is told so only after it is verified (UC-02 E1).
+- **Errors say what happened and what to do next.** "This link does not work any more. Ask a teammate for the current one."
+- **The same answer for every link that does not work**: a wrong team, a wrong secret, a rotated join link, a used or expired device link. Nobody can learn from a link whether a team exists (UC-02 E1, UC-27 E1).
 
 ### 8.1 Time and numbers
 
@@ -403,9 +403,9 @@ A screen specification lists what is special. These are the defaults.
 ## 10. Illustration and icons
 
 - **Icons** are one outline set, 20 px in rows and 24 px in navigation, drawn on a 1.5 px stroke. Every icon that stands alone has a text alternative. Icons that repeat a visible label are hidden from screen readers.
-- **The logo** is the sled dog from [balto-logo.svg](../balto-logo.svg). It appears in the sidebar, on the sign-in screens and as the app icon.
-- **Illustration** is used on four screens only: sign-in, the empty queue, the review-session summary and the install guide. Everywhere else, words do the work.
-- **Avatars** are initials on one of five tints (section 4.1). A member keeps the same tint everywhere, so a holder is recognised at a glance. No tint is red, and a tint never means a state. The pipeline has an icon and "Nobody" a question mark on the warn pair. Balto does not fetch pictures from GitLab.
+- **The logo** is the sled dog from [balto-logo.svg](../balto-logo.svg). It appears in the sidebar, on the access screens and as the app icon.
+- **Illustration** is used on four screens only: the start page, the empty queue, the review-session summary and the install guide. Everywhere else, words do the work.
+- **Avatars** are the member's own picture where they added one (UC-02 step 3), and otherwise initials on one of five tints (section 4.1). A member keeps the same tint everywhere, so a holder is recognised at a glance. No tint is red, and a tint never means a state. The pipeline has an icon and "Nobody" a question mark on the warn pair. Balto does not fetch pictures from GitLab.
 
 ## 11. Accessibility
 
@@ -421,8 +421,8 @@ The target is WCAG 2.2 level AA. The points below are the ones this product make
 | Targets | Sizes as in section 3.2. Two destructive controls are never neighbours. |
 | Drag and swipe | Nothing needs a drag or a swipe. The calendar's range selection also works with two taps or with two date fields. |
 | Motion | Honours reduced motion. Nothing flashes. |
-| Timeouts | A sign-in link works once and Firebase limits how long it is valid; when it no longer works, the link page says so and offers a new one. No other screen times out. |
-| Sign-in | No puzzle and nothing to remember: "Continue with Google", "Continue with Microsoft", or a link sent by email. The code is the one thing typed over, offered beside them and never the only way; it can be pasted and is filled in by the device where it offers to. |
+| Timeouts | A device link works once, for 15 minutes; the sheet that shows it names the time it stops, and a new one is one tap away (UC-27 A1). No screen times out. |
+| Getting in | No puzzle and nothing to remember: no password, no code. A person opens a link, or pastes it, and types their name. |
 | Charts | Every chart has a table view. Series are told apart by pattern and label as well as colour. |
 | Language | The page language is set. Abbreviations such as "MR" are expanded once per screen for screen readers. |
 | Zoom and reflow | 200% zoom and 320 px width, as in section 3.2. |

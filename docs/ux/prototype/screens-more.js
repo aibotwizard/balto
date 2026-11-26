@@ -41,9 +41,8 @@ function teamCalendar() {
 
 /* ---------- T3, T4 Members ---------- */
 function membersScreen(r) {
-  const ids = ['ana', 'ben', 'mia', 'sam', 'teo'], jr = DB.joinRequest;
-  const list = `<div class="col-head"><h2>Members <span class="n">5</span></h2><span class="grow"></span>${isAdmin() ? '<a class="btn" href="#/team/setup">Invite link</a>' : ''}</div>
-    ${isAdmin() && jr.state === 'open' ? `<div style="padding:0 16px 12px"><div class="card soft"><div class="stack"><div><b>1 request to join</b><div class="small">${jr.name} · ${jr.email}</div><div class="muted small">Asked ${jr.at} · all projects</div></div><div class="line">${btn('Approve', 'join-yes', '', 'primary grow')}${btn('Reject', 'join-no', '', 'grow')}</div></div></div></div>` : ''}
+  const ids = ['ana', 'ben', 'mia', 'sam', 'teo'];
+  const list = `<div class="col-head"><h2>Members <span class="n">5</span></h2><span class="grow"></span><a class="btn" href="#/settings">Team link</a></div>
     ${ids.map(id => { const p = PEOPLE[id]; return `<div class="row has-lead ${r[1] === id ? 'selected' : ''}" data-go="#/members/${id}" tabindex="0" role="link"><div class="row-lead">${avatar(id, 'md')}</div><div class="row-body">
       <div class="t">${p.full}${id === 'teo' ? ' (you)' : ''} ${p.role === 'Admin' || (id === 'teo' && isAdmin()) ? '<span class="flag">Admin</span>' : ''}</div>
       <div class="meta"><span>${p.projects.join(', ')}</span></div>
@@ -140,10 +139,12 @@ function settingsScreen(r) {
         <label class="switch"><input type="checkbox" ${pt.narrow ? 'checked' : ''}> Only for tickets where I choose Sparring, so bug fixes still go to the next developer</label>
         <span class="caption">When your partner is off, the next developer stands in.</span>${btn('Save', 'fake', 'Saved. A new partner gets one notification and accepts once.', 'primary')}</div></div>`;
   } else {
-    body = `<div class="card"><div class="stack">${field('Name', '<input class="input" value="Teo Marić">')}${field('Corporate email', '<input class="input" value="teo@company.com" disabled>', 'An admin changes this in Members.')}${field('GitLab user', '<input class="input mono" value="@teo" disabled>', 'From your browser extension.')}</div></div>
+    body = `<div class="card"><div class="stack"><h3>Your name and picture</h3><div class="line">${avatar('teo', true)}${btn('Change picture', 'fake', 'In the product the browser resizes the picture to 128 by 128 before sending it.')}</div>${field('First name', '<input class="input" value="Teo">')}${field('Last name', '<input class="input" value="Marić">', 'Unique in the team.')}${field('GitLab user', '<input class="input mono" value="@teo" disabled>', 'From your browser extension.')}</div></div>
+      <div class="card"><div class="stack"><h3>Team link</h3><div class="secret">https://balto.company.internal/join/7hQ2#k9…</div><div class="line">${btn('Copy link', 'fake', 'Team link copied. Paste it in the team chat.')}${btn('Share', 'fake', 'In the product this opens the share sheet of the phone.', 'only-compact')}${isAdmin() ? btn('Make a new link', 'fake', 'The old link stopped working. Members already in the team are not affected.') : ''}</div><span class="caption">Whoever has this link can join Payments. Share it only in the team's own channel.</span></div></div>
+      <div class="card"><div class="stack"><h3>Use on another device</h3><p class="muted small">A link that opens Balto as you on another device. It works once, for 15 minutes.</p>${btn('Make a device link', 'fake', 'In the product this shows the link and a QR code, with the time it stops working.')}</div></div>
       <div class="card"><div class="stack"><h3>This device</h3><div class="line small">Theme: use the Theme control in the prototype bar. In the product it is a setting stored on the device.</div><label class="switch"><input type="checkbox" checked> Single-key shortcuts (press ? for the list)</label></div></div>
       <div class="card"><div class="stack tight"><a href="#/calendar">Working days, time off and review windows</a><a href="#/settings/notifications">Notifications and devices</a><a href="#/settings/tokens">API tokens</a><a href="#/settings/partner">General sparring partner</a><a href="#/extension">Browser extension (prototype view)</a></div></div>
-      <div class="line">${btn('Sign out', 'go', '#/signin')}${btn('Leave the team', 'fake', 'In the product this lists what happens to your reviews, MRs and plans before you confirm.', 'danger')}</div>`;
+      <div class="line">${btn('Forget this device', 'go', '#/start')}${btn('Leave the team', 'fake', 'In the product this lists what happens to your reviews, MRs and plans before you confirm.', 'danger')}</div>`;
   }
   return { nav: 'settings', title: 'Settings', html: page('Settings', tabs + body, 'narrow-ish') };
 }
@@ -189,8 +190,6 @@ function teamScreen(r) {
     body = `${note}
       <div class="card"><div class="stack"><h3>GitLab and Jira</h3>${field('GitLab address', `<input class="input mono" value="https://gitlab.company.com" ${ro()}>`, 'Set by Sam on 2 Nov. The extension works only here.')}${field('Jira address (optional)', `<input class="input mono" value="https://dev.company.com/jira" ${ro()}>`)}
         <span class="caption">“Take from current page” is in the browser extension. Balto's servers never contact either address.</span>${field("AI reviewer's GitLab account", `<input class="input mono" value="@review-bot" ${ro()}>`)}</div></div>
-      <div class="card"><div class="stack"><h3>Who can join</h3>${field('Allowed email domains', `<input class="input" value="company.com" ${ro()}>`, 'Only verified addresses from these domains can join.')}
-        ${field('Invite link', `<div class="secret">https://balto.example/join/7hQ2…k9</div>`, 'Expires 6 Dec · new members are allocated to all projects')}<div class="line">${btn('Copy link', 'fake', 'Invite link copied.')}${btn('Share', 'fake', 'In the product this opens the share sheet of the phone.', 'only-compact')}${a ? btn('Revoke and renew', 'fake', 'The old link stopped working. A new one was made.') : ''}</div></div></div>
       <div class="card"><div class="stack"><h3>Team rules</h3><label class="switch"><input type="checkbox" ${ro()}> Only admins may add a project</label><label class="switch"><input type="checkbox" checked ${ro()}> Hide MR titles in push notifications</label></div></div>
       <div class="card"><div class="stack"><h3>The team's API tokens</h3><div style="overflow-x:auto"><table><thead><tr><th>Member</th><th>Name</th><th>Expires</th><th>Last used</th><th></th></tr></thead><tbody>
         ${[['Ana', 'Chrome on my laptop', '14 Jan', '3 min ago'], ['Ben', 'Chrome', '2 Feb', '12 min ago'], ['Teo', 'Chrome on my laptop', '31 Jan', '3 min ago']].map(t => `<tr>${t.map(c => `<td>${c}</td>`).join('')}<td>${a ? btn('Revoke', 'fake', 'Token revoked.', 'quiet') : ''}</td></tr>`).join('')}</tbody></table></div><span class="caption">Token values are never shown. An admin can also exclude what a token sent after a given moment; the timelines are then rebuilt.</span></div></div>`;
@@ -205,35 +204,24 @@ function moreScreen() {
     <div class="card"><div class="line between"><span class="line">${avatar('teo', true)}<span><b>Teo Marić</b><br><span class="muted small">${S.avail === 'away' ? 'Away' : S.avail === 'capacity' ? 'At capacity' : 'Available'}</span></span></span>${btn('Change', 'sheet', 'avail')}</div></div></div>` };
 }
 
-/* ---------- A1 to A7 Access ---------- */
+/* ---------- A1 to A7 Access (A5 is no longer used) ---------- */
 const flow = (body, step, of) => `<div class="flow-page"><div class="flow-box"><div class="brand"><span class="mark">${LOGO}</span><span>Balto</span></div>${of ? `<div class="steps" aria-label="Step ${step} of ${of}">${Array.from({ length: of }, (_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('')}</div>` : ''}${body}</div></div>`;
 function accessScreen(r) {
   const k = r[0]; let h;
-  if (k === 'signin' && r[1] === 'code') {
-    h = flow(`<h1>Check your inbox</h1><p class="muted">If teo@company.com belongs to a team, we sent a six-digit code and a link. Both work once and expire in 15 minutes.</p>
-      ${field('Code', '<input class="input code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Six-digit code">', 'From balto@company.com. On an iPhone with Balto installed, type the code: the link opens in Safari.')}
-      <a class="btn primary block" href="#/queue">Sign in</a>${btn('Send a new code (in 0:48)', 'fake', 'You can ask again after 60 seconds, at most five times an hour.', 'quiet block')}<p class="caption">Not in a team yet? Joining needs an invite link from your team's admin.</p>`);
-  } else if (k === 'signin') {
-    h = flow(`<h1>Sign in to Balto</h1><p class="muted">Every merge request has one named person whose move it is.</p>${field('Corporate email', '<input class="input" type="email" autocomplete="email" value="teo@company.com">')}
-      <a class="btn primary block" href="#/signin/code">Email me a code</a><p class="caption">No password. We email a six-digit code.</p><hr><a class="btn block" href="#/create-team">Create a team</a><p class="caption">To join an existing team you need its invite link.</p>`);
+  if (k === 'start') {
+    h = flow(`<h1>Your teams on this device</h1><div class="card flush"><a class="row has-lead" href="#/queue"><div class="row-lead">${avatar('teo', 'md')}</div><div class="row-body"><div class="t">Payments</div><div class="meta"><span>Teo Marić · opened today</span></div></div></a><a class="row has-lead" href="#/queue"><div class="row-lead">${avatar('teo', 'md')}</div><div class="row-body"><div class="t">Platform</div><div class="meta"><span>Teo Marić · opened 3 Nov</span></div></div></a></div>
+      <a class="btn primary block" href="#/create-team">Create a team</a>${field('Paste a team link', '<input class="input mono" placeholder="https://balto.company.internal/join/…">', 'A join link from a teammate, or a device link you made yourself.')}${btn('Open', 'go', '#/join/7hQ2', 'block')}<p class="caption">No password and no sign-in. This device keeps your teams.</p>`);
   } else if (k === 'create-team') {
     const s = S.createStep;
     const steps = [
-      `<h1>Create a team</h1>${field('Name', '<input class="input" autocomplete="given-name" value="Teo">')}${field('Surname', '<input class="input" autocomplete="family-name" value="Marić">')}${field('Corporate email', '<input class="input" type="email" value="teo@company.com">')}${btn('Email me a code', 'set', 'createStep=2', 'primary block')}`,
-      `<h1>Enter the code</h1><p class="muted">Sent to teo@company.com. It expires in 15 minutes.</p>${field('Code', '<input class="input code" inputmode="numeric" autocomplete="one-time-code" placeholder="000000">')}${btn('Verify', 'set', 'createStep=3', 'primary block')}`,
-      `<h1>Name your team</h1>${field('Team name', '<input class="input" value="Payments">')}${field('Allowed email domain (optional)', '<input class="input" value="company.com">', 'Only addresses from this domain can join. Leave empty to approve each request yourself. Public providers such as gmail.com are refused.')}${btn('Create the team', 'set', 'createStep=4', 'primary block')}`,
-      `<h1>Payments is ready</h1><p class="muted">You are its admin. Share this link with your developers.</p><div class="secret">https://balto.example/join/7hQ2…k9</div><div class="line">${btn('Copy link', 'fake', 'Invite link copied.', 'grow')}${btn('Share', 'fake', 'In the product this opens the share sheet of the phone.', 'grow only-compact')}</div><p class="caption">Expires in 14 days. You can revoke it in Team setup.</p><a class="btn primary block" href="#/welcome">Continue</a><p class="caption">Next: type the GitLab and Jira addresses in Team setup, or take them from a GitLab page with the extension in Chrome.</p>`,
-    ];
-    h = flow(steps[s - 1], s, 4);
-  } else if (k === 'join' && r[1] === 'waiting') {
-    h = flow(`<h1>Waiting for approval</h1><p class="muted">An admin of Payments has to approve your request. You will get an email with the result.</p><div class="card small">Nothing else is available until then. You can close this page.</div><a class="btn quiet block" href="#/signin">Back to sign in</a>`);
-  } else if (k === 'join') {
-    const s = S.joinStep;
-    const steps = [
-      `<h3>You are invited to join</h3><h1>Payments</h1>${field('Corporate email', '<input class="input" type="email" autocomplete="email" placeholder="you@company.com">', 'This team accepts only @company.com addresses.')}${btn('Email me a code', 'set', 'joinStep=2', 'primary block')}`,
-      `<h1>Enter the code</h1>${field('Code', '<input class="input code" inputmode="numeric" autocomplete="one-time-code" placeholder="000000">', 'It expires in 15 minutes.')}${field('Name', '<input class="input" autocomplete="given-name">')}${field('Surname', '<input class="input" autocomplete="family-name">')}<a class="btn primary block" href="#/welcome">Join Payments</a><a class="btn quiet block" href="#/join/waiting">Prototype: a team without an allowed domain</a>`,
+      `<h1>Create a team</h1>${field('Team name', '<input class="input" value="Payments">')}${field('Your first name', '<input class="input" autocomplete="given-name" value="Teo">')}${field('Your last name', '<input class="input" autocomplete="family-name" value="Marić">')}${field('Picture (optional)', btn('Choose a picture', 'fake', 'In the product the browser resizes it to 128 by 128. PNG, JPEG or WebP.'), 'Without one, your initials are shown.')}${btn('Create the team', 'set', 'createStep=2', 'primary block')}`,
+      `<h1>Payments is ready</h1><p class="muted">You are its admin. Share this link in your team's chat. Whoever opens it can join.</p><div class="secret">https://balto.company.internal/join/7hQ2#k9…</div><div class="line">${btn('Copy link', 'fake', 'Team link copied.', 'grow')}${btn('Share', 'fake', 'In the product this opens the share sheet of the phone.', 'grow only-compact')}</div><p class="caption">Any member can copy it again in Settings. You can make a new one there; the old one then stops working.</p><a class="btn primary block" href="#/welcome">Continue</a><p class="caption">Next: type the GitLab and Jira addresses in Team setup, or take them from a GitLab page with the extension in Chrome.</p>`,
     ];
     h = flow(steps[s - 1], s, 2);
+  } else if (k === 'join') {
+    h = flow(`<h3>Join</h3><h1>Payments</h1><p class="muted">6 members</p>${field('First name', '<input class="input" autocomplete="given-name">')}${field('Last name', '<input class="input" autocomplete="family-name">', 'Unique in the team. Add a middle initial if someone has the same name.')}${field('Picture (optional)', btn('Choose a picture', 'fake', 'In the product the browser resizes it to 128 by 128. PNG, JPEG or WebP.'))}<a class="btn primary block" href="#/welcome">Join Payments</a><p class="caption">This link does not work any more? Ask a teammate for the current one.</p>`);
+  } else if (k === 'device') {
+    h = flow(`<h1>Open Payments on this device</h1><p class="muted">As Teo Marić. This link works once, for 15 minutes.</p><a class="btn primary block" href="#/queue">Open Payments</a><a class="btn quiet block" href="#/start">Not me</a>`);
   } else if (k === 'welcome') {
     const s = S.setupStep;
     const steps = [

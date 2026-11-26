@@ -1,9 +1,11 @@
 # Balto: implementation plan
 
-**Status:** draft for team review · 22 November 2026
-**Read with:** [delivery plan](plan.md), [use cases](use-cases.md), [C3 components](architecture/c3-components.md), [C4 code](architecture/c4-code.md), [UX specification](ux/README.md), [deployment brief](deployment/deployment.md)
+**Status:** draft for team review · 22 November 2026 · updated for the self-hosted version on 26 November 2026
+**Read with:** [delivery plan](plan.md), [use cases](use-cases.md), [C3 components](architecture/c3-components.md), [C4 code](architecture/c4-code.md), [UX specification](ux/README.md), [self-hosting guide](deployment/deployment.md), [roadmap of the port](../ROADMAP.md)
 
-**Goal:** build Balto as specified: a React web app, a backend on Cloud Functions with Firestore, and a Chrome extension, deployed to `https://balto-review.web.app` at no cost.
+**Goal:** build Balto as specified: a React web app, a Chrome extension, and one Go binary that serves the web app, both APIs and the worker over one SQLite file, run on the company's own server.
+
+> **The port is in progress.** Since 26 November 2026 Balto is being ported from Firebase (TypeScript Cloud Functions, Firestore, Firebase Authentication) to one Go binary with SQLite, where people join a team through its shared link. [ROADMAP.md](../ROADMAP.md) tracks the port phase by phase, and [the go-port plan](superpowers/plans/2026-11-26-go-port.md) records how it is done and the decisions it took. The tasks below stay the acceptance criteria of Balto's behaviour. A task marked done in section 10 describes behaviour of the Firebase version, which the port must keep unless a use case changed with the new access model (UC-02, UC-18, UC-19, UC-20, UC-27). The **Files** lines of done tasks name the TypeScript files, kept read-only under `legacy/backend-ts/` until the port ends; the Go places are in [C4, section 6](architecture/c4-code.md#6-folder-layout).
 
 The [delivery plan](plan.md) says what ships in which phase and why. This document says how it is built: tasks in order, the files each one creates, and the acceptance criteria (AC) that decide when a task is done. A task maps to one work package of the delivery plan, or a part of one.
 
@@ -23,119 +25,109 @@ Every task follows the same steps: write the failing test named after the use-ca
 
 These hold for every task. They are copied from the constitution, AGENTS.md and the deployment brief.
 
-- **Zero cost.** Firebase project `balto-64c06`, region `europe-west1`. Four functions only: `api`, `onObservation`, `worker`, `billingGuard`. Each sets `maxInstances` and `256MiB`. One scheduled job. No minimum instances, no streams.
-- **Only the backend touches Firestore.** `firestore.rules` denies every client. Every query has its index in `firestore.indexes.json` and filters on the team.
+- **One binary, one file.** `bin/balto` serves the web app, the public API, the app API and the worker. All data is in `<data>/balto.db`. No outside service: no cloud, no identity provider, no mail relay. Idle memory under 50 MB with one team of 10 members and 200 MRs.
+- **One module.** `go.mod` requires only `modernc.org/sqlite`. Any other module needs a person's approval.
+- **Only `internal/store/sqlite` touches the database.** Everything else goes through the store port in `internal/store`. Every document carries its `teamId`, and every query filters on the team of the caller's token.
 - **No GitLab or Jira client in the backend.** MR data enters only through `POST /api/v1/observations`.
 - **Metadata only.** The observation schema is closed: unknown fields are refused. No field holds a diff, file content, comment text or description text.
-- **Pure core.** `core/timeline` and `core/clock` import nothing outside themselves and never read the current time.
-- **Only `dispatch/` sends notifications.** Email carries invitations and the result of a request to join only.
-- **Sign-in through Firebase Authentication,** with Google or a sign-in link sent by email. Balto stores no passwords, no sign-in codes and no proof of identity.
-- **Hashes only** for invite tokens, session tokens and API tokens. The same answer for a known and an unknown email address, until the address is verified.
+- **Pure core.** `internal/domain/...` imports no `database/sql`, `net`, `os` or `log`, and never calls `time.Now` (checked by `internal/archtest`).
+- **Only the dispatcher sends notifications.** Balto sends no mail of any kind.
+- **Access by the join link.** No password and no sign-in. A team's join link, a device link and a member token are the only ways in.
+- **Hashes only** for join secrets, device-link secrets, member tokens and API tokens, keyed with the server's pepper. A wrong link gets the same answer whether or not the team exists.
 - **No business rules in the web app or the extension.** Both show what the API returns, including which actions are allowed.
 - **No hard-coded GitLab or Jira address.** Base addresses are team data.
 - **Working hours** are the unit of every clock.
 - **Tests are named after use cases**, for example `UC-04 E2: an older observation does not change the state`.
-- **Node.js 22** is the functions runtime. TypeScript in strict mode everywhere.
+- **Go 1.25** for the server, built with `CGO_ENABLED=0`. **Node.js 22** only to build and test the web app and the extension, TypeScript in strict mode there.
 
 ## 3. Technology choices
 
-React, TypeScript, Cloud Functions and Firestore are decided or proposed in the [architecture](architecture/README.md). The choices below fill what open decision 5 leaves open. They were made on 22 November 2026 to start the implementation and need the team's confirmation like the other proposals.
+The [architecture decisions](architecture/README.md) settle the stack. The choices below fill in the details. The ones for the web app and the extension were made on 22 November 2026; the ones for the server on 26 November 2026, with the port. They need the team's confirmation like the other proposals.
 
 | Area | Choice | Reason |
 |---|---|---|
-| Repository | Three independent npm packages (`backend/`, `app/`, `extension/`) and a root `package.json` that holds only scripts and the end-to-end tests | `firebase deploy` uploads `backend/` alone, so it cannot depend on a sibling package |
-| Shared types | `api/openapi.yaml` is the source. `openapi-typescript` generates types into `backend/src/http/generated/`, `app/src/api/` and `extension/src/api/` | Decision D10 |
-| Request validation | The backend validates every request body against the OpenAPI schemas with `ajv`. Every object schema has `additionalProperties: false` | One source for the closed schema (constitution article 12) |
-| HTTP | `express`, which `firebase-functions` already depends on | No added framework |
-| Web app build | Vite, React 19, React Router | The common default for a client-rendered React app |
+| Server | Go 1.25, standard library only, plus `modernc.org/sqlite` (pure Go, no cgo). One binary, `cmd/balto`, with the commands `serve`, `migrate`, `backup <file>` and `version` | One small static program that runs on a Linux VM or in a `scratch` container (ROADMAP section 2) |
+| Database | One SQLite file in WAL mode. Every record is a JSON document in one table `docs(collection, id, data, team_id)`, behind the store port that the TypeScript backend used (go-port plan, P1). Migrations are embedded `.sql` files applied at start | The port stays line by line, and typed tables can replace the documents later behind the same port |
+| Repository | The Go module at the root (`cmd/`, `internal/`, `test/`), and two npm packages, `app/` and `extension/`, with a root `package.json` that holds scripts and the end-to-end tests | One `npm run verify` for everything |
+| Shared types | `api/openapi.yaml` is the source. `npm run generate` writes the TypeScript types into `app/src/api/` and `extension/src/api/`, and `internal/contract/schemas.json` and `routes.json` for the server | Decision D10 |
+| Request validation | `internal/contract` validates every request body against the contract's schemas at run time, refusing unknown fields, with the refusal codes the TypeScript backend gave (go-port plan, P3) | One source for the closed schema (constitution article 12) |
+| HTTP | `net/http` with `ServeMux` method patterns, `log/slog` for logs | No added framework |
+| Web app build | Vite, React 19, React Router. Built into `app/dist` and embedded into the binary through `internal/web` | The common default for a client-rendered React app; one file to deploy |
 | Service worker | Hand-written `app/src/platform/sw.ts`, built by Vite | Push handling is custom; one dependency fewer |
 | Styling | Plain CSS with the tokens of [foundations](ux/foundations.md), CSS modules per component | The specification is written against the web platform |
-| Unit and component tests | Vitest, Testing Library | One runner for all three packages |
-| Use-case tests | Vitest against the Firestore emulator, through the HTTP handlers | C4, section 7 |
-| End-to-end tests | Playwright against the Firebase emulators | Section 4 |
-| Lint | ESLint with `no-restricted-imports` rules per folder for the dependency rules of C4, section 6 | The rules are enforced, not only reviewed |
-| Session | An `HttpOnly`, `Secure`, `SameSite=Lax` cookie named `__session`, plus a required `X-Balto-Client` header on every changing request | Firebase Hosting forwards only the cookie named `__session` to a function. The service worker can use it for notification buttons. |
-| Hashing | HMAC-SHA-256 with the `HASH_PEPPER` secret | One secret version, no slow hash needed for random tokens |
-| Identity provider | Firebase Authentication, with Google and email link. The web app opens it with the Firebase web SDK, loaded only when needed; the backend checks the proof with `firebase-admin` behind `IdentityVerifier`. On the local dev server, in the emulator and in tests a stand-in takes its place, and the API refuses to start with it outside dev mode | The owner's decision of 25 November 2026 (D9). Free of charge for these two methods |
-| Email | `nodemailer` behind `EmailSender`, for invitations and join results only. In the emulator a `DevOutbox` adapter keeps the mail in memory | The relay is open decision 12 |
-| Web Push | The `web-push` library behind `NotificationChannel` | Decision D8 |
-| How the extension reads GitLab | Through GitLab's own REST interface with the member's signed-in session, behind `GitLabReader` | The sturdier option of open decision 14. The interface is the same either way. |
+| Unit and component tests | Vitest, Testing Library for the web app and the extension; `go test` for the server | One runner per language |
+| Use-case tests | `go test ./test/usecases/...` through the real HTTP handler with `httptest`, a fresh SQLite file per test and a settable clock (`internal/testkit`) | C4, section 7 |
+| End-to-end tests | Playwright against `bin/balto serve --dev` with a temporary data folder | Section 4 |
+| Dependency rules | `internal/archtest` for the Go packages; ESLint `no-restricted-imports` for the web app and the extension, proved by `scripts/lint-rules.test.mjs` | The rules are enforced, not only reviewed |
+| Member token | `bm_` and 32 random bytes, sent as `Authorization: Bearer` on every app API call. The web app keeps it per team in `localStorage` | No cookie and no sign-in (go-port plan, P5) |
+| Hashing | HMAC-SHA-256 with the pepper, a file outside the database created on first start | No slow hash is needed for random secrets |
+| Web Push | Not built yet (T1.11). It will be a channel behind the notification channel interface, called only by the dispatcher | Decision D8 |
+| How the extension reads GitLab | Through GitLab's own REST interface with the member's signed-in session, behind `GitLabReader` | The sturdier option of open decision 14 |
 
-**Decisions that stay with people.** The tasks below use the proposed values of the [open decisions](plan.md#7-assumptions-and-open-decisions) as defaults, each behind a setting or an interface, and settle none of them. Four block production use and no task can remove them: the mail relay (12; since 25 November 2026 only for invitations by email and the result of a request to join, no longer for sign-in), who approves the extension (18), whether company data may be stored in Google Cloud (24), and the billing owner and budget (27).
+**Decisions that stay with people.** The tasks below use the proposed values of the [open decisions](plan.md#7-assumptions-and-open-decisions) as defaults, each behind a setting or an interface, and settle none of them. Three block production use and no task can remove them: who approves the extension (18), where the server runs and who operates it (24), and Balto's address (25).
 
 ## 4. Verification loop
 
-No task is done until the loop is green. One command runs it: `npm run verify`.
+No task is done until the loop is green. One command runs it: `npm run verify`, which is `scripts/verify.sh`.
 
 ```mermaid
 flowchart LR
-    change["Change"] --> static["1 Typecheck and lint"]
-    static --> unit["2 Unit and component tests"]
-    unit --> uc["3 Use-case tests<br/>Firestore emulator"]
-    uc --> build["4 Build app and extension"]
-    build --> e2e["5 Playwright<br/>against the emulators"]
+    change["Change"] --> static["1 Contract, format,<br/>vet, typecheck, lint"]
+    static --> gotest["2 Go tests<br/>and use-case coverage"]
+    gotest --> unit["3 Web app and<br/>extension tests"]
+    unit --> build["4 Build"]
+    build --> e2e["5 Playwright<br/>against the binary"]
     e2e --> look["6 Read the screenshots"]
     look -- "something is wrong" --> change
     look -- "all good" --> done["Done"]
 ```
 
-| Step | Command | What it proves |
+| Step | Commands | What it proves |
 |---|---|---|
-| 1 | `npm run typecheck`, `npm run lint` | Types, and the dependency rules of C4 section 6 |
-| 2 | `npm run test:unit` | Pure rules: clock, timeline, reviewer pick. App components against a fake API. Extension readers against saved answers. |
-| 3 | `npm run test:uc` | Every use-case flow through the HTTP handlers, with Firestore in the emulator and fake adapters |
-| 4 | `npm run build` | The app builds into `app/dist`, the extension into `extension/dist` |
-| 5 | `npm run test:e2e` | `firebase emulators:exec` starts Firestore, Functions and Hosting; Playwright drives the real app through the real API |
+| 1 | `npm run generate:check`; `gofmt -l cmd internal test` (must print nothing); `go vet ./...`; `npm run typecheck`; `npm run lint`; `node --test scripts/lint-rules.test.mjs` | The generated files match the contract, Go is formatted and vetted, the TypeScript types hold, and the lint rules for the web app and the extension really refuse what they should |
+| 2 | `go test ./...`; `node scripts/uc-coverage.mjs` | The pure domain rules, the store, the architecture rules (`internal/archtest`) and every use-case flow through the HTTP handlers against a fresh SQLite file. Then the list of use-case IDs without a test |
+| 3 | `npm run test:unit` | App components against a fake API. Extension readers against saved answers |
+| 4 | `npm run build` | `scripts/build.sh`: the web app into `app/dist`, the extension into `extension/dist` and its archive, then `bin/balto` with the web app embedded |
+| 5 | `bash scripts/test-e2e.sh` | Playwright drives the real web app through the real Go server (`bin/balto serve --dev`, built first when missing) |
 | 6 | Open `e2e/screenshots/` | Each end-to-end test saves a screenshot per screen at 390 px and 1280 px, in light and dark. A person or an agent compares them with the wireframes. |
 
 - **When a step fails,** fix the cause and run the loop again from step 1. Playwright keeps a trace for a failed test in `e2e/test-results/`; open it with `npx playwright show-trace <file>`.
-- **To look at one screen while working:** `npm run emulators` in one terminal, then `npx playwright screenshot --viewport-size=390,844 http://127.0.0.1:5005/signin shot.png`, or `npx playwright open http://127.0.0.1:5005`.
-- **Sign-in on a local run needs no code and no email.** A stand-in replaces Firebase Authentication on the dev server and in the emulator: "Email me a sign-in link" sends nothing, and "Check your inbox" shows the link to open. `GET /api/dev/outbox` still shows the other mail, the invitations and join results. That route exists only when the backend runs in the emulator or the dev server, and a use-case test proves it answers 404 otherwise.
-- **Coverage of use cases:** `npm run uc:coverage` lists the use-case IDs of [use-cases.md](use-cases.md) with no test, by phase. The loop fails when an ID of a finished phase has none.
+- **To run one part:** `go test ./internal/domain/...`, `go test ./test/usecases -run TestUC06` (or `bash scripts/test-uc.sh -run TestUC06`), `npx playwright test --config e2e/playwright.config.ts -g "UC-19" --headed`. While `npm run dev` holds port 5005, run the end-to-end tests with `BALTO_E2E_PORT=5016`.
+- **To look at one screen while working:** `npm run dev` in one terminal, then `npx playwright screenshot --viewport-size=390,844 http://127.0.0.1:5005/start shot.png`, or `npx playwright open http://127.0.0.1:5005`.
+- **A local run needs no sign-in.** `npm run dev` builds everything and starts `bin/balto serve --dev --data ./data`. Create a team at `/start`; join it from a second browser profile through the link it shows. In `--dev` the limits per network address are off, the worker runs every few seconds, and `POST /api/dev/worker` runs it once.
+- **Coverage of use cases:** `npm run uc:coverage` lists the use-case IDs of [use-cases.md](use-cases.md) with no test, by phase, scanning `*_test.go` and the TypeScript tests. The loop fails when an ID of a finished phase has none.
 - **A check is never weakened to get green** (AGENTS.md).
 
 ## 5. Deployment
 
-`deploy/deploy.sh` is the one way to publish. It follows the [deployment brief](deployment/deployment.md#every-deploy-deploydeploysh).
+Balto is installed on the company's own server as the [self-hosting guide](deployment/deployment.md) describes: build with `npm run build`, copy `bin/balto` (or the container image, ROADMAP R15) to the server, run `balto serve` behind Caddy or Nginx for HTTPS, and back up with `balto backup`. Database migrations run at start. There is no deploy script; the guide's steps are the procedure.
 
-| Step | What the script does | Stops when |
-|---|---|---|
-| 1 | Checks the tools, the logged-in Firebase account, the project `balto-64c06` and a clean working tree | Anything is missing |
-| 2 | `npm run verify` | Any step of the loop fails |
-| 3 | Builds the app with the version (the commit, or a time stamp) | The build fails |
-| 4 | `firebase deploy --only hosting,functions,firestore` | The deploy fails; the previous version keeps serving |
-| 5 | Polls `https://balto-review.web.app/api/health` for the new version, for at most two minutes | The version does not appear |
-| 6 | Runs the Playwright smoke test against the live address: the sign-in page loads and `/api/health` answers | The smoke test fails |
-| 7 | Prints the address and the version | — |
-
-Options: `--only hosting|functions|firestore` to publish one part, `--preview <name>` to publish the app to a temporary Hosting channel, `--skip-verify` for a repeat deploy of a commit that already passed.
-
-Before the first functions deploy a person must have created the budget (deployment brief, step 2). Straight after it the script sets the image clean-up policy.
+Until 26 November 2026 `deploy/deploy.sh` published to Firebase Hosting and Cloud Functions. Superseded by the self-hosted port (ROADMAP.md); the script was not copied into this repository.
 
 ## 6. Phase 0: Baseline
 
-**Ships:** UC-18, UC-19, UC-23, UC-24, UC-01, UC-21, UC-04, sign-in from UC-02, the member list of UC-20, the baseline of UC-13.
-**Exit criteria:** those of the [delivery plan](plan.md#2-phases), plus a green verification loop and a successful `deploy/deploy.sh`.
+**Ships:** UC-18, UC-19, UC-27, UC-23, UC-24, UC-01, UC-21, UC-04, joining from UC-02, the member list of UC-20, the baseline of UC-13.
+**Exit criteria:** those of the [delivery plan](plan.md#2-phases), plus a green verification loop and Balto running on the team's server as the [self-hosting guide](deployment/deployment.md) describes.
 
-### T0.1 Repository, toolchain, verification loop and deploy script `[P0.1]`
+### T0.1 Repository, toolchain and verification loop `[P0.1]`
 
 - **Covers:** architecture C2, constitution article 24
-- **Files:** `package.json`, `tsconfig.base.json`, `eslint.config.js`, `.gitignore`, `backend/` (package, `src/index.ts`, `src/api.ts` with `/api/health`), `app/` (Vite and React, one page), `extension/` (package and manifest), `e2e/` (Playwright configuration, smoke test), `scripts/verify.sh`, `scripts/uc-coverage.mjs`, `deploy/deploy.sh`, `firebase.json` (emulators), AGENTS.md "Commands"
+- **Files:** `go.mod`, `cmd/balto/main.go`, `package.json`, `eslint.config.js`, `.gitignore`, `app/` (Vite and React), `extension/` (package and manifest), `e2e/` (Playwright configuration, smoke test), `scripts/build.sh`, `scripts/verify.sh`, `scripts/test-uc.sh`, `scripts/test-e2e.sh`, `scripts/uc-coverage.mjs`, `internal/archtest/`, AGENTS.md "Commands"
+- **Changed on 26 November 2026:** the TypeScript backend on Cloud Functions, the Firebase emulators and `deploy/deploy.sh` are replaced by the Go module and `scripts/build.sh` (ROADMAP R0). Former criteria 4 (every function sets a region, an instance limit and memory) and 6 (the deploy script) no longer apply.
 - **AC:**
-  1. `npm run verify` runs the six steps and exits 0 on a fresh clone after `npm run setup`.
-  2. `GET /api/health` answers `{ "status": "ok", "version": … }` with `Cache-Control: no-store`.
-  3. A file in `backend/src/core/` that imports from `db/`, `http/` or `gateways/` fails lint. So does a file in `core/timeline/` or `core/clock/` that imports anything outside its folder, a file outside `dispatch/` that imports `gateways/channels/`, any backend import of a GitLab or Jira client library, and an app feature that imports another feature.
-  4. Every exported function sets `region: "europe-west1"`, `maxInstances` and `memory: "256MiB"`; a unit test reads the options and fails on a function without them.
-  5. The Playwright smoke test opens the app through the Hosting emulator and saves screenshots at 390 px and 1280 px.
-  6. `deploy/deploy.sh --help` prints its options; with a dirty tree or the wrong project it stops before step 2.
-  7. AGENTS.md lists the real commands.
+  1. `npm run verify` runs the six steps of section 4 and exits 0 on a fresh clone after `npm run setup`.
+  2. `GET /api/health` answers `{ "status": "ok", "version": … }` with `Cache-Control: private, no-store`.
+  3. `internal/archtest` fails when a package under `internal/domain/` imports `database/sql`, `net`, `os` or `log`, or calls `time.Now`; when `internal/app` imports `internal/store/sqlite`, `internal/httpapi` or `internal/web`; when `internal/httpapi` imports `internal/store/sqlite`; when a package other than `cmd/balto` and `internal/testkit` imports `internal/store/sqlite` or `internal/web`; and when any package imports a GitLab, Jira, mail or identity client. Lint fails when an app feature imports another feature (`scripts/lint-rules.test.mjs`).
+  4. `CGO_ENABLED=0` builds work for `linux/amd64`, `linux/arm64` and `darwin/arm64` (`GOOS=linux GOARCH=amd64 bash scripts/build.sh`).
+  5. The Playwright smoke test opens the app served by `bin/balto serve --dev` and saves screenshots at 390 px and 1280 px.
+  6. AGENTS.md lists the real commands.
 
 ### T0.2 API contract `[P0.2, P0.7]`
 
 - **Covers:** decision D10, UC-23 A2
-- **Files:** `api/openapi.yaml`, `scripts/generate-api.mjs`, the three generated folders
+- **Files:** `api/openapi.yaml`, `scripts/generate-api.mjs`, the generated files in `app/src/api/`, `extension/src/api/` and `internal/contract/`
 - **AC:**
-  1. The contract has two tags: `public` (token, `/api/v1/…`, the table in C4 section 4) and `app` (session, `/api/app/…`).
+  1. The contract has two tags: `public` (API token, `/api/v1/…`, the table in C4 section 4) and `app` (member token, `/api/app/…`).
   2. `MrObservation` matches C4 section 4 field for field, and every object schema is closed.
   3. `npm run generate` writes the types; `npm run verify` fails when the generated files differ from the contract.
   4. A test fails when any schema of the contract names a property called `diff`, `description`, `body`, `content` or `comment`.
@@ -171,43 +163,45 @@ Before the first functions deploy a person must have created the budget (deploym
 ### T0.5 Database layer `[P0.1, P0.2]`
 
 - **Covers:** C4 section 5
-- **Files:** `backend/src/db/` (`firestore.ts`, `collections.ts`, `unique.ts`, `jobs.ts`, one file per aggregate), `firestore.indexes.json`
+- **Files:** `internal/store/store.go` (the store port), `internal/store/sqlite/` (`sqlite.go`, `migrations/0001_init.sql`, tests)
+- **Changed on 26 November 2026:** the store is one SQLite file, not Firestore. The port (get, query with filters, create, set, update, delete, transaction) is kept from the TypeScript backend, so the code above it ports line by line (go-port plan, P1).
 - **AC:**
-  1. Every repository function takes the team ID first; a use-case test proves that a document of team A cannot be read with team B's ID.
-  2. A unique key (member email, project path per GitLab address, token hash, dedupe key, one active plan per ticket) is a key document created in the same transaction; a second create fails.
-  3. `rawEvents` has no update and no delete function.
-  4. A job is taken in a transaction: two concurrent workers take it once.
-  5. Every query runs in the emulator with the indexes of `firestore.indexes.json`.
+  1. Every document carries its `teamId`, extracted into the indexed column `team_id`; a use-case test proves that a document of team A cannot be read with team B's member token.
+  2. A unique key (project path per GitLab address, token hash, dedupe key, one active plan per ticket) is a key document created in the same transaction; a second create fails with "already exists".
+  3. Updating or deleting a document of `rawEvents` or `auditEntries` is refused by a trigger in the database.
+  4. One write connection and `BEGIN IMMEDIATE`: 20 concurrent writers never see `SQLITE_BUSY`, and a failed transaction leaves no write behind.
+  5. Migrations applied twice change nothing. `balto backup <file>` writes a copy that opens and reads while the server runs.
+  6. The worker takes a lease (`worker_lease`, two minutes), so two processes on one file never both send.
 
-### T0.6 Sign-in, sessions and the email adapter `[P0.5]`
+### T0.6 Access: create a team, join by link, member tokens, device links `[P0.5, P0.8]`
 
-- **Covers:** UC-02 main flow steps 1–3, A2, A4, E1–E3, E6
-- **Files:** `backend/src/auth/` (`challenges.ts`, `sessions.ts`, `hash.ts`, `rate_limit.ts`), `backend/src/gateways/email/` (`sender.ts`, `smtp.ts`, `dev_outbox.ts`), `backend/src/http/app/auth_routes.ts`, `backend/test/use-cases/uc-02.test.ts`
-- **Changed on 25 November 2026:** sign-in now goes through Firebase Authentication, with Google or an emailed sign-in link (architecture decision D9). `backend/src/auth/challenges.ts`, the `emailChallenges` collection, `EmailSender.sendSignInCode`, `POST /api/app/auth/start` and `POST /api/app/auth/verify` were removed. In their place: `backend/src/auth/identity.ts`, the port `IdentityVerifier` with `backend/src/gateways/identity/` (`firebase.ts`, and `dev.ts` for local runs), `POST /api/app/auth/identity` and `GET /api/app/auth/options`. Criteria 1, 3 and 4 below no longer apply: there is no code, no count of wrong attempts, and Firebase applies its own limits on sign-in emails. Criterion 2 changed: an address that belongs to no team is told so, but only after it is verified. Criterion 5 holds for the session only. In place of 1, 3 and 4: a proof is accepted only when the provider confirms it, the provider has verified the address, and the person signed in with the provider at most 10 minutes ago; Balto stores no proof.
+- **Covers:** UC-18, UC-18 E1–E3; UC-02 main flow steps 1–4, E1, E2, E3, E6, E9; UC-19 A2, A3; UC-20 A5, A6, E1; UC-27 A1, E1, E2
+- **Files:** `internal/app/` (`access.go`, `teams.go`, `throttle.go`), `internal/httpapi/access_routes.go`, `test/usecases/uc02_join_test.go`, `test/usecases/uc18_19_team_link_test.go`
+- **Changed on 26 November 2026:** replaces sign-in, sessions and the mail adapter (Firebase Authentication, codes, invitations by mail). The access model is in the [go-port plan](superpowers/plans/2026-11-26-go-port.md#the-access-model-replaces-uc-02-uc-18-uc-19-and-the-approval-part-of-uc-20). The tests of `uc-02.test.ts` and `uc-18-19.test.ts` are rewritten from the new use-case text (ROADMAP section 7).
 - **AC:**
-  1. A six-digit code and a link are sent; both work once and expire after 15 minutes.
-  2. `UC-02 E1`: an unknown address gets the same answer, in the same shape, and no email.
-  3. `UC-02 E2`: five wrong attempts void the code.
-  4. `UC-02 E3`: a resend is refused within 60 seconds and after five in an hour, with the wait stated.
-  5. The stored challenge and session hold hashes only; a test searches the emulator's documents for the clear code and token and finds none.
-  6. The session is the `__session` cookie, valid for 30 days of use. A changing request without `X-Balto-Client` is refused.
-  7. `UC-02 A4`: "Sign out everywhere" ends every session of the member.
-  8. `UC-02 E6`: a removed member is refused with the admin's name.
-  9. `/api/dev/outbox` answers 404 outside the emulator.
+  1. `UC-18`: `POST /api/app/teams` creates the team, its first admin, a member token starting with `bm_` and the join link `<base>/join/<team>#<secret>`. `E1`: an empty name or one over 100 characters is refused. `E2`: an invalid picture is refused. `E3`: with `--allow-create=false` a second team is refused and nothing is created.
+  2. `UC-02`: the preview answers the team's name and member count; joining answers a new member, allocated to all of the team's projects, with a member token.
+  3. `UC-02 E1`: an unknown team, a wrong secret and a rotated secret all answer `404 link_invalid`, in the same shape.
+  4. `UC-02 E2`: a full name already used by an active member, compared without case, answers `409 name_taken`.
+  5. `UC-02 E3`: a picture over 64 KB, of another type, or whose first bytes do not match its type answers `400 avatar_invalid`. `GET /avatars/<id>` serves a stored picture without a token.
+  6. `UC-02 E6`: a removed member's tokens answer 401.
+  7. `UC-02 E9`: from one network address, at most 60 requests a minute without a known token and 20 wrong secrets an hour, then 429 with `Retry-After`; calls with a known token are not counted; with `--trust-proxy` the address is the last entry of `X-Forwarded-For`. Off with `--dev`.
+  8. `UC-19 A2`: only an admin rotates the link; the old one answers as `E1`, members already in keep working. `A3`: the team's `joinLinkChangedAt` moves with each rotation.
+  9. `UC-20 A5`: an admin removes a member, and every member token and API token of theirs stops working; an admin cannot remove themselves. `A6`: a member leaves with the same effect. `E1`: the last admin cannot be removed or demoted, and cannot leave while others are in the team (`409 last_admin`).
+  10. `UC-27 A1`: a device link works once, within 15 minutes, and gives the same member a new member token; `E1`: a used, expired or wrong device link answers `link_invalid`. `E2`: an ended member token answers 401.
+  11. The join secret, device-link secrets and member tokens are stored as hashes only; a test searches the database file for the clear values and finds none. No log line holds a token or a secret.
+  12. Every `/api/app` endpoint refuses a member token of another team with 404, never 403 (a table test over all routes).
 
-### T0.7 Teams, invitations and base addresses `[P0.5, P0.8, P0.9]`
+### T0.7 Team settings, GitLab usernames and base addresses `[P0.5, P0.8, P0.9]`
 
-- **Covers:** UC-18, UC-19, UC-01 A1, A3, A6, E4, E6
-- **Files:** `backend/src/core/teams/` (`create_team.ts`, `domains.ts`, `invites.ts`, `join.ts`, `addresses.ts`), `backend/src/http/app/team_routes.ts`, tests `uc-18`, `uc-19`, `uc-01`
+- **Covers:** UC-19 E4, UC-01 A1, A3, A6, E4, E6
+- **Files:** `internal/app/teams.go`, `internal/app/roster.go`, `internal/httpapi/app_routes.go`, tests `uc01_addresses_test.go`, `uc18_19_team_link_test.go`
+- **Changed on 26 November 2026:** allowed mail domains, requests to join with approval, invitations by mail and the invite link's expiry and projects are gone with the new access model (UC-02, UC-19).
 - **AC:**
-  1. UC-18 main flow creates a team, its admin and an invite link. `A3`: a known address is signed in instead.
-  2. `UC-18 E3`: a public mail domain is refused. `E4`: a domain that is not the creator's is refused.
-  3. UC-19 main flow: a developer with an allowed domain joins as a member, allocated to the link's projects.
-  4. `UC-19 A1`: without an allowed domain the developer waits for approval; an admin approves or rejects, and the result is emailed.
-  5. `UC-19 E1`, `E2`, `E3`: wrong domain, expired or revoked link (nothing about the team is shown), address in another team.
-  6. `UC-19 A3`: the link's projects and expiry can be set, and it can be revoked and replaced.
-  7. `normaliseBaseAddress` gives one form for spellings of the same address, keeps a sub-path and a port, and refuses a malformed address, one without a scheme and one with a page path (`UC-01 E4`).
-  8. Only an admin sets an address; a member's is stored as a proposal (`UC-01 A3`). Every change is in the audit log with who made it.
+  1. `UC-19 E4`: a member, or an admin, types the GitLab username when no extension reported it; until it is known the member is listed as "GitLab user unknown" and gets no reviews. When it becomes known, MRs seen earlier get their author and reviewer.
+  2. `normaliseBaseAddress` gives one form for spellings of the same address, keeps a sub-path and a port, and refuses a malformed address, one without a scheme and one with a page path (`UC-01 E4`).
+  3. Only an admin sets an address; a member's is stored as a proposal (`UC-01 A3`). Every change is in the audit log with who made it.
+  4. An admin renames the team and chooses who may add a project.
 
 ### T0.8 API tokens `[P0.10]`
 
@@ -233,7 +227,7 @@ Before the first functions deploy a person must have created the budget (deploym
   2. `UC-04 E6`: another GitLab address, an untracked or archived project, and an unknown field are refused with the reason.
   3. Idempotent: the same observation twice stores one event and moves only "last seen".
   4. A snapshot with `complete: true` answers with the open MRs it did not contain, as fresh looks wanted.
-  5. `onObservation` rebuilds the MR's state, holder and intervals with the timeline engine and matches GitLab usernames to members. Running it twice changes nothing.
+  5. Processing an observation rebuilds the MR's state, holder and intervals with the timeline engine and matches GitLab usernames to members. The worker is woken right after an observation is stored. Processing twice changes nothing.
   6. `GET /api/v1/me` returns the member, team, addresses, tracked projects and the AI reviewer's account name.
   7. `UC-21 E1`: a project tracked by another team is refused.
   8. `UC-04 A2`, `A3`, `E5`: agent-authored, author outside the team, and "Needs owner".
@@ -296,7 +290,7 @@ Before the first functions deploy a person must have created the budget (deploym
 - **Files:** `app/src/platform/` (`shell/`, `router.tsx`, `session.tsx`, `live.ts`, `project_filter.ts`, `links.ts`), `app/src/api/client.ts`
 - **AC:**
   1. Bottom bar under 600 px, rail to 1023 px, sidebar from 1024 px, by the width of the content area.
-  2. Every route of navigation section 2 that ships in Phase 0 resolves; a signed-out visitor is sent to `/signin` and returned afterwards.
+  2. Every route of navigation section 2 that ships in Phase 0 resolves; a device with no team is sent to `/start`, and a 401 removes the team from the device and returns there.
   3. The app polls "changes since" every 20 seconds while visible, at once on return, and not while hidden.
   4. Offline, the last-known data is shown with its age.
   5. The project filter lives in `?projects=` and is shared by every screen.
@@ -304,15 +298,16 @@ Before the first functions deploy a person must have created the budget (deploym
 
 ### T0.16 Access screens `[P0.5, P0.8]`
 
-- **Covers:** UC-02, UC-18, UC-19, UC-23 A1; screens A1–A5, A7
-- **Files:** `app/src/platform/access/`, `e2e/access.spec.ts`
-- **Changed on 25 November 2026:** the screens sign in with "Continue with Google" or "Email me a sign-in link" (Firebase Authentication), and A2 is "Check your inbox" at `/signin/sent`. In criterion 1 no code is typed: on a local run the test opens the sign-in link that "Check your inbox" shows. The second half of criterion 3 and the first sentence of criterion 4 no longer apply: there is no code and no code field. `app/src/platform/access/identity.ts` is the only file that opens Firebase Authentication.
+- **Covers:** UC-02, UC-18, UC-19, UC-27, UC-23 A6; screens of [screens-access](ux/screens-access.md)
+- **Files:** `app/src/platform/access/`, `app/src/platform/teams_store.ts`, `app/src/platform/api.ts`, `e2e/access.spec.ts`
+- **Changed on 26 November 2026:** the sign-in screens (Google, the mailed link, the code) are replaced by `/start`, `/create-team`, `/join/:teamId#secret` and `/device/:teamId#secret` (ROADMAP R12). The Firebase web SDK is removed from the web app.
 - **AC:**
-  1. Playwright: create a team from an empty database, typing the code from the dev outbox, and land on Home.
-  2. Playwright: a second person joins through the invite link and appears in Members.
-  3. Playwright: sign out and sign in again; a wrong code shows the error of `UC-02 E2`.
-  4. The code field has `autocomplete="one-time-code"`. Wording matches [screens-access](ux/screens-access.md).
-  5. Each screen matches its wireframe at 390 px and 1280 px (screenshots, loop step 6).
+  1. Playwright: create a team at `/create-team` from an empty database, see the join link, and land on Home.
+  2. Playwright: a second browser profile opens the join link, sees the team's name, gives a name and appears in Members. A taken name shows the error of `UC-02 E2`; an old link shows `UC-02 E1`.
+  3. Playwright: reload and return through `/start`, which lists the device's teams; switch between two teams with the team switcher.
+  4. Playwright: "Use on another device" shows a device link; opening it in another profile opens the same member's team.
+  5. The device list survives a reload, and the app still works for the open tab when storage is unavailable. Wording matches [screens-access](ux/screens-access.md).
+  6. Each screen matches its wireframe at 390 px and 1280 px (screenshots, loop step 6).
 
 ### T0.17 Home and MR card, read only `[P0.7]`
 
@@ -325,22 +320,23 @@ Before the first functions deploy a person must have created the budget (deploym
 
 ### T0.18 Members and projects screens `[P0.9]`
 
-- **Covers:** UC-20, UC-21, UC-19 A1; screens T3–T6
+- **Covers:** UC-20, UC-21; screens T3–T6
 - **Files:** `app/src/features/members/`, `app/src/features/projects/`, `e2e/team.spec.ts`
 - **AC:**
-  1. Playwright: an admin approves a request to join, allocates the member to a project and archives a project.
+  1. Playwright: an admin allocates a member to a project, archives a project and removes a member.
   2. A non-admin sees the lists without admin actions.
   3. No speed number and no reason for time off appears.
 
 ### T0.19 Settings and team setup screens `[P0.9, P0.10]`
 
-- **Covers:** UC-23, UC-01 A1, UC-18 A4, UC-19 A3; screens S1, S3, S5, S8
+- **Covers:** UC-23, UC-01 A1, UC-19, UC-20 A1, A6, UC-27 A1; screens S1, S3, S5, S8
 - **Files:** `app/src/features/settings/`, `app/src/features/setup/`, `e2e/settings.spec.ts`
 - **AC:**
   1. Playwright: create a token, see it once, reload and see only its name; revoke it and a call with it is refused.
   2. Playwright: an admin types the GitLab address; a malformed one shows the reason; `http://` shows the warning.
-  3. The invite link can be copied, re-created and given an expiry.
-  4. Attention lists what T0.11 returns.
+  3. Settings, "Team link": any member copies the link the device holds; an admin makes a new one after a confirmation; a device without a link, or with an old one, says so and offers no copy (`UC-19 A1`, `A3`).
+  4. "Use on another device" shows the device link with the time it stops working (`UC-27 A1`). "Leave this team" asks for a confirmation and returns to `/start` (`UC-20 A6`). The member changes their name and picture (`UC-20 A1`).
+  5. Attention lists what T0.11 returns.
 
 ### T0.20 Insights screens `[P0.6]`
 
@@ -356,7 +352,7 @@ Before the first functions deploy a person must have created the budget (deploym
 - **Covers:** UC-23 main flow step 4, A1, E1; UC-24 E4, E5; screen X1
 - **Files:** `extension/manifest.json`, `extension/src/background/` (`token/`, `guard/`, `sync/`), `extension/src/popup/`, tests
 - **AC:**
-  1. The manifest asks for access to Balto's address only and holds no GitLab or Jira address.
+  1. The manifest holds no Balto, GitLab or Jira address. The member types Balto's address in the popup, and the extension asks Chrome for access to it at run time (UC-23 step 3, ROADMAP R13).
   2. The token lives in the extension's own storage; a content script cannot read it (test with a mocked `chrome` API).
   3. The guard drops an observation for another address or an untracked project and one with a field outside the schema.
   4. The popup shows "Connected as", the last sync and "Reconnect" after a refused token.
@@ -392,22 +388,24 @@ Before the first functions deploy a person must have created the budget (deploym
   3. Fresh looks are fetched about once a minute and background refresh runs every ten minutes with `chrome.alarms`; the member can switch it off.
   4. The history import reads 90 days in portions and continues after an interruption; the baseline is "partial" until it completes.
 
-### T0.25 Cost guard `[P0.1]`
+### T0.25 Packaging and self-hosting `[P0.1]`
 
-- **Covers:** constitution article 24
-- **Files:** `backend/src/billing_guard.ts`, test
+- **Covers:** constitution article 24, [self-hosting guide](deployment/deployment.md)
+- **Files:** `Dockerfile`, `deploy/Caddyfile`, `deploy/nginx.conf`, `deploy/balto.service`, the backup timer example (ROADMAP R15)
+- **Changed on 26 November 2026:** replaces the cost guard (`billingGuard`), which switched Firebase billing off. Balto has no cloud bill any more.
 - **AC:**
-  1. A budget message with a cost above the budget removes the project's billing account; one below does nothing.
-  2. The function's service-account role and the scratch-project test are written in the deployment brief.
+  1. The container image is `FROM scratch`, runs as a user who is not root, keeps its data in the volume `/data`, and has a health check on `/api/health`.
+  2. The container starts on a clean machine, and the app works through Caddy with HTTPS.
+  3. Binary size, idle memory and memory under a replay of 10,000 observations are measured and written in the self-hosting guide; idle memory is under 50 MB.
 
 ### T0.26 Phase 0 end to end
 
 - **Covers:** the exit criteria of Phase 0
 - **Files:** `e2e/phase0.spec.ts`, `backend/test/replay/` fixtures
 - **AC:**
-  1. One Playwright run: create a team, invite and join, create a token, send a 90-day history through the public API, open Insights and see the baseline.
+  1. One Playwright run: create a team, join through its link, create a token, send a 90-day history through the public API, open Insights and see the baseline.
   2. `npm run uc:coverage` reports no Phase 0 use-case ID without a test.
-  3. `deploy/deploy.sh` publishes and its smoke test passes on `https://balto-review.web.app`.
+  3. Balto runs on the team's server from the binary or the container, behind HTTPS, as the self-hosting guide describes.
 
 ### T0.27 MRs by hand, without the extension `[P0.4, P0.7]`
 
@@ -427,21 +425,21 @@ Before the first functions deploy a person must have created the budget (deploym
 | ID | Task | Covers | Acceptance criteria |
 |---|---|---|---|
 | T1.1 `[P1.1]` | Calendar: working pattern, time off, team holidays, review windows; `WorkingHoursLookup` built from them | UC-12, A1–A8, E1–E5 | Overlapping time off merges (`E2`). An end before the start is refused (`E4`). The private note is returned only to its owner. Time off for up to two past working days recomputes the clocks (`A6`). The team calendar marks days with fewer than two reviewers. |
-| T1.2 `[P1.1]` | Calendar screens T1, T2, the availability sheet, profile S1, first-run setup A6 | UC-12, UC-02 steps 4–6 | Playwright: add time off, see what it affects, go "Away now" from the phone layout. The team calendar is a list under 600 px. |
+| T1.2 `[P1.1]` | Calendar screens T1, T2, the availability sheet, profile S1, first-run setup A6 | UC-12, UC-02 steps 5–7 | Playwright: add time off, see what it affects, go "Away now" from the phone layout. The team calendar is a list under 600 px. |
 | T1.3 `[P1.2]` | Working agreement: versions, validation, preview against 30 days; screen S6 | UC-03, A1, A2, E1, E2 | Invalid values are refused with the range (`E1`). An agreement that leaves nobody eligible is not published (`E2`). The preview states the share that would have met the target and the reminders per day. A new version applies only to reviews requested after it. |
 | T1.4 `[P1.3]` | `chooseReviewers`, pure, mode Anyone; candidates built from roster, calendar and load; the assignment recorded with its cause in the audit log | UC-05 main flow, A1, A4, A5, A10, E1, E2, E4 | One test per row of the table in C4 section 3, per eligibility condition and per step of the next-developer order. The same input always gives the same person. Nobody on time off or a non-working day is picked. Assigned reviews are counted, not finished ones. The result explains the pick. No reviewer is named before the 5-minute grace period, and none later than 10 minutes after "ready". |
 | T1.5 `[P1.11]` | Review plans: Sparring and Pool, proposing and accepting partners, ticket membership, stand-ins, general sparring partner | UC-22, A1–A13, E1–E7; UC-05 A7–A9, A11 | One active plan per ticket. The lead or the accountable human cannot be named (`E4`). A removed partner leaves the plan and the lead is told (`E3`). Until a partner accepts, MRs go as Anyone (`A2`). A pool is never notified as a group. |
-| T1.6 `[P1.11]` | Review plan screens R6–R8, S4 | UC-22 | Playwright: create a Sparring plan, accept as partner in a second session, see the next MR go to the partner. |
+| T1.6 `[P1.11]` | Review plan screens R6–R8, S4 | UC-22 | Playwright: create a Sparring plan, accept as partner in a second browser profile, see the next MR go to the partner. |
 | T1.7 `[P1.4]` | Queue, MR card with actions, "Needs reviewer", take over; screens R1, R3 | UC-06, A2–A5, E2, E3 | Sorted by time left. "Take it" is offered only after the target is missed. "I reviewed it" asks for a fresh look. The allowed actions come from the API. |
 | T1.8 `[P1.5]` | Acknowledge, commit, snooze, hand off; action sheets R4 | UC-07, A1–A4, E1–E3 | One commitment per round, at most one business day. A third hand-off is refused and the MR goes to "Needs attention" (`E2`). "Wrong person" excludes the reviewer from that MR. Each action is a stored event that the timeline engine reads. |
 | T1.9 `[P1.6]` | My MRs, nudge, reassign, urgent, hand back; screen R2 | UC-08, A1–A6, E1–E3; UC-10, A1–A3, E1, E2 | "Nudge" is refused before the target with the time left (`A1`). Urgent needs a reason and is counted. Hand back starts a new round with the same reviewer. An action on an MR that changed shows the new state and changes nothing (`UC-08 E2`). |
-| T1.10 `[P1.7]` | Escalation scheduler and notification dispatcher; the `worker` function and the job queue | UC-09, A1–A5, E1–E3; the ladder | No notification leaves except through `dispatch/`. No reminder on an observation older than 30 minutes; a fresh look is asked first (`E2`). The daily cap holds, with urgent exempt and counted. Nothing is sent outside working hours or a review window unless urgent. A reminder for a merged MR is cancelled (`E3`). A job that runs twice sends once. Reminders due during an outage are sent once. |
-| T1.11 `[P1.8]` | Installable app: manifest, service worker, Web Push adapter, devices, action screen N1, inbox N2, guide N3, S2 | UC-02 step 5, A1, A2, A5, A6, E4, E5 | Lighthouse reports the app as installable. Playwright with a granted permission receives a test notification and opens the action screen. Buttons are never the only way to act. The private-payload setting removes the MR title. A registration the push service reports gone is removed. |
+| T1.10 `[P1.7]` | Escalation scheduler and notification dispatcher; the worker and the reminder queue | UC-09, A1–A5, E1–E3; the ladder | No notification leaves except through `dispatch/`. No reminder on an observation older than 30 minutes; a fresh look is asked first (`E2`). The daily cap holds, with urgent exempt and counted. Nothing is sent outside working hours or a review window unless urgent. A reminder for a merged MR is cancelled (`E3`). A job that runs twice sends once. Reminders due during an outage are sent once. |
+| T1.11 `[P1.8]` | Installable app: manifest, service worker, Web Push adapter, devices, action screen N1, inbox N2, guide N3, S2 | UC-02 step 6, A1, A2, A5, A6, E4, E5 | Lighthouse reports the app as installable. Playwright with a granted permission receives a test notification and opens the action screen. Buttons are never the only way to act. The private-payload setting removes the MR title. A registration the push service reports gone is removed. |
 | T1.12 `[P1.9]` | Offline cache of the shell and last-known data | navigation section 8 | Playwright offline: the app opens and shows data with its age; actions are refused with the reason, not queued silently. |
-| T1.13 `[P1.12]` | Member management: roles, removal and its effects; screens T3, T4 in full | UC-20 A1–A5, E1, E2 | The last admin cannot be removed or demoted (`E1`). Removal ends sessions and tokens, reassigns held reviews, sends authored MRs to "Needs owner" and takes the member out of every plan. |
+| T1.13 `[P1.12]` | Member management: roles, removal and its effects; screens T3, T4 in full | UC-20 A1–A6, E1–E3 | The last admin cannot be removed or demoted, nor leave while others are in the team (`E1`). Removal stops every member token and API token, reassigns held reviews, sends authored MRs to "Needs owner" and takes the member out of every plan. |
 | T1.14 `[P1.13]` | Extension: click listeners, the Balto panel X3, "Set as reviewer in GitLab"; public endpoints for the panel | UC-25, A1–A6, E1–E6; UC-24 A2 | A click sends nothing by itself: the observation is what GitLab shows afterwards (`E1`). The panel decides nothing. `setReviewer` runs only after a click. The token never reaches the page. |
 | T1.15 `[P1.10]` | Full Insights: health checks, by review mode, review load, the private view; screens T7–T9 | UC-13 A1, A3, A4, A7 | An access test proves no endpoint returns another person's response times. Review load shows counts and no speed. |
-| T1.16 | Phase 1 end to end | The exit criteria of Phase 1 | Playwright with two sessions: an MR becomes ready, a reviewer is named, misses the target, is reminded once, hands off; the author sees each step. No Phase 1 use-case ID is without a test. |
+| T1.16 | Phase 1 end to end | The exit criteria of Phase 1 | Playwright with two browser profiles: an MR becomes ready, a reviewer is named, misses the target, is reminded once, hands off; the author sees each step. No Phase 1 use-case ID is without a test. |
 
 ## 8. Phase 2: Automated checks, context and flow
 
@@ -474,45 +472,48 @@ Within a phase the tasks run in ID order, except that the app tasks (T0.14 to T0
 
 ```mermaid
 flowchart LR
-    t1["T0.1 Scaffold,<br/>loop, deploy"] --> t2["T0.2 Contract"]
+    t1["T0.1 Scaffold,<br/>loop, build"] --> t2["T0.2 Contract"]
     t2 --> core["T0.3–T0.4<br/>Clock, timeline"]
     t2 --> db["T0.5 Database"]
-    db --> auth["T0.6–T0.8<br/>Sign-in, teams, tokens"]
+    db --> auth["T0.6–T0.8<br/>Access, teams, tokens"]
     core --> intake["T0.9–T0.13<br/>Intake, freshness,<br/>roster, insights"]
     auth --> intake
     t2 --> ds["T0.14–T0.15<br/>Design system, shell"]
     ds --> screens["T0.16–T0.20<br/>Screens"]
     intake --> screens
     t2 --> ext["T0.21–T0.24<br/>Extension"]
-    screens --> e2e["T0.25–T0.26<br/>Cost guard,<br/>end to end"]
+    screens --> e2e["T0.25–T0.26<br/>Packaging,<br/>end to end"]
     ext --> e2e
 ```
 
+The rows below record the state of the Firebase version up to 26 November 2026, as history and as the behaviour the port must keep. The state of the port is in [ROADMAP.md](../ROADMAP.md), sections 6 and 7. Rows about sign-in, Firebase and the deploy script are marked superseded.
+
 | Task | State on 22 November 2026 |
 |---|---|
-| T0.1 Scaffold, loop, deploy script | Done. `deploy/deploy.sh` is written and has not been run against the live project. |
+| Port to Go and SQLite | In progress since 26 November 2026. See [ROADMAP.md](../ROADMAP.md). |
+| T0.1 Scaffold, loop, deploy script | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Done. `deploy/deploy.sh` is written and has not been run against the live project. |
 | T0.2 API contract | Done for the Phase 0 endpoints. One-step connect (UC-23 A1) is not in the contract yet. |
 | T0.3 Working clock, T0.4 Timeline engine | Done. The replay tests sit beside the code; `backend/test/replay/` has no recorded GitLab sequences yet. |
-| T0.5 Database layer | Done behind the `Store` interface, in memory and on Firestore. The use-case tests pass against the Firestore emulator (first run on 22 November 2026, with Java 27). `scripts/java21.sh` now skips the macOS `/usr/bin/java` stub, which had made the emulator hang. The job queue comes with T1.10. |
-| T0.6 Sign-in | Done, except UC-02 E6 (a removed member), which needs member removal from T1.13. |
-| Sign-in through Firebase Authentication | Done in code, 25 November 2026, on the owner's decision: no sign-in codes. **Backend:** `POST /api/app/auth/identity` takes the identity provider's proof and starts Balto's own session; `GET /api/app/auth/options` tells the web app which provider the installation uses. The port `IdentityVerifier` has two adapters in `gateways/identity/`: Firebase (`verifyIdToken`) and a stand-in for local runs, which `createApp` refuses outside dev mode. `auth/challenges.ts`, the `emailChallenges` collection, `/auth/start`, `/auth/verify` and the code mail are removed. **Web app:** "Continue with Google" and "Email me a sign-in link" on Sign in, Create a team and Join (`platform/access/IdentityChoice.tsx`, `identity.ts`), "Check your inbox" at `/signin/sent`, the link page at `/signin/link`; the Firebase web SDK is loaded only when someone signs in. **Tests:** UC-02, UC-18 and UC-19 use-case tests rewritten, 14 component tests, the end-to-end tests go through the link. **Not done:** Authentication is not switched on in the Firebase project and nothing of this is deployed (deployment brief, step 7); Google's window and Firebase's real email cannot be run by the tests, so both wait for a first try on the live site; Google sign-in inside Balto installed on an iPhone is untested; UC-19 A2 (invitation by email) and the join-result mail still need the mail relay. |
-| T0.7 Teams, invitations, addresses | Done, except invitation by email (UC-19 A2) and the slow-down of a leaked link (UC-19 E6). |
+| T0.5 Database layer | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Done behind the `Store` interface, in memory and on Firestore. The use-case tests pass against the Firestore emulator (first run on 22 November 2026, with Java 27). `scripts/java21.sh` now skips the macOS `/usr/bin/java` stub, which had made the emulator hang. The job queue comes with T1.10. |
+| T0.6 Sign-in | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Done, except UC-02 E6 (a removed member), which needs member removal from T1.13. |
+| Sign-in through Firebase Authentication | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Done in code, 25 November 2026, on the owner's decision: no sign-in codes. **Backend:** `POST /api/app/auth/identity` takes the identity provider's proof and starts Balto's own session; `GET /api/app/auth/options` tells the web app which provider the installation uses. The port `IdentityVerifier` has two adapters in `gateways/identity/`: Firebase (`verifyIdToken`) and a stand-in for local runs, which `createApp` refuses outside dev mode. `auth/challenges.ts`, the `emailChallenges` collection, `/auth/start`, `/auth/verify` and the code mail are removed. **Web app:** "Continue with Google" and "Email me a sign-in link" on Sign in, Create a team and Join (`platform/access/IdentityChoice.tsx`, `identity.ts`), "Check your inbox" at `/signin/sent`, the link page at `/signin/link`; the Firebase web SDK is loaded only when someone signs in. **Tests:** UC-02, UC-18 and UC-19 use-case tests rewritten, 14 component tests, the end-to-end tests go through the link. **Not done:** Authentication is not switched on in the Firebase project and nothing of this is deployed (deployment brief, step 7); Google's window and Firebase's real email cannot be run by the tests, so both wait for a first try on the live site; Google sign-in inside Balto installed on an iPhone is untested; UC-19 A2 (invitation by email) and the join-result mail still need the mail relay. |
+| T0.7 Teams, invitations, addresses | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Done, except invitation by email (UC-19 A2) and the slow-down of a leaked link (UC-19 E6). |
 | T0.8 API tokens | Done, except one-step connect (A1). |
 | T0.9 Intake, T0.10 Freshness | Done. |
 | T0.11 Roster, projects, attention | Done for Phase 0. "Wrong person" (UC-21 E2) and "not found" (E4) need Phase 1 and the extension. |
 | T0.12 Baseline insights | Done. |
 | T0.13 App API | Done. |
 | T0.14 Design system, T0.15 Shell | Done for the components Phase 0 uses. Open: `axe` tests, the project filter control in the shell, the command palette, keys, the offline cache of the shell. |
-| T0.16 Access screens | Done: A1 to A5. A7 waits for the extension. |
+| T0.16 Access screens | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Done: A1 to A5. A7 waits for the extension. |
 | T0.17 Home and MR card | Done, read only. |
 | T0.18 Members, projects | Done as lists with the admin actions. The member page (T4) and project page (T6) are not built. |
-| T0.19 Settings, team setup, attention | Done. Open in S5: AI reviewer account, invitation by email, setting aside a token's observations (the API has it). |
+| T0.19 Settings, team setup, attention | Done. Open in S5: AI reviewer account, invitation by email (superseded on 26 November 2026: Balto sends no mail), setting aside a token's observations (the API has it). |
 | T0.20 Insights | Done as a table with tiles. The paired charts of the specification are not built. |
 | T0.21 Extension shell, token store, guard, popup | Done, except one-step connect (UC-23 A1), which is not in the contract yet; "Reconnect" opens Settings, API tokens meanwhile. Checked by hand in Chromium: the popup loads and a refused token is shown. Token expiry warning (A3) needs the expiry in `GET /api/v1/me`. |
 | T0.22 Page detector, address setup | Done. Tested on recorded gitlab.com and Jira pages, with and without a sub-path. The permission question needs a real click, so the flow is covered by component tests and not yet run in Chrome. |
 | T0.23 Readers | Done for the REST reader (D28): every field of `MrObservation` except `changedLines`, `changedPaths` (Phase 3) and `aiFindings` (Phase 2, UC-16), sent as null. Read live from five current gitlab.com MRs. **To check on the team's GitLab:** the notes fixture is written by hand, and the `bot` flag of `/api/v4/users/:id` could not be seen without signing in. |
 | T0.24 Sync client, scheduler, history import | Done (D29). "Still the same" with a fingerprint both sides compute alike; the latest observation per MR kept 24 hours; alarms every minute and every ten minutes, with the switch in the popup; reads when a team GitLab tab loads or is shown again; the 90-day import in portions of 20, resumable, with its progress making the baseline partial. Checked in Chromium: the alarms exist, and the background read carries the GitLab session cookie. `e2e/extension.spec.ts` runs the built extension in Chromium against the run's Balto and a fake GitLab answering from the gitlab.com recordings: connect, an MR page read and shown on Home, "still the same", the history import, and "not signed in". **Not yet run against a real signed-in GitLab:** that needs the team's GitLab or a test account. |
-| T0.25 Cost guard | Done in the repository: the function, its tests, and in the deployment brief the service account (`413213307436-compute@…`), its role (Project Billing Manager) and the scratch-project test, step by step. **Open, for a person with access to the billing account:** create the budget and its topic, grant the role after the first functions deploy, run the scratch test once. |
+| T0.25 Cost guard | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Done in the repository: the function, its tests, and in the deployment brief the service account (`413213307436-compute@…`), its role (Project Billing Manager) and the scratch-project test, step by step. **Open, for a person with access to the billing account:** create the budget and its topic, grant the role after the first functions deploy, run the scratch test once. |
 | T0.26 Phase 0 end to end | AC1 done: the Playwright run creates a team, invites and joins, creates a token, sends a 90-day history through the public API and shows the baseline; `e2e/extension.spec.ts` adds the built extension itself. AC2 open: Phase 0 use-case IDs without a test remain, listed by `npm run uc:coverage`. AC3 blocked: the functions cannot be deployed before the budget and the secrets exist (deployment brief, steps 2 and 5). |
 | T0.27 MRs by hand | Done in the repository: backend, contract, Home sheet, MR card steps; 14 use-case tests pass. The constitution amendment to articles 4, 10 and 11 awaits two approvals. `e2e/by-hand.spec.ts` passes on desktop and phone with the rest of the end-to-end suite (24 passed, 2 extension tests skipped on phone as before), run on port 5006 because a dev server held 5005. |
 | T1.1 Calendar | Done for UC-12 main flow, A2–A6, A8, E1–E5: working days and hours, review windows, time off (whole days or part of a day, merged when overlapping), Away now, I am back, At capacity with the 5-day confirmation, team holidays, the team calendar, and the effect of an entry. The calendar now builds the `WorkingHoursLookup` for the timeline, the MR views and Insights; the Phase 0 default (Monday to Friday, 09:00 to 17:00) stays the default until a member saves a pattern. A change reaching into the past recomputes the clocks. 21 use-case tests in `backend/test/use-cases/uc-12.test.ts`, green in memory and on the Firestore emulator. **Open:** A1 (hand off before time off) needs T1.8; A7 (stand-in for a sparring partner) needs T1.5; the held notifications of step 5 and E5 need T1.10; assignment skipping a member on time off needs T1.4. |
@@ -528,7 +529,7 @@ flowchart LR
 | T1.10 Escalation and dispatch | Done in part, 25 November 2026: UC-09 main flow steps 2 and 3, A1, A2, A4, A5, E1, E2, E3, and of the ladder "Reviewer assigned" (to the reviewer), "Target missed", "Target plus buffer", "Commitment missed", "Urgent MR" and the nudge. **Pure:** `core/escalation/ladder.ts` plans the reminders of an MR from its derived state, each with a key that stays the same for the same wait. **Scheduler:** `core/escalation/schedule.ts` keeps the `reminders` collection in step with the plan whenever an MR is rebuilt or the calendar changes: it schedules, moves and cancels. **Dispatcher:** `dispatch/dispatcher.ts`, run by the worker every minute, takes each due reminder in a transaction and checks, in this order, that the ladder still plans it, the recipient's working hours and review windows, freshness (a fresh look is asked, the reminder waits), recent activity, and the daily cap; urgent ones skip the hours and the cap and are counted apart. Each one sent is a `notifications` document. No channel exists yet (Web Push is T1.11), so a notification waits in the app for the inbox; with channels, a reminder nobody received is retried three times and then marked undelivered, and the author sees "Couldn't reach Ana" and may reassign. Time off that begins while a reviewer holds a review reassigns it (A4) and tells the author. **Not done:** the daily digest (step 4, open decision 29), the list before the weekend (step 5), A3 (review sessions are Phase 2), the 50 % highlight as a notification-free queue mark beyond the clock chip, "Reviewer assigned" to the author (inbox only), "No longer yours", UC-08 E1 (the nudge sheet saying when a capped nudge arrives), editing a chat message in place (no chat). The grace period of UC-05 still uses `assignDueAt` on the MR, not the reminder queue. Tests: `ladder.test.ts` (15), `uc-09.test.ts` (15). |
 | T1.14 Extension: panel, click listeners, "Set as reviewer" | Done for UC-25 main flow, A1 to A6, E1 to E6, and UC-24 A2, 25 November 2026. **Backend:** `GET /api/v1/panel?url=` returns a `PanelView` (the MR, since when it is held, the plan as one line, the choice of who reviews for the person accountable for the MR, the reviewer's options, whom to set in GitLab); `POST /api/v1/merge-requests/{id}/actions` takes commit, hand off and hand back by the rules of the app's routes. An MR under a review plan of its own or of its ticket is due for its reviewer at once, with no grace period (UC-25 step 5), also when the plan is made while the MR waits. The MR document keeps the usernames in GitLab's reviewer field (`gitlabReviewers`), from which `core/actions/set_reviewer.ts` says whom the author is offered to set. **Extension:** the content script (`content/panel/`, `content/clicks/`, `content/readers/gitlab_controls.ts` and `set_reviewer.ts`), the background's `panel/` (messages, registration), `scheduler.clicked`, three new client calls. The panel collapses to a pill and remembers that and its side. **Tests:** `uc-25.test.ts` (16), 71 new extension tests (the view per state of X3, the controller, the background's answers, the click reads, the one write), and `e2e/extension.spec.ts` in Chromium against the fake GitLab: the author chooses Sparring, clicks "Mark as ready", Ana is named, the author sets Ana in GitLab; the fake GitLab receives exactly one request that is not a GET. **Not yet run against a signed-in GitLab:** the labels and test ids of GitLab's controls and the write with the session and the CSRF token are taken from GitLab's documentation and English interface, not from a recorded page (the recorded pages are signed out). **Open:** "Give the work a title to use it for more MRs" (UC-22 A5) is not offered in the panel; snooze is not in the panel (X3 does not list it); after a hand-off the panel shows the new holder with the reason line, not the sentence "Handed off to Ben. Ben and Sam were told."; the time of "Merged at 11:20" is not in the API, so the panel says "Merged"; an open GitLab tab gets the panel at its next load after the extension is connected. |
 | Extension download from the page | Done for UC-23 A6, 26 November 2026. `extension/build.mjs` writes the built extension as `app/dist/downloads/balto-extension.zip` with `extension.json` (version, size), using its own small zip writer (`extension/zip.mjs`, no dependency); Hosting serves both with `no-cache`; `deploy/deploy.sh` builds the extension after the web app and stops without the archive. `ExtensionDownload` in `app/src/platform/` is one block with its heading, an illustration (an inline SVG of the panel on an MR page, coloured by the tokens, hidden from screen readers), a primary "Download" button whose accessible name is "Download the Balto extension for Chrome", the version and the five steps as a numbered rail; it stands on the sign-in page, under Settings, API tokens and in Home's empty state, and puts the picture beside the words from 620 px. `ButtonAnchor` takes `download` and `label` for it. Tests: three for the archive, four for the component, one for the button, and `e2e/smoke.spec.ts` downloads the archive from the page. Open decision 17 (Web Store or company policy) stays open. First-run setup A6 (`/welcome`), whose step 3 has "Install the extension", is still not built. |
-| Deploy, 23 November 2026 | `deploy/deploy.sh --only hosting,firestore` ran to the end for the first time: the web app and the Firestore rules and indexes are live at `https://balto-review.web.app`, version `20261123-082257`. The functions are not deployed (budget and secrets, T0.25, T0.26 AC3), so the API answers 404 there. The run was the first to take the end-to-end tests through the Firebase emulators, and it found: an MR added by hand answered "not found" where a trigger processes observations (fixed: a hand entry is processed at once); the emulator starts no worker (a run can be asked for at `POST /api/dev/worker`, in the emulator only); the dev outbox was kept per process (now shared through a file, in the emulator only); and tests that assumed an observation is processed before the answer returns. **Open, found on the way:** on Firebase a screen can reload before the trigger has rebuilt the MR and then shows the earlier state until the next change, because the team's version is raised when an observation is stored, not when it is processed. |
+| Deploy, 23 November 2026 | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** `deploy/deploy.sh --only hosting,firestore` ran to the end for the first time: the web app and the Firestore rules and indexes are live at `https://balto-review.web.app`, version `20261123-082257`. The functions are not deployed (budget and secrets, T0.25, T0.26 AC3), so the API answers 404 there. The run was the first to take the end-to-end tests through the Firebase emulators, and it found: an MR added by hand answered "not found" where a trigger processes observations (fixed: a hand entry is processed at once); the emulator starts no worker (a run can be asked for at `POST /api/dev/worker`, in the emulator only); the dev outbox was kept per process (now shared through a file, in the emulator only); and tests that assumed an observation is processed before the answer returns. **Open, found on the way:** on Firebase a screen can reload before the trigger has rebuilt the MR and then shows the earlier state until the next change, because the team's version is raised when an observation is stored, not when it is processed. |
 | Phase 1, other tasks; Phases 2 and 3 | Not started. |
 
 Update this table in the MR that finishes a task.
@@ -539,17 +540,17 @@ These were not specified. Each one needs a person's confirmation, like the choic
 
 | Decision | Reason |
 |---|---|
-| The database is reached through one small interface, `Store`, with two implementations: Firestore, and one in memory for the local dev server and fast tests | The Firestore emulator needs Java 21, which this machine does not have. The use-case tests run against both; a deploy demands the emulator run. |
-| Times are stored as ISO 8601 strings in UTC, not as Firestore timestamps | Both stores then compare and sort them the same way. C4, section 5, says timestamps. |
+| The database is reached through one small interface, `Store`, with two implementations: Firestore, and one in memory for the local dev server and fast tests. **Kept in the port on 26 November 2026:** the same port over SQLite, the only implementation; tests use a real SQLite file (go-port plan, P1) | The Firestore emulator needs Java 21, which this machine does not have. The use-case tests run against both; a deploy demands the emulator run. |
+| Times are stored as ISO 8601 strings in UTC, not as Firestore timestamps. Kept in the port, so the API answers keep their shapes | Both stores then compare and sort them the same way. C4, section 5, says timestamps. |
 | An MR's timeline is stored on the MR's document, not in a collection of intervals | One document read per MR card and per list row, to stay inside 50,000 reads a day. The intervals are derived and can be rebuilt. |
 | A member's projects are a list on the member's document, in place of a `PROJECT_MEMBER` table | The same reason. |
 | An unchanged MR moves "last seen" at most once in five minutes | A background refresh every ten minutes from ten browsers would otherwise use most of the 20,000 writes a day. |
-| "Changes since" keeps the session's team for one minute per function instance | So that a poll costs one read (decision D8). The endpoint returns a version number only. |
-| Every active member is allocated to a new project | UC-21 leaves it open. An invite link's default is all projects, so this is the same rule. An admin narrows it. |
+| "Changes since" keeps the session's team for one minute per function instance | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** So that a poll costs one read (decision D8). The endpoint returns a version number only. |
+| Every active member is allocated to a new project | UC-21 leaves it open. A new member is allocated to all projects when joining (UC-02 step 4), so this is the same rule. An admin narrows it. |
 | A project tracked by another team is refused without naming that team's admin | UC-21 E1 asks for the admin to contact; constitution article 15 says a team's data is visible only to its members. The constitution wins. |
-| The invite link is shown once, when created | As the note in [screens-team](ux/screens-team.md#s5-team-setup) proposes. |
+| The invite link is shown once, when created | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** As the note in [screens-team](ux/screens-team.md#s5-team-setup) proposes. |
 | Moving a team to another GitLab installation is refused | UC-01 A6 does not say what happens to the projects ([UX question 7](ux/README.md#6-questions-for-the-team)). |
-| Someone who signs out on purpose starts at Home when they sign in again; an expired session returns to its page | Navigation says a signed-out visitor returns to the route. Returning to Settings after choosing "Sign out" read as a fault in the end-to-end test. |
+| Someone who signs out on purpose starts at Home when they sign in again; an expired session returns to its page | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Navigation says a signed-out visitor returns to the route. Returning to Settings after choosing "Sign out" read as a fault in the end-to-end test. |
 | Phase 0 has no calendar, so everyone works Monday to Friday, 09:00 to 17:00, Bern time | UC-12 is Phase 1. The baseline needs working hours now. |
 | One time for all of Balto: Bern time (`Europe/Zurich`), in the clock and in every date and time the app shows. No member has a time zone, and sign-up no longer sends the device's zone | The team's decision of 22 November 2026 (D27). |
 | The extension is built with `tsc`, as ES modules, with no `@types/chrome`; since T1.14 the one content script is bundled with esbuild (decision D31) | No dependency but esbuild, a root devDependency, for the one file Chrome loads as a classic script. Chrome loads the service worker and the popup as modules; `extension/build.mjs` fails when a relative import lacks `.js`. `src/chrome.ts` types only the part of Chrome's API in use, and every module takes it as an argument, so tests use a fake. |
@@ -566,8 +567,8 @@ These were not specified. Each one needs a person's confirmation, like the choic
 | Jira keys are taken in upper case only, from the title, the source branch and the description | As GitLab's own Jira integration does. A lower-case rule read `fix/issue-40241` as a key. |
 | The evidence block is present when the description has three labelled lines: "Purpose:", "Tests run:", "Proof it works:" | Workflow step 1 names these three. **Proposed:** the team should confirm the wording. |
 | `isBot` comes from GitLab's own user record (`bot`), cached per reader | The MR answers do not carry it, and guessing from a username is not allowed. |
-| `google-auth-library` was added for `billingGuard`; `jsdom` for component tests | Google's guide for the cut-off uses it. |
-| Ports: the dev server and the Hosting emulator use 5005 | macOS uses 5000. |
+| `google-auth-library` was added for `billingGuard`; `jsdom` for component tests | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Google's guide for the cut-off uses it. |
+| Ports: the dev server uses 5005 (until 26 November 2026 also the Hosting emulator) | macOS uses 5000. |
 | A hand entry is a whole observation (UC-26): the previous hand entry with the step applied, `trigger: by_hand`, `readerVersion: by-hand`, at the moment of recording and at least one millisecond after the previous one | The timeline engine stays unchanged and pure, and replays hand entries like any observation. Fields nobody can know by hand are empty: pipeline `none`, no branches, no size, evidence block present (so Phase 2's checks do not hold it). |
 | A member without a known GitLab username appears in hand entries as `balto:<member id>` | GitLab usernames cannot contain ":", so it never matches a real GitLab user, and the engine still recognises the member as author or reviewer. |
 | Once any extension or API client observation of an MR exists and is not set aside, all its hand entries are set aside | UC-26 A3: the extension's readings take precedence. Mixing them would let a hand entry with a later time hide what GitLab shows. |
@@ -628,7 +629,7 @@ These were not specified. Each one needs a person's confirmation, like the choic
 | `/` opens the queue, and Home has two tabs: "Waiting on me" and "All merge requests" (`/mine`, the Phase 0 list of the team's MRs) | Navigation gives `/queue` and `/mine` ("My MRs", R2). R2 comes with T1.9; until then `/mine` keeps the list that exists. An empty queue links to it. |
 | "Updated since you opened it" compares when the MR last changed in GitLab. What the reader did themselves, a fresh look they asked for, and changes made only in Balto are shown at once | UC-06 E2 names a new push; Balto holds no commits, so any change GitLab reports counts. |
 | The team lists show "Past the response target" and no minutes, and the card shows the MR's clock to everyone | R1: the team sections show no number about a person. The time an MR has been held was already shown to the team on Home. |
-| `scripts/test-e2e.sh --emulators` honours `BALTO_E2E_PORT` by writing a temporary copy of `firebase.json` with the Hosting emulator on that port | A running `npm run dev` holds 5005, and a deploy demands the emulator run. |
+| `scripts/test-e2e.sh --emulators` honours `BALTO_E2E_PORT` by writing a temporary copy of `firebase.json` with the Hosting emulator on that port | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** A running `npm run dev` holds 5005, and a deploy demands the emulator run. |
 | "Within 1 hour" is an hour of the reviewer's working time, "By end of day" the end of their work today, "Tomorrow morning" an hour into their next working day. A choice that means nothing today is not offered | UC-07 A1 names the choices and not their moments. Clocks count working hours (constitution). |
 | While a reviewer's commitment stands, the MR cannot be taken over, although its response clock shows the target as missed | UC-07 A1: the reviewer promised a time and the author sees it. Without this, "Take it" would undo the promise at the target. **To confirm by a person.** |
 | A reviewer who returns an MR to "Needs reviewer" is not named for it again, like after "wrong person" | Otherwise the worker hands it straight back at its next run. UC-07 A3 names only "wrong person". |
@@ -641,10 +642,10 @@ These were not specified. Each one needs a person's confirmation, like the choic
 | A reassignment by the author does not count as a hand-off: the limit of two (UC-07 E2) counts reviewers passing an MR on | E2 is about ping-pong between reviewers. |
 | The next action of an MR that is back with its author is "Hand back to Ana" when a reviewer answered, "Fix the pipeline" when the pipeline failed, and nothing otherwise. "Resolve 3 threads" and "Rebase" are not offered | Balto stores no thread counts, and the MR document does not keep whether there is a merge conflict. |
 | Home has three tabs: "Waiting on me" (`/queue`), "My MRs" (`/mine`) and "All merge requests" (`/all`) | Navigation knows the first two. The team's list is where a new team reads what is missing and where teams without the extension see every MR; it kept a place of its own. **To confirm by a person**, as `/all` is a new address. |
-| Urgent marks are counted from the audit log of the month in Bern time, with a new Firestore index on `auditEntries` (team, time) | The count must not read every MR of the team. The index is free and is deployed with `firebase deploy --only firestore`. |
-| A take-over is processed in the request also where a trigger processes events, like a hand entry | The member waits for the answer, which is the MR with its new reviewer. The trigger rebuilds it once more, which changes nothing. |
+| Urgent marks are counted from the audit log of the month in Bern time, with a new Firestore index on `auditEntries` (team, time). Since 26 November 2026 the SQLite store indexes documents by team | The count must not read every MR of the team. |
+| A take-over is processed in the request also where a trigger processes events, like a hand entry | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** The member waits for the answer, which is the MR with its new reviewer. The trigger rebuilds it once more, which changes nothing. |
 | A hand entry (UC-26) is processed in the request also where a trigger processes observations | The member waits for the card, and the answer is the MR. The trigger rebuilds it once more, which changes nothing. |
-| In the Functions emulator only: `POST /api/dev/worker` runs the worker once, and the mail outbox is also kept in a file in the system's temporary folder | The emulator starts no scheduled function and runs the API in several processes. Neither exists outside the emulator. |
+| In the Functions emulator only: `POST /api/dev/worker` runs the worker once, and the mail outbox is also kept in a file in the system's temporary folder | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** The emulator starts no scheduled function and runs the API in several processes. Neither exists outside the emulator. |
 | The reminder queue is the `reminders` collection (C4, REMINDER): a document per MR, step and person with a due time, and its ID as the idempotency key. There is no separate `jobs` collection | C4 describes the job queue as a collection with a due time and an idempotency key, and has the REMINDER table. One collection does both, and no table is added that C4 does not have. |
 | Until a channel exists, a notification is stored in `notifications` and counts as sent | Web Push comes with T1.11 and chat with Phase 2. The inbox will read the same documents, and the cap, the hours and the freshness rule already apply to them. |
 | Every notification about an MR needs an observation younger than 30 minutes, the urgent ones too, except for an MR entered by hand | Constitution article 10. A hand-entered MR is read by no browser, so it could never be fresh. |
@@ -656,17 +657,18 @@ These were not specified. Each one needs a person's confirmation, like the choic
 | A reviewer who took the review themselves gets no "Review:" notification | They know that they hold it. |
 | UC-09 A4 is a hand-off in the away reviewer's name with the reason "away", to the person the reviewer rule proposes; it counts towards the limit of two hand-offs | It reuses the hand-off of UC-07 unchanged. A person who chooses "away" in "Can't review" causes the same notification to the author. |
 | The wording of each notification is in `dispatch/messages.ts`, shorter than UX notifications 4.2 (no time left, no pipeline, no candidate name) | The buttons and the action screen come with T1.11, which is where the full text is needed. |
-| Sign-in goes through Firebase Authentication with Google and an emailed sign-in link; Balto's own six-digit code is removed, not kept beside it | The owner's decision of 25 November 2026 ("don't use code based login"), after the mail relay for codes could not be set up. It settles open decision 13 except for the session length. |
-| "Continue with Microsoft" and a six-digit code mailed by Balto are added beside Google and the link (UC-02 A7, A8), 26 November 2026 | The owner's decision, reversing the line above for the code: a company's mail filter blocked Firebase's sign-in email, and its addresses are Microsoft 365 accounts. Microsoft is trusted through a single-tenant Entra registration, because Firebase does not mark work addresses as verified. The code is `backend/src/auth/codes.ts` with the collection `signInCodes`, `POST /api/app/auth/code/start` and `/verify`, `EmailSender.sendSignInCode`, and the screen `/signin/code`. Chosen without being specified: six digits, ten minutes, five wrong tries, one code a minute and five an hour per address, no code offered without a mail relay, and the test "UC-02: no sign-in codes exist any more" was replaced by the A8 and E8 tests. Not yet tried on the live site: neither Microsoft's window nor a delivered code. |
-| Balto keeps its own session; Firebase keeps none in the browser (in-memory persistence, signed out once the proof is taken) | Sessions, "sign out everywhere", teams and the same-origin cookie stay as they were. One place decides who is signed in. |
-| A proof is accepted for ten minutes after the person signed in with the provider, and only for an address the provider has verified | A Firebase ID token lives for an hour; ten minutes is enough for the hand-over and makes a kept token useless. The verified-address rule keeps out a password account that anyone could create for someone else's address. |
-| UC-02 E1 changed: an address that belongs to no team is told so, after it is verified | Before, the answer was the same for every address because a code was sent blind. Now only the owner of an address reaches that point, so nothing leaks, and a clear message is more useful than "check your inbox". |
-| The allowed-domain refusal of UC-19 E1 comes after the address is verified, not before the link is sent | The check needs the verified address. The screen names the accepted domains before the developer starts. A developer who uses the link with a wrong address gets the email first and the refusal on opening it. |
-| The web app gets Firebase's public settings from the backend (`/auth/options`), not from a build-time file | One build runs against Firebase, the emulator and the dev server, and no project name is written into the web app. The key is public by design. |
-| The resend limits (60 seconds, five an hour) and the five wrong attempts are gone; the screen still waits 60 seconds before offering a new link | Firebase sends the link and applies its own limits. There is no code to guess. |
-| New dependency: `firebase` (the web SDK) in the web app, loaded as a separate chunk | Needed to open Google's window and to complete the emailed link. It follows from the owner's decision. `firebase-admin` in the backend was already there. |
+| Sign-in goes through Firebase Authentication with Google and an emailed sign-in link; Balto's own six-digit code is removed, not kept beside it | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** The owner's decision of 25 November 2026 ("don't use code based login"), after the mail relay for codes could not be set up. It settles open decision 13 except for the session length. |
+| "Continue with Microsoft" and a six-digit code mailed by Balto are added beside Google and the link (UC-02 A7, A8), 26 November 2026 | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** The owner's decision, reversing the line above for the code: a company's mail filter blocked Firebase's sign-in email, and its addresses are Microsoft 365 accounts. Microsoft is trusted through a single-tenant Entra registration, because Firebase does not mark work addresses as verified. The code is `backend/src/auth/codes.ts` with the collection `signInCodes`, `POST /api/app/auth/code/start` and `/verify`, `EmailSender.sendSignInCode`, and the screen `/signin/code`. Chosen without being specified: six digits, ten minutes, five wrong tries, one code a minute and five an hour per address, no code offered without a mail relay, and the test "UC-02: no sign-in codes exist any more" was replaced by the A8 and E8 tests. Not yet tried on the live site: neither Microsoft's window nor a delivered code. |
+| Balto keeps its own session; Firebase keeps none in the browser (in-memory persistence, signed out once the proof is taken) | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Sessions, "sign out everywhere", teams and the same-origin cookie stay as they were. One place decides who is signed in. |
+| A proof is accepted for ten minutes after the person signed in with the provider, and only for an address the provider has verified | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** A Firebase ID token lives for an hour; ten minutes is enough for the hand-over and makes a kept token useless. The verified-address rule keeps out a password account that anyone could create for someone else's address. |
+| UC-02 E1 changed: an address that belongs to no team is told so, after it is verified | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Before, the answer was the same for every address because a code was sent blind. Now only the owner of an address reaches that point, so nothing leaks, and a clear message is more useful than "check your inbox". |
+| The allowed-domain refusal of UC-19 E1 comes after the address is verified, not before the link is sent | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** The check needs the verified address. The screen names the accepted domains before the developer starts. A developer who uses the link with a wrong address gets the email first and the refusal on opening it. |
+| The web app gets Firebase's public settings from the backend (`/auth/options`), not from a build-time file | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** One build runs against Firebase, the emulator and the dev server, and no project name is written into the web app. The key is public by design. |
+| The resend limits (60 seconds, five an hour) and the five wrong attempts are gone; the screen still waits 60 seconds before offering a new link | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Firebase sends the link and applies its own limits. There is no code to guess. |
+| New dependency: `firebase` (the web SDK) in the web app, loaded as a separate chunk | **Superseded on 26 November 2026 by the self-hosted port (ROADMAP.md).** Needed to open Google's window and to complete the emailed link. It follows from the owner's decision. `firebase-admin` in the backend was already there. |
 | An MR to which a review plan of its own or of its ticket applies is due for its reviewer at once; a general sparring partner alone keeps the five-minute grace period | UC-25 step 5 says "because the author has just chosen, Balto does not wait the usual five minutes" and gives no time limit for "just". A plan is the lead's choice for this work, so there is nothing left to wait for; a general partner is a standing default, and the author may still want to set someone in GitLab. **To confirm by a person.** |
 | The panel offers the choice of who reviews to the person accountable for the MR only. Saving plans the ticket when it has a Jira key and no plan, and this MR only otherwise | UC-25 E6 and UC-22 A3: "Change" overrides the ticket's plan for this MR only, and only the author of an MR plans its review. A lead who is not the author changes the ticket's plan in the app. |
 | "Set as reviewer in GitLab" adds the named reviewer to the reviewers GitLab shows, and is offered until GitLab shows every reviewer who holds the MR | Decided with the accountable human, 25 November 2026. Replacing the list would remove a reviewer the author set on purpose. |
 | The panel reads GitLab's controls by their test ids and by their whole English label, and a click it does not recognise is not followed | A click only starts a read, so a wrong match costs one read and a missed one is caught by the five-minute read (UC-24 A3). On a GitLab in another language only the test ids match. |
 | New dependency: `esbuild`, a root devDependency | Asked for and accepted on 25 November 2026. It bundles the one content script; the build fails if the bundle contains the token store or an `Authorization` header. |
+| The port to Go and SQLite, 26 November 2026: the decisions it took are in [ROADMAP.md](../ROADMAP.md), section 8, and in the [go-port plan](superpowers/plans/2026-11-26-go-port.md) (O1–O12, P1–P5) | Kept there, so that one place records them while the port runs. |

@@ -64,7 +64,7 @@ Because the controlled evidence predates agents, Balto tags agent-written MRs an
 3. **Helps the blocked person get unblocked**: a response target, one targeted reminder to whoever holds the MR, and one-tap reassignment when the target is missed.
 4. **Shows the team its slow tail**: how many MRs wait too long, where the time goes, and whether the team's own agreement holds.
 
-It runs as one web application on computers and phones, installable from the browser, with a browser extension for Chrome. The extension reads MR metadata from the GitLab pages developers open and sends it to Balto, so Balto's servers need no connection to GitLab or Jira. Developers register with their corporate email, join their team through an invite link, and can work in several projects.
+It runs as one web application on computers and phones, installable from the browser, with a browser extension for Chrome. The extension reads MR metadata from the GitLab pages developers open and sends it to Balto, so Balto's servers need no connection to GitLab or Jira. It runs on the company's own server as one small program. Developers join their team by opening its shared link, with no account and no password, and can work in several projects.
 
 ## Who it is for
 

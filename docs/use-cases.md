@@ -1,6 +1,6 @@
 # Balto: use cases
 
-**Status:** draft for team review · 22 November 2026
+**Status:** draft for team review · 22 November 2026 · access rewritten for the self-hosted version on 26 November 2026
 **Read first:** [mission](mission.md) and [constitution](constitution.md). The technical design is in [architecture](architecture/README.md). The screens are in the [UI and UX specification](ux/README.md).
 
 This document describes what people do with Balto and how Balto behaves, including alternative flows and errors. Balto's servers do not connect to GitLab or Jira. A browser extension reads MR metadata from the GitLab pages its user opens and sends it to Balto's API (UC-23 to UC-25). The [workflow](workflow.md) shows the steps of a review end to end, and the [evidence](evidence-google-meta.md) behind them. Every feature must trace back to a use case ID in this file. The diagrams use Mermaid, which GitLab renders natively.
@@ -11,7 +11,7 @@ This document describes what people do with Balto and how Balto behaves, includi
 |---|---|---|
 | **Author** | Person | Get an MR merged without chasing people. For an MR written by an agent, the author is the *accountable human*: the person directing the agent. |
 | **Reviewer** | Person | Know what to review next, and review it without being interrupted all day. |
-| **Team admin** | Person | Create the team, invite developers, connect the tools, manage projects and the working agreement. The person who creates the team is its first admin. Any member can be made one. |
+| **Team admin** | Person | Create the team, share and rotate its join link, connect the tools, manage projects, members and the working agreement. The person who creates the team is its first admin. Any member can be made one. |
 | **Scheduler** | Balto itself | Fires timers: reminders, escalation, digest, requests for a fresh look. |
 | **Browser extension** | Part of Balto | Runs in a member's Chrome. Reads MR metadata from the GitLab pages that member can see, and sends it to Balto's API with the member's token. |
 | **External application** | Software | Any program that calls Balto's API with a member's token. The browser extension is the first one. |
@@ -19,9 +19,9 @@ This document describes what people do with Balto and how Balto behaves, includi
 | **Jira** | External system | The company's own, self-hosted Jira. Where tickets live. Balto's servers never connect to it. The extension reads the ticket key and link from GitLab, and ticket details when a member opens the ticket. |
 | **Chat tool** | External system | Carries direct messages and one announcement per MR. |
 | **Push services** | External system | The browsers' push services (Apple, Google, Mozilla). They deliver Web Push to a member's browser or installed app. |
-| **Identity provider** | External system | Firebase Authentication. Checks who a person is, with Google, with Microsoft or with a sign-in link it emails, and vouches for their verified address. |
-| **Email service** | External system | The company's mail relay. Delivers invitations and the result of a request to join. |
 | **AI reviewer** | External system | An AI code-review tool that posts findings on MRs in GitLab. The extension counts its findings on the MR page. Balto runs no model itself. |
+
+Balto has no identity provider and sends no mail. A person is a member of a team because they opened its join link; their device keeps the member token that proves it (UC-02, UC-27).
 
 Every person is both author and reviewer. The roles describe which side of an MR they are on. The developer who registers a ticket and opens its MRs is its **lead**. The lead chooses who reviews the ticket (UC-22).
 
@@ -29,15 +29,18 @@ Every person is both author and reviewer. The roles describe which side of an MR
 
 | Term | Meaning |
 |---|---|
-| **Team** | The people who review each other's work, with their projects and one working agreement. Created by sign-up (UC-18). |
-| **Member** | A developer registered in a team with name, surname and a verified corporate email. |
+| **Team** | The people who review each other's work, with their projects and one working agreement. Anyone who can open Balto creates one (UC-18); people join it through its join link (UC-02). |
+| **Member** | A developer in a team, with a first name and a last name that are unique in the team, and an optional picture. Balto keeps no contact details of a member. |
 | **Project** | A GitLab project the team tracks. A team has several. Members are allocated to projects, and only allocated members review there. |
 | **Base address** | The address under which the company's GitLab, or Jira, is installed, for example `https://gitlab.company.com` or `https://dev.company.com/jira`. Set once per team. The extension works only there. |
 | **API token** | A secret a member creates in their settings so that an application, such as the browser extension, can call Balto's API as that member. |
 | **Observation** | What an extension saw of an MR at one moment: state, people, pipeline, and the times GitLab recorded for each step. Balto stores every observation unchanged and derives the timeline from them. |
 | **Last seen** | When an MR was last observed. A reminder needs an observation younger than 30 minutes. |
-| **Invite link** | A link the admin shares so developers can join the team. It can expire and be revoked. |
-| **Allowed email domain** | Optional. When set, only addresses from that company's domain can join the team. |
+| **Join link** | The team's link, for example `https://balto.company.com/join/<team>#<secret>`. Whoever opens it can join the team. The secret is after the `#`, so it never reaches a server log. Any member copies it from Settings; an admin can rotate it, and the old one stops working (UC-19). |
+| **Member token** | The secret a device holds for one member of one team, starting with `bm_`. The web app sends it with every call. It does not expire; it stops working when the member leaves, is removed, or forgets that device. Balto stores only its hash. |
+| **Device list** | The teams this browser has created or joined, kept in the browser with each team's name, the member's name and picture, the member token and the join link. Balto's start page shows it (UC-27). |
+| **Device link** | A one-time link that opens Balto on another device as the same member. It works once, for 15 minutes (UC-27 A1). |
+| **Avatar** | A member's picture: PNG, JPEG or WebP, resized in the browser to 128 by 128, at most 64 KB. Without one, Balto shows the member's initials. |
 | **Holder** | The one person (or the pipeline) whose move it is on an MR right now. |
 | **Timeline** | The history of an MR as a sequence of intervals, each attributed to a holder. All metrics come from it. |
 | **Working hours** | Each person's own schedule, in Bern time: the days they work for this team and the hours on those days. Clocks pause outside the holder's working hours. |
@@ -137,7 +140,7 @@ flowchart LR
 
     subgraph balto["Balto"]
         uc01(["UC-01 Set the GitLab and Jira addresses"])
-        uc02(["UC-02 Sign in and set up profile"])
+        uc02(["UC-02 Join a team through its link"])
         uc03(["UC-03 Define the working agreement"])
         uc04(["UC-04 Track an MR and its holder"])
         uc05(["UC-05 Name the reviewer by the review plan"])
@@ -154,20 +157,21 @@ flowchart LR
         uc16(["UC-16 Answer the automated checks first"])
         uc17(["UC-17 Verify a change after merge"])
         uc18(["UC-18 Create a team"])
-        uc19(["UC-19 Invite developers and join"])
+        uc19(["UC-19 Share and rotate the join link"])
         uc20(["UC-20 See and manage members"])
         uc21(["UC-21 Manage projects"])
         uc22(["UC-22 Choose who reviews a ticket"])
         uc23(["UC-23 Create and manage API tokens"])
         uc24(["UC-24 Keep MRs up to date from the browser"])
         uc25(["UC-25 Start the review from the GitLab page"])
+        uc26(["UC-26 Add an MR by hand"])
+        uc27(["UC-27 Return to my teams on this device"])
     end
 
     ext["Browser extension"]
     gitlab["GitLab pages"]
     jira["Jira pages"]
     channels["Chat and push"]
-    email["Email service"]
 
     admin --- uc18
     admin --- uc19
@@ -177,6 +181,8 @@ flowchart LR
     admin --- uc03
     admin --- uc15
     author --- uc02
+    author --- uc26
+    author --- uc27
     author --- uc08
     author --- uc10
     author --- uc11
@@ -187,6 +193,7 @@ flowchart LR
     author --- uc23
     author --- uc25
     reviewer --- uc02
+    reviewer --- uc27
     reviewer --- uc06
     reviewer --- uc07
     reviewer --- uc12
@@ -207,9 +214,6 @@ flowchart LR
     uc08 --- channels
     uc09 --- channels
     uc22 --- channels
-    uc02 --- email
-    uc18 --- email
-    uc19 --- email
 ```
 
 ### 4.2 Catalogue
@@ -217,7 +221,7 @@ flowchart LR
 | ID | Use case | Primary actor | Computer | Phone | Phase |
 |---|---|---|---|---|---|
 | UC-01 | Set the base addresses of GitLab and Jira, and import history | Team admin | Yes, and in the extension | Yes, typed. "Take from current page" and the import need the extension. | 0 |
-| UC-02 | Sign in and set up profile | Any member | Yes | Yes | 0 sign-in, 1 profile |
+| UC-02 | Join a team through its link | Any developer | Yes | Yes | 0 joining, 1 profile |
 | UC-03 | Define the working agreement | Team admin | Yes | Yes | 1 |
 | UC-04 | Track an MR and its holder | Scheduler | — | — | 0 |
 | UC-05 | Name the reviewer according to the review plan | Scheduler | — | — | 1 |
@@ -233,8 +237,8 @@ flowchart LR
 | UC-15 | Route by risk lane | Team admin, Scheduler | Yes | Yes | 3 |
 | UC-16 | Answer the automated checks first | Author | Yes | Yes | 2 |
 | UC-17 | Verify a change after merge | Reviewer | Yes | Yes | 3 |
-| UC-18 | Create a team with a verified corporate email | Team admin | Yes | Yes | 0 |
-| UC-19 | Invite developers and join a team | Team admin, any developer | Yes | Yes | 0 |
+| UC-18 | Create a team | Team admin | Yes | Yes | 0 |
+| UC-19 | Share and rotate the join link | Any member, Team admin | Yes | Yes | 0 |
 | UC-20 | See and manage team members | Any member, Team admin | Yes | Yes | 0 list, 1 full |
 | UC-21 | Manage projects | Team admin | Yes | Yes | 0 |
 | UC-22 | Choose who reviews a ticket: sparring partners, a pool, or anyone | Author as lead, Reviewer | Yes | Yes | 1 |
@@ -242,8 +246,9 @@ flowchart LR
 | UC-24 | Keep MRs up to date from the browser | Browser extension | Chrome extension | — | 0 |
 | UC-25 | Choose the reviewer and start the review from the GitLab page | Author | Chrome extension | — | 1 |
 | UC-26 | Add an MR and record its steps by hand, without the extension | Any member | Yes | Yes | 0 |
+| UC-27 | Return to my teams on this device | Any member | Yes | Yes | 0 |
 
-A new team does these in order: create the team (UC-18), invite developers (UC-19). Each developer creates a token and connects the extension (UC-23). The admin sets the base addresses of GitLab and Jira, by hand or with "Take from current page" (UC-01). Projects and MRs appear as the extensions report them (UC-21, UC-24). Without an extension, members add MRs by their link and record their steps by hand (UC-26).
+A new team does these in order: create the team (UC-18), share its join link in the team's chat (UC-19), and each developer joins through it (UC-02). Each developer creates a token and connects the extension (UC-23). The admin sets the base addresses of GitLab and Jira, by hand or with "Take from current page" (UC-01). Projects and MRs appear as the extensions report them (UC-21, UC-24). Without an extension, members add MRs by their link and record their steps by hand (UC-26).
 
 ### 4.3 The main path, end to end
 
@@ -328,46 +333,49 @@ Each use case lists the main flow, then alternative flows (A) and errors (E).
 
 ---
 
-#### UC-02 Sign in and set up profile
+#### UC-02 Join a team through its link
 
-- **Actor:** Any team member
-- **Trigger:** First visit to Balto after joining (UC-19), or an expired session
-- **Precondition:** The person is a member of a team
+- **Actor:** Any developer
+- **Trigger:** A teammate shared the team's join link, for example in the team's chat (UC-19)
+- **Precondition:** The team exists (UC-18) and the link is its current one
 
 **Main flow**
 
-1. The member chooses "Continue with Google", or enters their corporate email address and chooses "Email me a sign-in link". Where they are set up, "Continue with Microsoft" (A7) and "Email me a code" (A8) are offered too.
-2. The identity provider checks who they are. With Google, the member picks their account in Google's window. With the link, the identity provider emails a sign-in link that works once, and the member opens it in the same browser.
-3. Balto receives the identity provider's proof of the verified address, checks it, and starts a session on that device, valid for 30 days of use (proposed). Balto keeps nothing of the proof.
-4. The first time, the member confirms their working days and hours in Bern time, prefilled with Monday to Friday, 09:00 to 17:00 (UC-12).
-5. The member chooses notification channels: push in this browser (the browser asks for permission and Balto registers the device), chat direct message, or both.
-6. The member connects the browser extension, which also tells Balto their GitLab username (UC-23).
-7. Balto opens the home screen: "Waiting on me" and "My MRs".
+1. The developer opens the join link, `https://<Balto's address>/join/<team>#<secret>`. The browser keeps the secret after the `#`, so it never reaches a server, a proxy or a log.
+2. The web app sends the team and the secret to Balto, which answers with the team's name and how many members it has: "Join Payments: 6 members".
+3. The developer types their first name and last name, and may choose a picture. The browser resizes the picture to 128 by 128 before sending it.
+4. Balto adds them to the team as a member, allocates them to all of the team's projects, and answers with a new member token. The device keeps the token, the team's name, the member's name and picture, and the join link in its device list (UC-27). The members of the team see the new name in Members.
+5. The first time, the member confirms their working days and hours in Bern time, prefilled with Monday to Friday, 09:00 to 17:00 (UC-12).
+6. The member chooses notification channels: push in this browser (the browser asks for permission and Balto registers the device), chat direct message, or both.
+7. The member connects the browser extension, which also tells Balto their GitLab username (UC-23).
+8. Balto opens the home screen: "Waiting on me" and "My MRs".
 
 **Alternative flows**
 
 - **A1 No push.** The member skips push. Chat and the in-app inbox are used.
-- **A2 Second device.** Signing in on another device adds it. Notifications go to every device with push on, and clear as the notification ladder describes (section 5).
-- **A3 Link opened in another browser.** The link signs in the browser that opens it. A browser that did not ask for the link asks once for the address it was sent to. In Balto installed on an iPhone the member uses "Continue with Google", because emailed links open in Safari.
-- **A4 Sign out everywhere.** The member, or an admin for a lost device, ends all of a member's sessions.
-- **A5 Installing on a phone.** On an iPhone or iPad, push works only when Balto is on the Home Screen. Setup shows the steps. The installed app keeps its own sign-in, so the member signs in there once more. On Android and on a computer installing is optional.
+- **A2 Second device.** The member opens Balto on another device with a device link (UC-27 A1). Notifications go to every device with push on, and clear as the notification ladder describes (section 5). Opening the join link on the other device instead creates a second member, whom an admin can remove (UC-20 A5).
+- **A3 The device is already in the team.** When the device list holds the team the link opens, Balto opens the team instead of joining it a second time.
+- **A4 Forget this device.** The member ends this device's member token. The member stays in the team, with their other devices. The device removes the team from its list.
+- **A5 Installing on a phone.** On an iPhone or iPad, push works only when Balto is on the Home Screen. Setup shows the steps. The installed app keeps its own storage, so the member opens a device link in it once (UC-27 A1). On Android and on a computer installing is optional.
 - **A6 Test notification.** The member sends a test to the device they are using, to check that push arrives.
-- **A7 Continue with Microsoft.** Where the installation has Microsoft sign-in set up, the screen also offers "Continue with Microsoft". The member signs in with their work account in Microsoft's window, and the rest is as in the main flow. The identity provider does not mark a Microsoft work address as verified, so Balto accepts it on another ground: the app registered in the company's Microsoft directory is single-tenant, so Microsoft signs in nobody from outside that directory. Where Microsoft sign-in is not set up, such a proof is refused (E7). No email is involved.
-- **A8 A code by email.** Where Balto can send mail, the screen also offers "Email me a code". Balto mails a six-digit code to the address, and the answer is the same whether or not the address belongs to a team. The member types the code on "Enter your code", on the device they want to sign in on; six digits are sent without pressing a button. A right code shows the address is theirs, and the rest is as in the main flow from step 3. The code works once and for ten minutes, a new code replaces the one before it, and Balto stores only its hash. Creating a team (UC-18) and joining (UC-19) accept a code in the same way.
+- **A7 A picture later.** The member adds, changes or removes their picture, and changes their name, in Settings at any time.
 
 **Errors**
 
-- **E1 The address belongs to no team.** Once the address is verified, Balto says that it belongs to no team, and that joining needs an invite link. Only the owner of the address gets that far, so nobody can test which addresses are registered. No session starts.
-- **E2 The link has expired or was already used, or the proof is not confirmed.** Balto refuses, and the member asks for a new link. A proof is also refused when the member signed in with the identity provider more than ten minutes ago, so a kept one is useless later.
-- **E3 The email does not arrive.** The member can ask again after 60 seconds, or continue with Google or Microsoft. The screen names the sender address to look for. The identity provider limits how many links it sends. Balto sends one code a minute and at most five an hour to an address. These limits count an address with a tag as the address without it: `name+anything@company.com` counts as `name@company.com`. An address containing `,`, `;`, `<`, `>` or `"` is refused. Balto sends at most 200 codes a day in all; beyond that it says it cannot send more codes today and points to Google, Microsoft and the sign-in link. When Balto cannot send the code at all, it says so and keeps no code; an installation with no mail relay does not offer the code.
+- **E1 The link does not work.** The team does not exist, the secret is wrong, or an admin rotated the link (UC-19 A2). Balto gives one answer for all three, `link_invalid`: "This link does not work any more. Ask a teammate for the current one." It never says whether the team exists, and shows nothing about it.
+- **E2 The name is taken.** Another active member of the team has the same first and last name, compared without regard to case. Balto refuses with `name_taken`, and the developer adds something that tells them apart, for example a middle initial.
+- **E3 The picture is refused.** It is larger than 64 KB, is not PNG, JPEG or WebP, or its first bytes do not match the type it claims. Balto refuses with `avatar_invalid`. The developer can join without a picture and add one later.
 - **E4 Push permission refused in the browser.** Balto uses chat and the in-app inbox, and Settings shows "Push is off" with how to allow it in the browser's settings.
 - **E5 No working channel at all.** The member sees a warning, and the admin sees them listed as "unreachable", because reminders to them would go nowhere.
-- **E6 The member was removed from the team.** Sign-in is refused with the admin's name to contact.
-- **E7 The identity provider has not verified the address.** Refused, whatever the member was doing: an address nobody has shown to be theirs opens nothing. The one exception is a Microsoft work address where Microsoft sign-in is set up (A7).
-- **E8 The code is wrong, used or too old.** Balto refuses with one answer for all three, and the member types it again or asks for a new one. After five wrong tries the code stops working, and only a new one helps. After ten wrong tries in 24 hours, across all codes, Balto sends no more codes to that address for 24 hours and says to sign in another way. A code never asked for is refused the same way.
-- **E9 Too many tries from one network address.** From one network address Balto accepts at most 10 code requests and 20 wrong codes an hour, and at most 60 requests a minute made without a session or a token: the sign-in requests, opening an invite link, and calls to the public API with a token it does not know. Beyond that it answers "Too many tries. Wait a few minutes, or sign in another way." and reads nothing from its database for that request. The limits are kept by each running instance of Balto's server; they guard against a script, not a person.
+- **E6 The member was removed from the team, or left it.** Their member tokens stop working. The next call from a device answers 401, and the device removes the team from its list and returns to the start page. They can join again through the current link, as a new member.
+- **E7 A name is empty or longer than 100 characters**, after spaces at either end are removed. Refused, naming the field.
+- **E9 Too many tries from one network address.** From one network address Balto accepts at most 60 requests a minute made without a member token or an API token it knows: creating a team, the preview, joining, opening a device link, and calls to the public API with an unknown token. It accepts at most 20 wrong secrets an hour: join links and device links that do not work. Beyond that it answers 429, "Too many tries. Wait a few minutes.", with the wait in `Retry-After`, and reads nothing from its database for that request. Behind Caddy or Nginx the address is the last entry of `X-Forwarded-For`, when Balto was started with `--trust-proxy`. IPv6 addresses count by their /64 network. The limits are kept in memory by the running server; they guard against a script, not a person, and are off in a local run (`--dev`).
 
-Balto stores no passwords, and a sign-in code only as a hash. The sign-in link is sent by the identity provider. The sign-in code, invitations and the result of a request to join are the only emails Balto sends. They are not notifications, so the daily cap does not apply to them.
+**Rules**
+
+- Balto stores no password and no contact details. Whoever holds the join link can join: the link is the key, and it is shared only inside the team.
+- Balto stores the join secret and every member token only as a hash, keyed with the server's pepper.
+- A member token identifies the member and therefore the team. Balto never trusts a team named in an address or a body without a member token of that team.
 
 ---
 
@@ -869,74 +877,63 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 
 ---
 
-#### UC-18 Create a team with a verified corporate email
+#### UC-18 Create a team
 
 - **Actor:** A developer who becomes the team's first admin
 - **Trigger:** A team wants to start using Balto
+- **Precondition:** The person can open Balto's address. No account is needed.
 
 **Main flow**
 
-1. The person opens Balto, chooses "Create a team", and enters their name and surname.
-2. The person chooses "Continue with Google", or enters their corporate email address and chooses "Email me a sign-in link" (UC-02, steps 1 and 2; Microsoft and the code as in UC-02 A7 and A8).
-3. Balto receives the identity provider's proof. The address is now verified.
-4. The person names the team.
-5. Optionally the person sets the **allowed email domain**, so that only addresses from that company can join. Balto suggests the domain of their own address, for example `company.com`.
-6. Balto creates the team, makes the person its admin, and shows the team's invite link (UC-19).
-7. The admin continues with the base addresses of GitLab and Jira (UC-01).
+1. The person opens Balto. The start page lists the teams this device already holds (UC-27) and offers "Create a team".
+2. The person chooses "Create a team" and types the team's name, their own first name and last name, and may choose a picture.
+3. Balto creates the team, makes the person its admin, and answers with a member token and the team's join link. The device keeps both in its device list.
+4. Balto shows the join link with "Copy link", so the admin can paste it in the team's chat at once (UC-19).
+5. The admin continues with the base addresses of GitLab and Jira (UC-01).
 
 **Alternative flows**
 
-- **A1 No allowed domain.** Anyone with the invite link can ask to join, and the admin approves each request (UC-19 A1).
-- **A2 Several domains.** A company with more than one mail domain lists them all.
-- **A3 The address already belongs to a team.** Balto signs the person in to that team instead (UC-02).
-- **A4 Changing the domain later.** The admin can add or remove a domain. Existing members keep their access, and the admin sees who no longer matches.
+- **A1 Several teams.** A person can create or join several teams from one device. Each is its own entry in the device list, with its own member and member token. Being in two teams makes a person two members, one in each.
+- **A2 A picture later.** As in UC-02 A7.
+- **A3 Only the first team.** An installation started with `--allow-create=false` lets anyone create the first team and refuses any further one (E3). An operator uses it when one Balto serves one team.
 
 **Errors**
 
-- **E1 The email does not arrive.** As in UC-02 E3.
-- **E2 The link has expired or was already used, or the proof is not confirmed.** As in UC-02 E2. Nothing is verified.
-- **E3 The allowed domain is a public mail provider** such as `gmail.com`. Refused, because it would let anyone in.
-- **E4 The allowed domain does not match the creator's own address.** Refused, because the creator could not join their own team.
-- **E5 This installation limits who may create teams.** An address outside the installation's domains is refused, with the administrator to contact.
-- **E6 The person abandons the flow before step 6.** Nothing is created. The verified address is forgotten after 24 hours.
+- **E1 A name is empty or longer than 100 characters**, the team's or the person's, after spaces at either end are removed. Refused, naming the field.
+- **E2 The picture is refused.** As in UC-02 E3. The team can be created without a picture.
+- **E3 This installation does not allow more teams.** It was started with `--allow-create=false` and already has a team. Refused: "This Balto does not allow new teams. Ask its operator." Nothing is created.
+- **E4 Too many tries from one network address.** As in UC-02 E9.
+- **E5 The person abandons the flow before step 3.** Nothing is created and nothing is kept.
 
-**Result:** A team exists with one admin, an optional domain restriction and an invite link.
+**Result:** A team exists with one admin, and that admin's device holds the join link to share.
 
 ---
 
-#### UC-19 Invite developers and join a team
+#### UC-19 Share and rotate the join link
 
-- **Actor:** Team admin, who invites. Any developer, who joins.
-- **Trigger:** The team needs its developers in Balto
+- **Actor:** Any member, who shares the link. Team admin, who rotates it.
+- **Trigger:** The team needs its developers in Balto, or the link may have reached someone outside the team
 
 **Main flow**
 
-1. The admin opens Members, copies the invite link and shares it with the developers, for example in chat.
-2. A developer opens the link, sees the team's name, and chooses "Continue with Google", or enters their corporate email address and chooses "Email me a sign-in link" (UC-02, steps 1 and 2; Microsoft and the code as in UC-02 A7 and A8).
-3. Balto receives the identity provider's proof of the verified address and checks the address against the allowed email domain.
-4. The developer enters their name and surname.
-5. Balto adds them to the team as a member and allocates them to the projects the invite link names: all of the team's projects by default.
-6. The developer creates an API token and connects the browser extension (UC-23). The extension tells Balto which GitLab user is signed in, and Balto stores that username with the member.
-7. The developer sets up their profile (UC-02, steps 4–6) and appears in the member list (UC-20). The admin is told who joined.
+1. A member opens Settings, "Team link", on a device that holds the link, and chooses "Copy link". On a phone, "Share" opens the phone's share sheet.
+2. The member pastes the link in the team's chat.
+3. Each developer who opens it joins the team (UC-02), and is allocated to all of the team's projects.
 
 **Alternative flows**
 
-- **A1 The team has no allowed domain.** After step 4 the developer is "waiting for approval". The admin approves or rejects the request in the member list. The developer is told the result by email.
-- **A2 Invitation by email.** The admin types addresses instead of sharing a link. Balto emails each person a personal link that already carries their address, so step 2 is skipped.
-- **A3 Link settings.** The admin sets which projects new members are allocated to and when the link expires (default 14 days). The admin can revoke the link and create a new one at any time.
-- **A4 The developer is already a member.** Verifying their address through the invite link signs them in.
-- **A5 Joining from the phone.** The link opens in the phone's browser. Setup then offers to install Balto (UC-02 A5).
+- **A1 The device has no link.** A device that was opened with a device link (UC-27 A1) holds no join link, because a device link carries no join secret. Settings says "This device has no team link. Copy it on another device, or ask a teammate." An admin can make a new one (A2).
+- **A2 The admin rotates the link.** In Settings, an admin chooses "Make a new link" and confirms. Balto makes a new secret at once. The old link stops working: opening it answers as UC-02 E1. Members already in the team are not affected; their member tokens keep working. The admin's device keeps the new link, ready to copy.
+- **A3 A device's saved link is old.** The team carries the time its link was last made (`joinLinkChangedAt`). When that is later than the time the device saved its link, Settings says "The team link was changed. Ask a teammate for the new one." and offers no copy of the old one.
 
 **Errors**
 
-- **E1 The address is not from the allowed domain.** Refused once the address is verified: "This team accepts only @company.com addresses." The screen names the accepted domains before the developer starts.
-- **E2 The link has expired or was revoked.** The developer is told to ask the team's admin for a new one. Nothing about the team is shown.
-- **E3 The address already belongs to another team.** Refused for now: one address, one team. The message names the limit.
-- **E4 The member has not connected the extension.** They can type their GitLab username in their profile instead. Until Balto knows it, they are listed as "GitLab user unknown" and get no reviews. The admin can also enter it.
-- **E5 The email does not arrive, or the proof is not confirmed.** As in UC-02 E3 and E2. Nobody joins.
-- **E6 The link is opened many times from one place in a short period.** Further attempts are slowed down and the admin is alerted, because the link may have leaked.
+- **E1 A member who is not an admin tries to rotate the link.** Refused. Settings shows rotation to admins only.
+- **E2 The link reached someone outside the team.** Whoever has the link can join, and nothing stops them but the link. The admin rotates it (A2), removes anyone who should not be in the team (UC-20 A5), and shares the new link.
+- **E3 The link is opened many times from one network address.** Slowed down as in UC-02 E9.
+- **E4 A new member has not connected the extension.** They can type their GitLab username in their profile instead. Until Balto knows it, they are listed as "GitLab user unknown" and get no reviews. The admin can also enter it.
 
-**Result:** The developer is a member with a verified address, a name, projects, a known GitLab username and a connected extension.
+**Result:** Every member can bring a teammate in with one link, and an admin can make an old link useless at any time without disturbing anyone already in the team.
 
 ---
 
@@ -947,28 +944,30 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 
 **Main flow**
 
-1. The member opens Members. The list shows every developer registered in the team with:
-   - name and surname, and whether they are an admin
+1. The member opens Members. The list shows every developer in the team with:
+   - first name and last name, their picture or initials, and whether they are an admin
    - the projects they are allocated to
    - today: working, off, or back on a date
    - their next planned time off
    - open reviews, reviews assigned today, and tickets they are sparring partner on
    - whether their browser extension is connected, and when it last reported
 2. The member filters the list by project, or opens one person to see their working days and time off as dates.
-3. The admin sees the same list with requests waiting for approval on top, and markers for members with a problem: GitLab user unknown, no extension connected, unreachable, or allocated to no project.
+3. The admin sees the same list with markers for members with a problem: GitLab user unknown, no extension connected, unreachable, or allocated to no project.
 
 **Alternative flows**
 
-- **A1 Approve or reject a request to join** (UC-19 A1).
+- **A1 Change one's own name or picture.** Every member changes their own first name, last name and picture in Settings. The name stays unique in the team (UC-02 E2).
 - **A2 Change a member's projects** (UC-21).
 - **A3 Make a member an admin, or take the role away.**
-- **A4 Remove a member.** Their sessions end and their API tokens stop working. The reviews they hold are reassigned, their open MRs go to "Needs owner", and they are taken out of every review plan, whose leads are told (UC-22 E3). Their history stays in the timelines.
-- **A5 A member leaves by themselves.** Same effect as A4.
+- **A4 Set a member's GitLab username.** The member, or an admin, types it when no extension has reported it (UC-19 E4).
+- **A5 Remove a member.** An admin removes a member from Members, after a confirmation. Every member token and API token of theirs stops working at once, so each of their devices returns to the start page (UC-02 E6). The reviews they hold are reassigned, their open MRs go to "Needs owner", and they are taken out of every review plan, whose leads are told (UC-22 E3). Their history stays in the timelines, under their name.
+- **A6 A member leaves by themselves.** In Settings, "Leave this team", after a confirmation. Same effect as A5. The device removes the team from its list.
 
 **Errors**
 
-- **E1 Removing or demoting the last admin.** Refused. Another admin must be named first.
+- **E1 Removing or demoting the last admin, or the last admin leaving.** Removing or demoting the last admin is refused. The last admin cannot leave while other members are in the team. Balto answers `last_admin`: "Name another admin first."
 - **E2 Removing someone leaves a project with nobody who can review.** Allowed after a warning that names the project.
+- **E3 An admin tries to remove themselves.** Refused from Members; they leave instead (A6).
 
 **What the list never shows:** anyone's response times or other speed numbers (constitution article 5), and the reason for anyone's time off.
 
@@ -993,7 +992,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 - **A5 Added in Balto.** The admin pastes the project's GitLab address into Projects. It fills with MRs when a member next opens it in GitLab.
 - **A6 Admins only.** The team can decide that only an admin may add a project.
 - **A3 A member allocated to several projects.** Their limit of open reviews counts across all of them.
-- **A4 New members.** They are allocated to the projects named on the invite link (UC-19 A3).
+- **A4 New members.** They are allocated to all of the team's projects when they join (UC-02 step 4). The admin changes that afterwards (step 2).
 
 **Errors**
 
@@ -1078,7 +1077,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
    | **Sync** | Send MR observations, add projects, create and change review plans |
    | **Read** | Read my queue, my MRs and the state of the team's MRs |
 
-3. Balto shows the token once. The member copies it into the extension's settings.
+3. Balto shows the token once. In the extension's popup the member types Balto's address, for example `https://balto.company.com`, and pastes the token. Chrome asks to allow the extension on that address, and the member allows it.
 4. The extension calls the API with it. Balto answers with the member's name, their team and the team's GitLab address, and the extension shows "Connected as Teo".
 5. Settings lists the member's tokens: name, rights, created, expires, last used. The member can revoke any of them.
 
@@ -1088,7 +1087,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 - **A2 Another application.** Any program can use a token the same way, for example a script that creates the review plan when an agent opens an MR. The API is described in an OpenAPI document. Everything sent with a token is recorded as done by that member.
 - **A3 Renewal.** Seven days before a token expires, the member is told in the app and in the extension.
 - **A4 Admin overview.** An admin sees which tokens exist in the team, never their values, and can revoke any.
-- **A6 Getting the extension.** On the sign-in page, and in the app under Settings, API tokens and in Home's empty state, "Download the Balto extension for Chrome" downloads `balto-extension.zip` from Balto's own address, with its version. The page lists the steps: unzip, open `chrome://extensions`, switch on Developer mode, "Load unpacked", choose the folder, then connect with a token. Chrome installs with one click only from its Web Store; until the team decides how the extension is distributed ([plan, decision 17](plan.md#7-assumptions-and-open-decisions)), this is how a member gets it.
+- **A6 Getting the extension.** On the start page, and in the app under Settings, API tokens and in Home's empty state, "Download the Balto extension for Chrome" downloads `balto-extension.zip` from Balto's own address, with its version. The page lists the steps: unzip, open `chrome://extensions`, switch on Developer mode, "Load unpacked", choose the folder, then connect with a token. Chrome installs with one click only from its Web Store; until the team decides how the extension is distributed ([plan, decision 17](plan.md#7-assumptions-and-open-decisions)), this is how a member gets it.
 
 **Errors**
 
@@ -1098,10 +1097,12 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 - **E4 The member was removed from the team.** All their tokens stop working.
 - **E5 A token may have leaked.** The member or an admin revokes it. The admin can also exclude everything it sent after a given moment. The affected timelines are then rebuilt without those observations.
 - **E6 More than ten active tokens.** Refused until one is revoked.
+- **E7 Balto's address is wrong.** The address is malformed, does not answer, or does not answer as Balto. The extension says so and saves nothing. An address with `http://` is accepted only after a warning that the token would travel unprotected, as in UC-01 E4.
 
 **Rules**
 
 - A token is shown once and stored only as a hash. It starts with `balto_`, so that secret scanners recognise it.
+- The extension holds no built-in Balto address. The member sets it, and the extension asks Chrome for access to it at run time, as it does for GitLab and Jira (UC-01). One extension talks to one Balto address with one token at a time.
 - A token can never do more than its member can. It cannot create tokens, change team settings, or read another person's private numbers. One exception: an admin's token may set the team's GitLab and Jira base addresses, so that "Take from current page" works from the extension (UC-01).
 
 ---
@@ -1110,7 +1111,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 
 - **Actor:** Browser extension, for the member whose token it holds
 - **Trigger:** The member opens a GitLab page of the team
-- **Precondition:** The extension is connected (UC-23). The page is on the team's GitLab base address, and the member has allowed the extension there (UC-01).
+- **Precondition:** The extension knows Balto's address and is connected with a token (UC-23). The page is on the team's GitLab base address, and the member has allowed the extension there (UC-01).
 
 **Main flow: the MR overview of a project**
 
@@ -1135,7 +1136,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 
 - **E1 The member is not signed in to GitLab.** The extension cannot read. It says so on its icon and sends nothing.
 - **E2 GitLab's pages changed and the extension cannot find what it needs.** It sends nothing for the part it cannot read, and reports "reader out of date" with the GitLab version. The admin is alerted. The extension never guesses.
-- **E3 Balto cannot be reached.** The extension keeps the latest observation of each MR for up to 24 hours and sends it when Balto is back.
+- **E3 Balto cannot be reached** at the address the member set. The extension keeps the latest observation of each MR for up to 24 hours and sends it when Balto is back.
 - **E4 The token is expired or revoked.** See UC-23 E1.
 - **E5 The page is on another address, or in a project the team does not track.** The extension reads nothing and sends nothing.
 - **E6 A project has several hundred open MRs.** They are read in portions. The snapshot is marked complete only when all were read.
@@ -1223,6 +1224,42 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 
 **Result:** A team can follow its MRs in Balto without any extension, and an extension, when one is connected, takes over without losing the history.
 
+---
+
+#### UC-27 Return to my teams on this device
+
+- **Actor:** Any member
+- **Trigger:** The member opens Balto's address again, or wants to switch to another of their teams
+- **Precondition:** This device created or joined at least one team (UC-18, UC-02)
+- **Why:** Balto has no sign-in. What makes a person a member on a device is the member token that device keeps.
+
+**Main flow**
+
+1. The member opens Balto's address. With one team on the device, Balto opens it. With several, it opens the one used last in this tab, or the start page.
+2. The start page, "Your teams on this device", lists the device's teams, most recently opened first, each with the team's name and the member's name and picture. Below are "Create a team" (UC-18) and "Paste a team link" (UC-02).
+3. The member picks a team. Balto checks the member token and opens Home for that team.
+4. Inside the app, the team switcher in the header lists the same teams and "All my teams", which returns to the start page.
+
+**Alternative flows**
+
+- **A1 Use on another device.** In Settings the member chooses "Use on another device". Balto shows a device link, `https://<Balto's address>/device/<team>#<secret>`, as text to copy and as a QR code, with the time it stops working. The member opens it on the other device within 15 minutes. That device gets its own member token for the same member, and adds the team to its list without a join link (UC-19 A1). The link works once. Balto stores only its hash.
+- **A2 Two tabs, two teams.** Each browser tab keeps the team it shows, so a member can have two teams open side by side.
+- **A3 Paste a link.** On the start page the member pastes a join link or a device link they received, instead of opening it.
+
+**Errors**
+
+- **E1 The device link does not work.** It is wrong, was already used, or is older than 15 minutes. Balto answers as UC-02 E1, `link_invalid`, and counts it among the wrong secrets (UC-02 E9). The member makes a new one.
+- **E2 The member token stopped working.** The member left, was removed, or forgot the device elsewhere (UC-02 A4, E6). Balto answers 401. The device removes the team from its list and shows the start page.
+- **E3 The browser keeps nothing.** Storage is blocked or cleared, for example in a private window. The device list is empty, and the member opens a device link from a device that still has the team (A1). Joining through the team link again would create a second member (UC-02 A2).
+- **E4 Too many tries from one network address.** As in UC-02 E9.
+
+**Rules**
+
+- The device list lives only in the browser. Balto's server never lists the teams of a device, and one device's list tells another nothing.
+- A member token is sent only to Balto's own address, in the `Authorization` header. The web app loads nothing from another address, so no other script can read it.
+
+**Result:** A member opens Balto and is in their team, on every device they use, without a password and without a mailbox.
+
 ## 5. Notification ladder
 
 | Moment | Who is told | How |
@@ -1241,10 +1278,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 | Asked to be a sparring partner | The proposed partner | One notification with actions: Accept, Decline |
 | First MR of a ticket with no review plan | The lead | One question per ticket: Sparring, Pool or Anyone. No answer means Anyone. |
 | A ticket's only sparring partner is off for more than three working days | The lead | One notification asking for a stand-in |
-| Someone asks to join a team without an allowed domain | Team admins | One notification with actions: Approve, Reject |
-| Invitation, result of a join request | The person | Email. Not a notification, so no cap applies. |
-| Sign-in link | The person | Email from the identity provider, not from Balto. |
-| Sign-in code | The person | Email from Balto, only when the person asks for it (UC-02 A8). Not a notification, so the daily notification cap does not apply; one a minute and five an hour per address, none for 24 hours after ten wrong tries, ten an hour per network address and 200 a day in all (UC-02 E3, E8, E9). |
+| Someone joins the team | Team admins | In-app update in Members. No push. |
 | An API token expires in seven days | The member | In the app and in the extension. No push. |
 | The extension's reader is out of date | Team admins | One notification per GitLab version |
 
@@ -1253,6 +1287,7 @@ Rules for every notification:
 - One person, one MR, with its actions one tap away: as buttons on the notification where the browser shows them, and always on the screen the notification opens.
 - Sent only during the recipient's working hours, except urgent ones.
 - Counted against the daily cap. Urgent ones are exempt and counted separately.
+- Never by mail. Balto sends no mail at all.
 - Chat messages are edited in place and struck through on merge.
 - A notification handled on one device clears on every device where Balto is open. Elsewhere the next notification for the same MR replaces it, and an old notification opens the MR's current state.
 
@@ -1270,12 +1305,12 @@ Balto is one web application with the same screens on a computer and on a phone.
 | Members: the list of registered developers | Full, with admin actions | Full, with admin actions |
 | Projects and the project filter | Full | Full |
 | Review plans: tickets I lead, tickets I am sparring partner on | Full | Full, choose a mode or accept as partner from the notification |
-| Sign up, join by invite link, sign in | Full | Full, links open in the browser |
+| Start page, create a team, join by link, device link | Full | Full, links open in the browser. A device link can be scanned as a QR code. |
 | Push notifications, the screen a notification opens, and the inbox | Full | Full. On an iPhone or iPad, push needs Balto on the Home Screen. |
 | Settings: API tokens, general sparring partner | Full | Full |
 | Browser extension: Balto panel on GitLab MR pages, sync status, connect, GitLab and Jira addresses with "Take from current page" | Chrome on a computer | Not available |
 | Insights | Full | Full. The week's summary comes first, the charts stack below. |
-| Working agreement, lanes, team setup, invite link | Full | Full. The invite link can also be shared. |
+| Working agreement, lanes, team setup, team link | Full | Full. The team link can also be shared. |
 
 **What the phone is for:** answering a notification in seconds (commit to a time, hand off, reassign, choose who reviews a ticket, accept as sparring partner), checking what blocks you, and marking yourself away. Reading a diff on a phone works for a small MR through GitLab's mobile site, but the app does not depend on it.
 
@@ -1292,7 +1327,7 @@ Balto is one web application with the same screens on a computer and on a phone.
 | An extension sends wrong data | Every observation is stored with its sender. An admin can exclude a token's observations and have the timelines rebuilt (UC-23 E5). |
 | GitLab or Jira moves to a new address | The admin sets the new base address. Projects and history are kept when it is the same installation (UC-01 A6). |
 | A browser other than Chrome | No extension yet. The member uses the Balto app and relies on teammates' browsers for data. |
-| A member leaves the team | Their held reviews are reassigned. Their authored MRs go to "Needs owner". They are taken out of every review plan (UC-22 E3). |
+| A member leaves the team | Their member tokens and API tokens stop working. Their held reviews are reassigned. Their authored MRs go to "Needs owner". They are taken out of every review plan (UC-22 E3). |
 | Reviewer and author are the same person, or the only eligible reviewer is the author | Never assigned. Falls to "Needs reviewer". |
 | Project with two members and one off | "Needs reviewer" with the return date. The author may wait or ask someone outside the team through GitLab. The team calendar marked the day in advance (UC-12). |
 | MR reopened after close | A new timeline segment starts. Earlier history is kept. |
@@ -1301,10 +1336,10 @@ Balto is one web application with the same screens on a computer and on a phone.
 | Public holidays | The admin adds them to the team calendar (UC-12 A5). Clocks pause for everyone. |
 | Lead and sparring partner are both off | MRs of the ticket go to the next developer as stand-in. |
 | An MR carries the keys of two tickets with different plans | The plan of the first key applies. The card names it, and the lead can change it for that MR (UC-22 A3). |
-| The invite link leaks | Without an allowed domain nobody gets in without admin approval. With one, only verified company addresses do. The admin revokes the link (UC-19 A3). |
-| The identity provider cannot be reached | Nobody new can sign in or join. Existing sessions and all review features keep working. |
-| The mail relay is down | Invitations by email and the result of a request to join are not delivered. Sign-in, the invite link and all review features keep working. The admin sees the failure. |
-| A member's corporate address changes | The admin changes it in Members. The member verifies the new address at the next sign-in. |
+| The join link leaks | Whoever has it can join at once: there is no approval. The admin rotates the link and removes anyone who should not be in the team (UC-19 E2). |
+| A member loses their only device, or clears the browser | Their member token is gone with it. They open a device link made on another device of theirs (UC-27 A1). With no other device, they join again as a new member and an admin removes the old one (UC-20 A5). |
+| A lost or stolen device still holds a member token | An admin removes the member (UC-20 A5), which stops every token of theirs, and the member joins again through the link. |
+| Balto's server address changes | Join links and device links name the address, so the admin shares the new link. Every extension asks its member for the new Balto address (UC-23). |
 | Daylight saving, or a member working from another time zone | Balto keeps Bern time (Europe/Zurich) only. Working hours are read in it, so the clock follows Bern's daylight-saving changes. A member abroad enters their hours as Bern times. |
 | The same action from two devices at once | The first wins. The second sees the updated state. |
 | A reminder is due but the MR state changed seconds ago | Balto asks for a fresh look immediately before sending (UC-24 A4). |

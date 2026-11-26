@@ -1,15 +1,15 @@
 # Navigation and app shell
 
-**Status:** draft for team review · 22 November 2026
+**Status:** draft for team review · 22 November 2026 · access revised on 26 November 2026: the start page, join links, device links and the team switcher
 **Read with:** [UX overview](README.md), [foundations](foundations.md)
 
-This document describes how the app is organised: the destinations, the routes, the shell at each width, how panes and sheets behave, the project filter, the keyboard, deep links, and what the app does when it is offline or its data is old.
+This document describes how the app is organised: the destinations, the routes, the active team and the team switcher, the shell at each width, how panes and sheets behave, the project filter, the keyboard, deep links, and what the app does when it is offline or its data is old.
 
 ## 1. Destinations
 
 ```mermaid
 flowchart TB
-    entry["Sign in, create a team, join<br/>(A1 to A7)"]
+    entry["Start, create a team, join, open on this device<br/>(A1 to A7)"]
     home["Home<br/>Waiting on me · My MRs<br/>(R1, R2)"]
     card["MR card<br/>(R3)"]
     session["Review session<br/>(R5)"]
@@ -54,15 +54,13 @@ Every screen has an address, so that a link in chat, a notification or the exten
 
 | Route | Screen | ID | Notes |
 |---|---|---|---|
-| `/signin` | Sign in | A1 | Also the landing page for signed-out visitors |
-| `/signin/sent` | Check your inbox | A2 | Shown after "Email me a sign-in link". The emailed link opens `/signin/link?p=…&i=…` and continues without typing. With "Continue with Google" or "Continue with Microsoft" this screen is skipped. |
-| `/signin/code` | Enter your code | A2b | Shown after "Email me a code" (UC-02 A8). Six digits sign the person in on this device. |
-| `/create-team` | Create a team | A3 | |
-| `/join/{invite}` | Join a team | A4 | The invite link |
-| `/join/waiting` | Waiting for approval | A5 | |
+| `/start` | Your teams on this device | A1 | The start page. Where a device without a team lands, and where "All my teams" leads |
+| `/create-team` | Create a team | A2 | |
+| `/join/{team}#{secret}` | Join a team | A3 | The team's join link. The secret is after the `#` |
+| `/device/{team}#{secret}` | Open on this device | A4 | A one-time device link, 15 minutes (UC-27 A1) |
 | `/welcome` | First-run setup | A6 | Working hours, notifications, extension |
 | `/connect` | Connect the extension | A7 | Opened by the extension (UC-23 A1) |
-| `/queue` | Home, "Waiting on me" | R1 | `/` redirects here |
+| `/queue` | Home, "Waiting on me" | R1 | `/` redirects here when the tab has a team, and to `/start` otherwise (section 2.1) |
 | `/mine` | Home, "My MRs" | R2 | Same screen as `/queue` in Expanded and Wide |
 | `/all` | Home, "All merge requests" | R2 as in Phase 0 | Every open MR of the team, with "Add a merge request" and what is missing before MRs can appear |
 | `/mr/{id}` | MR card | R3 | A pane beside the list in Expanded and Wide |
@@ -95,7 +93,17 @@ Rules for routes:
 - **State that a link should carry is in the address:** the open MR, the selected tab, the project filter (`?projects=`), a chart's period. State that should not travel, such as scroll position, is restored from history.
 - **A sheet has no route of its own**, except through `/act/…`, which opens the same content as a full screen.
 - **An address the member may not open** (another team's MR, an admin page for a non-admin) shows "You do not have access to this" with a link home. It does not say whether the thing exists.
-- **A signed-out visitor** to any route is taken to `/signin` and returned to the route after signing in.
+- **Routes do not name the team.** `/queue` or `/mr/{id}` show the tab's team (section 2.1). A link from chat therefore opens in the team the receiving tab has open. With one team on the device, that is always the right one.
+- **A device without a team** that opens any route but A1 to A4 is taken to `/start`, and returned to the route once a team is open.
+
+### 2.1 The active team and the team switcher
+
+A device can hold several teams, in its device list (UC-27). Each browser tab shows one of them: the **active team**.
+
+- **Where it is kept.** The tab keeps its team in the browser's `sessionStorage`, so two tabs can show two teams side by side (UC-27 A2). A new tab starts with the team opened last on the device, kept in `localStorage`. Both are wrapped so that a browser that keeps nothing still works for the open tab (UC-27 E3).
+- **What it decides.** Every call to the API carries the member token of the active team, and nothing else names the team. The server finds the team from the token (UC-02 rules).
+- **The team switcher.** The team's name in the shell is a button (sections 3.1 and 3.3). It opens a menu with the device's teams, most recently opened first, each with the member's picture, then "All my teams", which opens `/start`. Choosing a team switches the tab and opens its Home. With one team on the device the menu still offers "All my teams", so a member can create or join another.
+- **A token that stops working.** When the API answers 401, the member left, was removed, or forgot this device elsewhere. The app removes the team from the device list and opens `/start` with "You are no longer in Payments. It was removed from this device." (UC-27 E2, UC-02 E6).
 
 ## 3. The shell
 
@@ -103,7 +111,7 @@ Rules for routes:
 
 ```text
 ┌──────────────────────────────────────┐
-│ ◖ Home        ⌕ [All projects ▾] (T) │  top bar: title, search, project filter, me
+│ ◖ Payments ▾  ⌕ [All projects ▾] (T) │  top bar: team switcher, search, project filter, me
 ├──────────────────────────────────────┤
 │ ⓘ Offline. Showing 10:42.     Retry  │  banner, only when needed
 ├──────────────────────────────────────┤
@@ -117,12 +125,13 @@ Rules for routes:
 ```
 
 - **Bottom bar:** Home, Plans, Calendar, Inbox, More. The Inbox carries the only badge: the number of unread notifications. The active destination has a pill behind its icon and a stronger label. The bar is translucent and content scrolls under it ([foundations](foundations.md#33-elevation)).
+- **The team switcher** is the team's name at the left of the top bar, on Home and every main destination (section 2.1). On a detail screen it gives way to the Back arrow.
 - **Search** in the top bar opens the command palette (section 6.1) from every screen.
 - **More** lists Members, Projects, Insights, Team and Settings as a plain page.
 - **The avatar** in the top bar opens the availability sheet ([screens-team](screens-team.md), T1): Available, At capacity, "Away until". One tap from any screen (UC-12 A2).
 - **A detail screen** (MR card, a member, a plan) replaces the list. The top bar shows a Back arrow and the bottom bar stays. On the MR card the top bar names the MR ("payments-api · !131") in place of the title, and search and the filter give way.
 - **On the MR card** the action bar is pinned above the bottom bar with the next action and More. The other actions are in the More sheet.
-- **Flows** (sign-in, first-run setup, the action screen, the review session) hide the bottom bar and show a Close or Back control only.
+- **Flows** (the start page, creating and joining a team, first-run setup, the action screen, the review session) hide the bottom bar and show a Close or Back control only.
 - The top bar hides on scroll down and returns on scroll up. The bottom bar stays.
 
 ### 3.2 Medium: tablet and narrow windows
@@ -133,7 +142,7 @@ The bottom bar becomes a rail on the left, 84 px wide, with the same five destin
 
 ```text
 ┌──────────────┬─────────────────────────────────────────────────┬──────────────────────────────┐
-│ ◖ Balto    ◧ │ ⓘ banner, only when needed                      │                              │
+│ ◖ Payments▾◧ │ ⓘ banner, only when needed                      │                              │
 │ [⌕ Search ⌘K]├─────────────────────────────────────────────────┤  MR card pane                │
 │              │ Today: the day timeline                         │  (R3)                        │
 │ ⌂ Home     3 ├────────────────────────┬────────────────────────┤                              │
@@ -152,7 +161,7 @@ The bottom bar becomes a rail on the left, 84 px wide, with the same five destin
 └──────────────┴────────────────────────┴────────────────────────┴──────────────────────────────┘
 ```
 
-- **Sidebar, 240 px.** It sits on the page background, with no border. On top, the logo and a field "Search or jump to…" that opens the command palette. Then the destinations. The active one is a raised surface. At the bottom: the project filter, the Inbox, and the member with their availability. Settings opens from the member's menu.
+- **Sidebar, 240 px.** It sits on the page background, with no border. On top, the logo with the team switcher (the team's name, section 2.1) and a field "Search or jump to…" that opens the command palette. Then the destinations. The active one is a raised surface. At the bottom: the project filter, the Inbox, and the member with their availability. Settings opens from the member's menu.
 - **Counts in the sidebar:** Home shows how many MRs wait on me. Team shows how many items need an admin, for admins only. Nothing else is counted.
 - **Expanded (1024 to 1439 px):** the two Home columns share the content area, and the MR card opens as a 480 px pane that overlays the right column.
 - **Wide (1440 px and above):** three panes side by side, as drawn.
@@ -250,8 +259,8 @@ A key for an action that is not allowed does nothing except announce the API's r
 
 | Link | Opens | Notes |
 |---|---|---|
-| Invite link | `/join/{invite}` | Shows the team's name before anything is typed (UC-19) |
-| Sign-in link from the email | `/signin/link?p=…&i=…` | Signs in the browser that opens it. The link is sent by Firebase Authentication and carries what the person was doing (`p`: sign in, create a team or join) and the invite (`i`). In another browser than the one that asked, it first asks for the address. On an iPhone this is Safari, not the installed app: see [notifications](notifications.md), section 3.4. |
+| Join link | `/join/{team}#{secret}` | Shows the team's name before anything is typed (UC-02, UC-19) |
+| Device link | `/device/{team}#{secret}` | Opens the team on this device as the member who made the link (UC-27 A1). Shown in Settings as text and as a QR code. On an iPhone with Balto on the Home Screen, it is pasted or scanned in the installed app: see [notifications](notifications.md), section 3.4. |
 | A push notification | `/act/{notification}` | The action screen |
 | "Connect to Balto" in the extension | `/connect` | Confirms and hands a token to the extension (UC-23 A1) |
 | The panel on a GitLab page | `/mr/{id}` | "Open in Balto" |
@@ -272,12 +281,12 @@ A key for an action that is not allowed does nothing except announce the API's r
 | Offline for more than 10 seconds | The Offline banner, with the time of the data | Reading. Actions are disabled with "You are offline". |
 | Back online | The banner goes. Lists refresh. A toast only when something that waits on the member changed. | Everything |
 | No browser has reported for 30 minutes in working hours | The Stale data banner. Rows show their last-seen stamps. | Everything. Reminders are held by the server. |
-| The session expired | The sign-in screen, then back to the same route | — |
+| The member token stopped working | The team is removed from the device, and the start page opens (section 2.1) | The device's other teams |
 | A new version of the app is cached | The Update banner. The app never reloads by itself. | Everything |
 
 - The app keeps the last-known lists and the MR cards the member opened, for reading offline.
 - **No action is queued offline.** An action taken on old data could reassign an MR that was already approved, so the app asks the member to retry when it is connected. This follows constitution article 10.
-- A failed poll, for example during a cold start ([C2](../architecture/c2-containers.md#rules-that-follow-from-the-host)), is retried without showing a banner. The offline banner appears only when polls keep failing.
+- A failed poll, for example while the server restarts, is retried without showing a banner. The offline banner appears only when polls keep failing.
 
 ## 9. Roles and screen size
 
@@ -285,7 +294,6 @@ A key for an action that is not allowed does nothing except announce the API's r
 |---|---|---|
 | Member | Every destination. Team pages read-only. | Own profile, calendar, tokens, review plans they lead |
 | Admin | The same, plus "Attention" counts and admin actions in Members, Projects and Team | Team setup, agreement, lanes, members, projects, holidays |
-| Not yet approved (UC-19 A1) | Only "Waiting for approval" | Nothing |
 
 **Every screen and every action works at every width.** A phone gets the same content and the same actions as a computer, laid out for its width: tables become cards, side-by-side panes stack, and charts sit under each other. Nothing is view only because of the screen size. What a member may change depends on their role alone.
 
@@ -301,4 +309,4 @@ Two things are tied to a computer for a technical reason, not by choice:
 - Back always goes to the previous screen the member saw, never out of the app while there is history.
 - Reload shows the same screen, pane and filter.
 - A flow that created something (a team, a token, a review plan) replaces its history entry on completion, so Back does not return to a filled form.
-- Closing the installed app and opening it again returns to Home, not to the last screen. A notification opens its action screen.
+- Closing the installed app and opening it again returns to Home of the team opened last, not to the last screen. A notification opens its action screen.

@@ -62,6 +62,11 @@ Not connected
 │ This browser is not connected        │
 │ Nothing is read and nothing is sent. │
 │                                      │
+│ Balto's address                      │
+│ ┌──────────────────────────────────┐ │
+│ │ https://balto.company.com        │ │
+│ └──────────────────────────────────┘ │
+│ The address your team opens Balto at.│
 │ ┌──────────────────────────────────┐ │
 │ │        Connect to Balto          │ │
 │ └──────────────────────────────────┘ │
@@ -89,7 +94,8 @@ Needs attention: one block replaces the status
 **Content**
 
 - **Header.** The Balto mark, a gear that opens the options page (X2), and "Open", which opens the Balto app.
-- **Status block.** Who the browser is connected as, the team, and the GitLab user the extension found signed in (UC-23 step 4, UC-19 step 6).
+- **Balto's address**, while not connected. The extension holds no built-in address: Balto runs on the company's own server, at an address only the member knows. The field is normalised like the GitLab address (scheme, host, optional port and sub-path, no trailing slash). The first time, Chrome asks to allow the extension on it (UC-23 step 3). Once connected, the address shows in the options page (X2).
+- **Status block.** Who the browser is connected as, the team, and the GitLab user the extension found signed in (UC-23 step 4, UC-02 step 7).
 - **Sync block.** The last sync in words, then one line per tracked project with its number of open MRs (UC-24 step 5). Then the reader's state and the GitLab version it read.
 - **This page.** Shown only when the current tab has something to offer: an untracked project on the team's GitLab, a page where an address could be taken (X2), or a project whose history can be imported.
 - **History.** One line per import with a progress bar and a count. The bar has the count as text, so it is not the only signal.
@@ -100,14 +106,14 @@ Needs attention: one block replaces the status
 
 | Action | Result | Flow |
 |---|---|---|
-| Connect to Balto | Opens `/connect` in a new tab ([A7](screens-access.md#a7-connect-the-extension)). After the member confirms there, the popup shows "Connected as Teo". | UC-23 A1 |
-| Paste a token, Use | The extension calls the API with it and shows "Connected as Teo · Payments". The field is masked and is cleared after use. | UC-23 steps 3 and 4 |
+| Connect to Balto | Asks Chrome to allow the extension on Balto's address, then opens `/connect` on it in a new tab ([A7](screens-access.md#a7-connect-the-extension)). After the member confirms there, the popup shows "Connected as Teo". | UC-23 step 3, A1 |
+| Paste a token, Use | Asks Chrome to allow the extension on Balto's address, calls the API there with the token and shows "Connected as Teo · Payments". The field is masked and is cleared after use. | UC-23 steps 3 and 4 |
 | Reconnect | The same as "Connect to Balto". After reconnecting, the extension sends a fresh snapshot, and the popup says so: "Reconnected. Sent a fresh snapshot of 12 MRs." | UC-23 E1 |
 | Track this project in Balto | Balto creates the project with its open MRs. The line becomes "Tracking infra-modules · 5 open". | UC-21 step 1, UC-24 A6 |
 | Import history | Reads the MRs merged in the last 90 days through this browser, in portions, while Chrome runs; no GitLab tab needs to stay open. Offered for each tracked project once Chrome allows Balto on the GitLab address. A project the member cannot see in GitLab says so and is not imported. | UC-01 step 8, A5, E7, E8 |
 | Refresh in the background, on or off | Turns the ten-minute re-read on or off for this browser | UC-24 A5 |
 | Allow Balto on this address | Chrome's own permission question for the team's GitLab or Jira address | UC-01 A2 |
-| Disconnect, in the options page | Clears the token from the extension. The popup returns to "Not connected". | UC-23, C3 token store |
+| Disconnect, in the options page | Clears the token and Balto's address from the extension. The popup returns to "Not connected". | UC-23, C3 token store |
 
 **States**
 
@@ -117,13 +123,16 @@ Each state below replaces the status block with one block: a mark, one sentence 
 |---|---|---|---|
 | Token expired or revoked | "Your token expired or was revoked. Nothing is being sent." | Reconnect | UC-23 E1, UC-24 E4 |
 | Pasted token not accepted | Under the field: "Balto does not accept this token." The same words for a wrong and an unknown token. | — | UC-23 E2 |
+| Balto's address is wrong | Under the address: "Enter an address like https://balto.company.com." when malformed; "Balto does not answer at this address." when it does not answer, or answers as something else. Nothing is saved. | — | UC-23 E7 |
+| Balto's address uses `http://` | A confirmation: "Your token and MR titles would travel unprotected to this address." with "Use it anyway". | — | UC-23 E7, UC-01 E4 |
+| The member refused Chrome's question for Balto's address | "The extension cannot reach Balto without your permission. Click Connect again to allow it." | Connect to Balto | UC-23 step 3 |
 | Token expires within seven days | A line under the status: "Your token expires on 29 Nov." | Connect again | UC-23 A3 |
 | Not allowed on the team's address yet | "Allow Balto on `https://gitlab.company.com`? Your team's admin set this address." | Allow | UC-01 A2 |
 | The member refused Chrome's question | "Balto is off for `gitlab.company.com`. To turn it on, click Allow again, or open Chrome's settings for this extension and choose Site access." | Allow | UC-01 E3 |
 | No address set for the team | "Your team has not set its GitLab address yet." | Set the address (opens X2) | UC-01 |
 | Not signed in to GitLab | "You are not signed in to GitLab. Balto cannot read your MRs and sends nothing." | Open GitLab | UC-24 E1 |
 | Reader out of date | "Balto cannot read GitLab 18.6 yet: the MR page. That part is not sent, and nothing is guessed. Your admins were told." | — | UC-24 E2 |
-| Balto cannot be reached | "Balto cannot be reached. Keeping the latest state of 7 MRs for up to 24 hours." | Retry | UC-24 E3 |
+| Balto cannot be reached | "Balto cannot be reached at balto.company.com. Keeping the latest state of 7 MRs for up to 24 hours." | Retry | UC-24 E3 |
 | Slowed down | "Balto asked this browser to slow down. Next sync at 10:42." | — | UC-23 E3 |
 | The extension is too old | "This version of the extension is out of date. Update it to keep syncing." | Update | C4, public API rules |
 | A page outside the team's address or tracked projects | "This page: nothing is read here." No block is replaced. | — | UC-24 E5 |
@@ -131,7 +140,7 @@ Each state below replaces the status block with one block: a mark, one sentence 
 | Import interrupted | "Stopped at 61 of 140. The baseline is partial." | Continue | UC-01 E7 |
 | Import finished | "Imported 140 MRs from payments-api. Open the baseline in Balto." | Open | UC-01 step 9 |
 | A project the member cannot see in GitLab | It is not listed, and cannot be imported from this browser. | — | UC-01 E8, UC-24 E7 |
-| The member was removed from the team | As "Token expired or revoked". Reconnecting leads to the refusal in the app. | Reconnect | UC-23 E4 |
+| The member was removed from the team | As "Token expired or revoked". Reconnecting opens Balto, which no longer holds the team on that device and shows its start page. | Reconnect | UC-23 E4 |
 
 **The toolbar icon**
 
@@ -164,6 +173,7 @@ Options page, for an admin
 │                                                                      │
 │ Connection                                                           │
 │  ● Connected as Teo · Payments · admin                [Disconnect]   │
+│  Balto at https://balto.company.com                                  │
 │                                                                      │
 │ Where your team's tools are                                          │
 │                                                                      │

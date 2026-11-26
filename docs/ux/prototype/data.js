@@ -105,7 +105,6 @@ function freshData() {
       { from: 'Mon 22', to: 'Wed 24 Dec', days: '3 working days', reason: '' },
     ],
     partner: { who: 'ana', state: 'accepted', narrow: false },
-    joinRequest: { name: 'Luka Perić', email: 'luka@company.com', at: '9:41', state: 'open' },
     attention: [
       { kind: 'Needs owner', text: '!143 Nightly dependency sweep · agent-written, no assignee', act: 'Name an owner' },
       { kind: 'No extension connected', text: 'Sam Babić · Balto does not know what Sam sees in GitLab', act: 'Remind Sam' },

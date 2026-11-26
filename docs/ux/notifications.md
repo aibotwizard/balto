@@ -32,7 +32,8 @@ Three consequences shape the design:
 | **Browser push** | Every row of the ladder marked "push" in section 4 | Phase 1 |
 | **Inbox** in the app | Everything that was pushed, and the items marked "inbox only" | Phase 1 |
 | **Chat** direct message and one announcement per MR | The same notifications as push, for members who chose chat | Phase 2 |
-| **Email** | Invitations and the result of a join request, sent by Balto. The sign-in link is sent by Firebase Authentication, not by Balto. Never a review notification. | Phase 0 |
+
+Balto sends no mail of any kind: no invitations, no links and no notifications (use cases, section 5).
 
 A member chooses push, chat or both in Settings (S2). With neither, the member is "unreachable": they see a warning on Home, and admins see them under Attention (UC-02 E5).
 
@@ -97,11 +98,13 @@ The screen looks at the browser it runs in and shows one of six states for **thi
 │  2  Choose "Add to Home Screen"      │
 │                                      │
 │  3  Open Balto from the Home Screen  │
-│     and sign in there                │
+│     and paste your device link there │
 │                                      │
-│ You sign in once more, with Google.  │
-│ That is expected: the installed app  │
-│ keeps its own sign-in.               │
+│ ┌──────────────────────────────────┐ │
+│ │      Copy a device link          │ │
+│ └──────────────────────────────────┘ │
+│ The installed app keeps its own      │
+│ data, so it needs this link once.    │
 │                                      │
 │          Continue without push       │
 └──────────────────────────────────────┘
@@ -109,7 +112,7 @@ The screen looks at the browser it runs in and shows one of six states for **thi
 
 - The steps are illustrated with the real Safari icons, and name the browser the member is in. In another browser on iOS, the first step is "Open this page in Safari".
 - When Balto is opened from the Home Screen, the screen moves on to "Turn on notifications" (section 3.1) by itself.
-- The installed app on iOS does not share the browser's sign-in, so the member signs in once more, with "Continue with Google". This costs one extra sign-in on an iPhone only.
+- The installed app on iOS does not share the browser's storage, so it does not know the member's teams. "Copy a device link" makes a device link (UC-27 A1) and copies it; the member pastes it on the installed app's start page (A1), which opens the team there as the same member (UC-02 A5). This costs one paste on an iPhone only.
 
 ### 3.3 On Android and on a computer
 
@@ -119,9 +122,9 @@ Push works in a browser tab. Installing is offered, not required, because an ins
 - On Safari on a Mac the entry explains "File, Add to Dock".
 - The entry disappears when Balto is installed or dismissed.
 
-### 3.4 Sign-in links and the installed app
+### 3.4 Team links, device links and the installed app
 
-A sign-in link in an email opens in the device's browser. On Android and on a computer with Balto installed, that is the app. On an iPhone it is Safari, which is not the installed app. Since 25 November 2026 there is no code to type, so the emailed link cannot sign in the installed app on an iPhone. The member uses "Continue with Google" there. Google's window inside an installed iPhone app has not been tested on a device yet.
+A join link or a device link opened from chat opens in the device's browser. On Android and on a computer with Balto installed, that is the app. On an iPhone it is Safari, which is not the installed app. So in the installed app on an iPhone the member pastes the link on the start page (A1, "Paste a team link"), or scans a device link's QR code with the camera and pastes it there. Pasting into an installed iPhone app has not been tested on a device yet.
 
 ### 3.5 Devices
 
@@ -133,10 +136,9 @@ A sign-in link in an email opens in the device's browser. On Android and on a co
  ● Chrome on macOS · last used today      Push on      [Remove]
  ● Safari on iPad · last used 3 Nov       Push blocked [Remove]
 
- [ Sign out everywhere ]
 ```
 
-Each browser a member signs in with is a device (UC-02 A2). The list shows the kind of browser, when it was last used and its push state. "Remove" ends that device's session and its push. "Sign out everywhere" ends them all (UC-02 A4).
+Each browser where the member opened the team is a device (UC-02 A2). The list shows the kind of browser, when it was last used and its push state. "Remove" stops push to that device. To make Balto forget the team on this device, the member uses "Forget this device" in Settings (S1, UC-02 A4). For a lost or stolen device, an admin removes the member, which stops every token of theirs, and the member joins again (use cases, section 7).
 
 ## 4. The notifications
 
@@ -167,7 +169,7 @@ Each browser a member signs in with is a device (UC-02 A2). The list shows the k
 
 ### 4.2 What each one says
 
-"Direct" means the button completes the action in the background and the notification closes. Other buttons open the action screen at that action. If a direct action fails (offline, session expired, the MR changed), the action screen opens instead and explains.
+"Direct" means the button completes the action in the background and the notification closes. Other buttons open the action screen at that action. If a direct action fails (offline, the member token stopped working, the MR changed), the action screen opens instead and explains.
 
 | Moment (from the ladder) | To | Title and body | Button 1 | Button 2 |
 |---|---|---|---|---|
@@ -189,7 +191,6 @@ Each browser a member signs in with is a device (UC-02 A2). The list shows the k
 | A ticket's only sparring partner is off for more than three working days | The lead | **{partner} is off until {date}** · "Name a stand-in for {key}?" | Choose | — |
 | Balto suggests a sparring partner (UC-05 A9) | The lead | **Name a sparring partner for {key}?** · "{reason: large MR, or third open MR}" | Choose | Not now (direct) |
 | Last working day of the week | Each holder | **Before the weekend** · "{n} MRs wait on you." | — | — |
-| Someone asks to join | Admins | **{name} asks to join {team}** · "{email}" | Approve (direct) | Reject (direct) |
 | A member proposes the GitLab or Jira address (UC-01 A3) | Admins | **Confirm the GitLab address** · "{member} proposes {address}" | Confirm (direct) | Open |
 | The extension's reader is out of date | Admins | **The extension cannot read GitLab {version}** · "Some MR data is old." | — | — |
 
@@ -209,7 +210,7 @@ The daily digest is the one item addressed to the whole team. In this design it 
 
 ## 5. The action screen (N1)
 
-**Route:** `/act/{notification}` · **Use cases:** UC-06, UC-07, UC-08, UC-17, UC-19 A1, UC-22, the ladder · **Phase:** 1
+**Route:** `/act/{notification}` · **Use cases:** UC-06, UC-07, UC-08, UC-17, UC-22, the ladder · **Phase:** 1
 
 The screen a notification opens. It shows the MR as it is **now**, not as it was when the notification was sent, and the actions that belong to this notification. It is built for one thumb.
 
@@ -274,9 +275,10 @@ In Expanded and Wide the same content is a dialog over Home, with the MR selecte
 | Already handled | "You committed to 15:00 from another device." The MR's current state, and "Open the MR card". No action is repeated. |
 | The MR moved on | "Merged 5 minutes ago. Nothing to do." or "Now with Ben." |
 | The data is old | The last-seen stamp, "Check now", and the actions as usual. Balto does not hide an action because the data is old; the API refuses it if the MR changed. |
-| Signed out | The sign-in screen (A1), then back here. The notification's own text stays visible above it. |
+| The notification's team is not on this device | The start page (A1), then back here once the team is open. The notification's own text stays visible above it. |
+| The notification belongs to another team on this device | The tab switches to that team ([navigation](navigation.md), section 2.1), then shows the screen. |
 | Offline | The notification's own text, "You are offline", and Retry. |
-| Signed in as someone else | "This notification was for another account." |
+| The team's member on this device is someone else | "This notification was for another member." |
 | The notification is unknown or older than 30 days | "This notification is no longer available", and a link to Home. |
 
 ## 6. The inbox (N2)
@@ -393,15 +395,15 @@ Expanded
 
 ## 11. What this asks of the backend
 
-The architecture documents describe native push through Firebase. A web application changes the adapter, not the dispatcher.
+An earlier version of the architecture described native push. A web application changes the adapter, not the dispatcher.
 
 | Topic | Change |
 |---|---|
-| Push adapter | Sends Web Push to each device's registration, using the standard protocol and Balto's own key pair. No Firebase Cloud Messaging and no app-store account. |
+| Push adapter | Sends Web Push to each device's registration, using the standard protocol and Balto's own key pair. No vendor push SDK and no app-store account. |
 | Device | A device is a browser registration: an endpoint and keys, stored with the member and removed when the browser reports it gone. |
 | Payload | Encrypted end to end between Balto and the browser. The title-hiding setting still applies, because the text is shown on a lock screen. |
 | Format | The notification is described as data (title, body, link, badge count), so Safari can show it without running code. Browsers without that feature show it through the service worker. |
-| Direct actions | A button calls the app API with the member's session from the service worker. No separate credential is stored for it. |
+| Direct actions | A button calls the app API from the service worker with the member token of the notification's team. No separate credential is stored for it. A service worker cannot read `localStorage`, so the device list must be readable there too, for example from IndexedDB; this is settled with T1.11. |
 | A test notification | One new endpoint: send a test to this device. |
 | Action screen | One read endpoint: the notification, the MR's current state, and the allowed actions. |
 

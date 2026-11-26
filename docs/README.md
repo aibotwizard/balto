@@ -23,7 +23,7 @@ Balto is a web application for computers and phones that makes sure every merge 
 | | [C3 Components](architecture/c3-components.md) | Inside the backend, the client app and the browser extension |
 | | [C4 Code](architecture/c4-code.md) | Domain model, the holder rule, the reviewer rule, the public API, tables, folder layout |
 | 7 | [Plan](plan.md) | Phases, work packages, risks, open decisions |
-| 8 | [Implementation plan](implementation-plan.md) | Tasks with acceptance criteria, the verification loop, the deploy script, and what is built so far |
+| 8 | [Implementation plan](implementation-plan.md) | Tasks with acceptance criteria, the verification loop, and what is built so far. The self-hosting guide is [deployment/deployment.md](deployment/deployment.md) |
 
 ## Graphics
 

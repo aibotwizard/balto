@@ -373,8 +373,6 @@ const ACT = {
   'spar-yes'() { DB.request.state = 'accepted'; handled('n2', 'accepted'); DB.plans.unshift({ id: 'p5', key: 'PAY-150', sum: 'Payout reconciliation', project: 'payments-api', lead: 'sam', mode: 'Sparring', people: [['teo', 'accepted']], mine: 'spar', open: [], merged: [] }); toast('Accepted. Sam was told.'); render(); },
   'spar-no'() { DB.request.state = 'declined'; handled('n2', 'declined'); toast('Declined. Sam was told and Balto proposes someone else.'); render(); },
   'who-anyone'() { handled('n6', 'Anyone'); toast('PAY-160: each MR goes to the next developer.'); render(); },
-  'join-yes'() { DB.joinRequest.state = 'approved'; toast('Luka Perić was approved and told by email.'); render(); },
-  'join-no'() { DB.joinRequest.state = 'rejected'; toast('Request rejected. Luka Perić was told by email.'); render(); },
   'do-token'() { const name = (document.getElementById('tok-name') || {}).value || 'New token'; const t = { id: 't' + Date.now(), name, rights: 'Sync, Read', created: 'today', expires: '20 Feb', used: 'never' }; DB.tokens.unshift(t); S.tokenShown = t.id; S.sheet = null; render(); },
   'token-copied'() { S.tokenShown = null; toast('Copied. The token will not be shown again.'); render(); },
   revoke(id) { DB.tokens = DB.tokens.filter(t => t.id !== id); toast('Token revoked. It stops working now.'); render(); },

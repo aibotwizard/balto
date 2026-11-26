@@ -4,7 +4,7 @@ const ROUTES = {
   queue: homeScreen, mine: homeScreen, mr: homeScreen, session: sessionScreen, plans: plansScreen,
   act: actScreen, inbox: inboxScreen, calendar: calendarScreen, members: membersScreen, projects: projectsScreen,
   insights: insightsScreen, settings: settingsScreen, team: teamScreen, more: moreScreen, extension: extensionScreen,
-  signin: accessScreen, 'create-team': accessScreen, join: accessScreen, welcome: accessScreen, connect: accessScreen,
+  start: accessScreen, 'create-team': accessScreen, join: accessScreen, device: accessScreen, welcome: accessScreen, connect: accessScreen,
 };
 const SCREENS = [
   ['R1 Home: Waiting on me', '#/queue'], ['R2 Home: My MRs', '#/mine'], ['R3 MR card (reviewer)', '#/mr/131'], ['R3 MR card (author)', '#/mr/133'],
@@ -14,7 +14,7 @@ const SCREENS = [
   ['T7 Insights: team', '#/insights'], ['T8 Slowest MRs', '#/insights/slowest'], ['T9 Insights: mine', '#/insights/me'],
   ['S1 Profile', '#/settings'], ['S3 API tokens', '#/settings/tokens'], ['S4 General sparring partner', '#/settings/partner'],
   ['S5 Team setup', '#/team/setup'], ['S6 Working agreement', '#/team/agreement'], ['S7 Lanes and work types', '#/team/lanes'], ['S8 Attention', '#/team/attention'],
-  ['A1 Sign in', '#/signin'], ['A2 Enter the code', '#/signin/code'], ['A3 Create a team', '#/create-team'], ['A4 Join a team', '#/join/7hQ2'], ['A5 Waiting for approval', '#/join/waiting'], ['A6 First-run setup', '#/welcome'], ['A7 Connect the extension', '#/connect'],
+  ['A1 Your teams on this device', '#/start'], ['A2 Create a team', '#/create-team'], ['A3 Join a team', '#/join/7hQ2'], ['A4 Open on this device', '#/device/7hQ2'], ['A6 First-run setup', '#/welcome'], ['A7 Connect the extension', '#/connect'],
   ['X1 to X3 Browser extension', '#/extension'],
 ];
 

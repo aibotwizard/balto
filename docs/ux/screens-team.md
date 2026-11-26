@@ -157,7 +157,7 @@ The time-off sheet, opened by "Add" or by a day:
 
 | Item | Source and rule |
 |---|---|
-| Working days, hours | The member's schedule for this team, in Bern time. Prefilled with Monday to Friday, 09:00 to 17:00 at first run (UC-02 step 4). |
+| Working days, hours | The member's schedule for this team, in Bern time. Prefilled with Monday to Friday, 09:00 to 17:00 at first run (UC-02 step 5). |
 | Calendar | The [calendar grid](foundations.md#71-catalogue): a grid in Medium and above, a list of days in Compact. Each day says working with hours, time off, team holiday, or not a working day. |
 | Time off entries | Dates, the count of working days, and the member's own reason behind a lock |
 | "This affects" | The API's preview for the dates: reviews held on those days, tickets as sparring partner, and projects left with fewer than two reviewers (UC-12 step 4) |
@@ -266,7 +266,7 @@ Expanded
 
 ## T3 Members
 
-**Route:** `/members` · **Use cases:** UC-20, UC-19 A1, UC-21 step 3 · **Phase:** 0 list, 1 full
+**Route:** `/members` · **Use cases:** UC-20, UC-19 step 1, UC-21 step 3 · **Phase:** 0 list, 1 full
 
 **Purpose.** Who is on the team, who is around, who has room, and whose browser feeds Balto.
 
@@ -274,11 +274,6 @@ Expanded
 Compact
 ┌──────────────────────────────────────┐
 │ Members 5           [All projects ▾] │
-├──────────────────────────────────────┤
-│ 1 request to join                    │
-│ Mia Novak · mia@company.com          │
-│ Asked 9:41 · all projects            │
-│ [ Approve ]            [ Reject ]    │
 ├──────────────────────────────────────┤
 │ (A) Ana Kovač                     ›  │
 │ payments-api, payments-web           │
@@ -301,11 +296,7 @@ Compact
 
 Expanded
 ┌───────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Members  5                         [All projects ▾]   [/ Filter by name]     [Invite link ›]  │
-├───────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 1 request to join                                                                             │
-│ Mia Novak · mia@company.com · asked 9:41 · would be allocated to all projects                 │
-│                                                              [ Approve ]   [ Reject ]         │
+│ Members  5                         [All projects ▾]   [/ Filter by name]       [Team link ›]  │
 ├────────────────┬──────────────────────┬──────────────┬───────────┬──────┬───────┬─────────────┤
 │ Name           │ Projects             │ Today        │ Next off  │ Open │ Today │ Sparring on │
 ├────────────────┼──────────────────────┼──────────────┼───────────┼──────┼───────┼─────────────┤
@@ -324,7 +315,7 @@ Expanded
 
 | Field | Shown as |
 |---|---|
-| Name and surname, admin | Text, with the label "Admin" |
+| Picture, first and last name, admin | The member's picture, or their initials in a circle. The name as text, with the label "Admin" |
 | Projects | Names. More than two are shortened with a count. |
 | Today | "Working", "Off, back {date}", "Not a working day", plus "At capacity" when set |
 | Next planned time off | A start date, or a dash |
@@ -339,8 +330,7 @@ The order is alphabetical. The list has no sort by any load number.
 |---|---|---|
 | Filter by project | UC-20 step 2, UC-21 step 3 | Everyone |
 | Open a person | UC-20 step 2 | Everyone. Goes to T4. |
-| Approve or reject a request to join | UC-20 A1, UC-19 A1 | Admins, on a computer and on a phone. The developer is told by email. |
-| Go to the invite link | UC-19 step 1 | Admins. Goes to the invite section of S5. On a phone the link can be shared from there. |
+| Go to the team link | UC-19 step 1 | Everyone. Goes to "Team link" in S1, where the link is copied, or shared on a phone. |
 
 **States**
 
@@ -349,13 +339,14 @@ The order is alphabetical. The list has no sort by any load number.
 | Problem markers, for admins | A warn label on the row: "GitLab user unknown", "No extension connected", "Unreachable", "Allocated to no project" (UC-20 step 3). Each links to the fix in T4. |
 | Fewer than two connected extensions | A line above the list: "Only 1 browser is connected. Balto sees what that browser sees." (use cases, section 7) |
 | Phase 0 | The load columns are absent until reviewers are named in Phase 1. |
-| Only the viewer is a member | "You are the only member. Share the invite link." for admins. |
+| Only the viewer is a member | "You are the only member. Share the team link." with a link to "Team link" in S1. |
+| A new member joined | They appear in the list at once, allocated to all projects. No notification is sent (use cases, section 5). |
 
 **Never.** Anyone's response times or any other speed number, and the reason for anyone's time off (UC-20, "What the list never shows"; constitution article 5). The table has no column that could hold a duration.
 
 ## T4 Member
 
-**Route:** `/members/{id}` · **Use cases:** UC-20, UC-19 E4, UC-02 A4, UC-21 A3 · **Phase:** 0 list, 1 full
+**Route:** `/members/{id}` · **Use cases:** UC-20, UC-19 E4, UC-21 A3 · **Phase:** 0 list, 1 full
 
 **Purpose.** One person: where they work, when they are around, how much review work they carry right now.
 
@@ -364,7 +355,7 @@ Compact
 ┌──────────────────────────────────────┐
 │ ‹ Members                            │
 │ (A) Ana Kovač                        │
-│ ana@company.com · GitLab @ana.kovac  │
+│ GitLab @ana.kovac                    │
 │ Working · Available                  │
 ├──────────────────────────────────────┤
 │ Projects                             │
@@ -390,7 +381,7 @@ Compact
 Expanded
 ┌───────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ‹ Members    Ana Kovač                                                    [ Admin actions ▾ ] │
-│ ana@company.com · GitLab @ana.kovac · Member since 3 Nov                                      │
+│ GitLab @ana.kovac · Member since 3 Nov                                                        │
 ├──────────────────────────────────────────────┬────────────────────────────────────────────────┤
 │ Today        Working · Available             │ Review load now                                │
 │ Working days Mon to Fri · 8:00 to 16:00      │ Open reviews        2   (limit 5, across all   │
@@ -405,14 +396,14 @@ Expanded
 │ Member                    [Make admin]       │ Reach                                          │
 │                                              │ Push on 2 devices                              │
 └──────────────────────────────────────────────┴────────────────────────────────────────────────┘
- Admin actions ▾ :  Enter GitLab username · Change email address · Sign out everywhere · Remove from team
+ Admin actions ▾ :  Enter GitLab username · Remove from team
 ```
 
 **Content**
 
 | Item | Rule |
 |---|---|
-| Identity | Name, corporate email, GitLab username or "GitLab user unknown" |
+| Identity | Picture or initials, first and last name, GitLab username or "GitLab user unknown" |
 | Today, working days, time off | Dates and hours only |
 | Projects | Allocation. Only allocated members review there (UC-21 step 2). |
 | Review load | Open reviews against the team's limit, counted across all the member's projects (UC-21 A3). Assigned today and this week. Tickets as sparring partner. |
@@ -425,10 +416,8 @@ Expanded
 |---|---|---|
 | Change projects | UC-20 A2, UC-21 step 2 | Removing the last member who can review in a project warns and names the project (UC-21 E3). |
 | Make admin, remove admin | UC-20 A3 | |
-| Enter the GitLab username | UC-19 E4 | For a member without a connected extension. Until it is known they get no reviews. |
-| Change the email address | Use cases, section 7 | "Ana verifies the new address at her next sign-in." |
-| Sign out everywhere | UC-02 A4 | For a lost device. Ends all of the member's sessions. |
-| Remove from the team | UC-20 A4 | A sheet lists the consequences before confirming, as below. |
+| Enter the GitLab username | UC-20 A4, UC-19 E4 | For a member without a connected extension. Until it is known they get no reviews. |
+| Remove from the team | UC-20 A5 | A sheet lists the consequences before confirming, as below. Also the answer to a lost or stolen device: every token of the member stops working, and they join again through the team link (use cases, section 7). |
 
 The removal sheet:
 
@@ -436,8 +425,8 @@ The removal sheet:
 ┌────────────────────────────────────────────────┐
 │ Remove Ana Kovač from Payments?                │
 │                                                │
-│ • Her sessions end and her 2 API tokens stop   │
-│   working                                      │
+│ • Balto stops working on her devices, and her  │
+│   2 API tokens stop working                    │
 │ • The 2 reviews she holds are reassigned       │
 │ • Her 3 open MRs go to Needs owner             │
 │ • She leaves 1 review plan. Sam is told.       │
@@ -455,6 +444,8 @@ The removal sheet:
 | State | What shows |
 |---|---|
 | The last admin | "Remove admin" and "Remove from team" are disabled: "Ana is the only admin. Name another admin first." (UC-20 E1) |
+| The viewer is the member | "Remove from team" is not offered. The viewer leaves from Settings instead (UC-20 E3, A6). |
+| Removed | The member is no longer listed. A removed member who joins again through the team link is a new member, with a new history (UC-02 E6). |
 | Removal leaves a project with nobody who can review | The warning in the sheet. Removal is allowed (UC-20 E2). |
 | Flagged in a project | "Ana said she cannot approve in infra-modules" with Confirm allocation and Remove allocation (UC-21 E2). |
 | The viewer's own page | Links to S1 and T1 instead of admin actions on oneself. |
@@ -800,20 +791,29 @@ Compact and Expanded (one column, at most 720 px)
 
 ## S1 Profile
 
-**Route:** `/settings` · **Use cases:** UC-02, UC-19 E4, UC-20 A5 · **Phase:** 0
+**Route:** `/settings` · **Use cases:** UC-02 A4, A7, UC-19, UC-19 E4, UC-20 A1, A6, E1, UC-27 A1 · **Phase:** 0
 
-**Purpose.** The member's identity in Balto and the way into their other settings.
+**Purpose.** The member's name and picture in this team, the team link, this device's place in the team, and the way into their other settings.
 
 ```text
 Compact
 ┌──────────────────────────────────────┐
 │ Settings                             │
 ├──────────────────────────────────────┤
-│ Teo Eterović · Admin of Payments     │
-│ teo@company.com                      │
-│ Your admin changes your address.     │
+│ (TE) Teo Eterović · Admin of Payments│
+│ Change name and picture           ›  │
 │ GitLab user  @teo                    │
 │ From your extension                  │
+├──────────────────────────────────────┤
+│ Team link                            │
+│ ┌──────────────────────────────────┐ │
+│ │ https://balto.company.com/join/… │ │
+│ └──────────────────────────────────┘ │
+│ Whoever opens it joins Payments.     │
+│ [ Copy link ]   [ Share ]            │
+│ Make a new link                      │
+├──────────────────────────────────────┤
+│ Use on another device             ›  │
 ├──────────────────────────────────────┤
 │ Notifications and devices         ›  │
 │ Calendar and review windows       ›  │
@@ -824,9 +824,27 @@ Compact
 │ Theme       [ System | Light | Dark ]│
 │ Keyboard shortcuts            [ on ] │
 ├──────────────────────────────────────┤
-│ Sign out                             │
-│ Leave the team                       │
+│ Forget this device                   │
+│ Leave this team                      │
 └──────────────────────────────────────┘
+
+Use on another device, a sheet
+┌────────────────────────────────────────────────┐
+│ Use Balto on another device                    │
+│                                                │
+│ Open this link on your other device. It opens  │
+│ Payments there as you, Teo Eterović.           │
+│                                                │
+│            ┌──────────────┐                    │
+│            │  QR code     │                    │
+│            └──────────────┘                    │
+│ https://balto.company.com/device/…   [ Copy ]  │
+│                                                │
+│ Works once, until 10:57 (15 minutes).          │
+│ Do not share it: it is you, not the team.      │
+│                                                │
+│                                  [ Done ]      │
+└────────────────────────────────────────────────┘
 ```
 
 In Expanded the same blocks form one column of at most 480 px, with the settings links as a list on the left.
@@ -835,24 +853,36 @@ In Expanded the same blocks form one column of at most 480 px, with the settings
 
 | Item | Rule | Flow |
 |---|---|---|
-| Name and surname | Editable | UC-19 step 4 |
-| Corporate email | Read only. An admin changes it in T4. | Use cases, section 7 |
-| GitLab username | Filled by the extension. Editable by hand while no extension is connected. Without it: "GitLab user unknown. You get no reviews until Balto knows it." | UC-19 E4, UC-02 step 6 |
-| Notifications and devices | Goes to S2, specified in [notifications](notifications.md#10-settings-for-notifications-s2) | UC-02 step 5, A2, A4 |
+| Name and picture | The picture or initials, first and last name. "Change name and picture" opens a sheet with the two name fields and the picture field of [A2](screens-access.md#a2-create-a-team). The name must stay unique in the team. | UC-20 A1, UC-02 A7 |
+| GitLab username | Filled by the extension. Editable by hand while no extension is connected. Without it: "GitLab user unknown. You get no reviews until Balto knows it." | UC-19 E4, UC-20 A4, UC-02 step 7 |
+| Team link | The join link this device keeps, read only, with "Copy link", and "Share" where the browser has a share sheet. Every member sees it. | UC-19 steps 1 and 2 |
+| Make a new link | Admins only. A sheet: "The current link stops working at once. Everyone already in Payments stays in. Share the new link with anyone who has not joined yet." with "Make a new link". The new link then shows here, ready to copy. | UC-19 A2 |
+| Use on another device | Makes a device link and shows it in a sheet, as text with "Copy" and as a QR code, with the time it stops working. Closing the sheet does not end the link; it works once, for 15 minutes. | UC-27 A1 |
+| Notifications and devices | Goes to S2, specified in [notifications](notifications.md#10-settings-for-notifications-s2) | UC-02 step 6, A2 |
 | Calendar and review windows | Goes to T1 | UC-12 |
 | General sparring partner | Goes to S4 | UC-22 A11 |
 | API tokens | Goes to S3 | UC-23 |
 | Theme, keyboard shortcuts | Stored on this device only | [Foundations](foundations.md#42-rules-for-colour), [navigation](navigation.md#62-keys) |
-| Sign out | Ends this device's session | UC-02 |
-| Leave the team | A sheet with the same consequences as removal in T4, then confirmation | UC-20 A5 |
+| Forget this device | A sheet: "Balto forgets Payments on this device. You stay in the team, on your other devices. To come back here, use a device link from another device, or ask a teammate for the team link, which makes you a new member." Then this device's member token stops working, the team leaves the device list, and the start page opens. | UC-02 A4 |
+| Leave this team | A sheet with the same consequences as removal in T4, then confirmation. Every token of the member stops working, on every device. The team leaves this device's list, and the start page opens. | UC-20 A6 |
 
 **States**
 
 | State | What shows |
 |---|---|
-| The only admin tries to leave | "You are the only admin. Name another admin first.", linking to T3 (UC-20 E1). |
+| This device has no team link | In place of the link: "This device has no team link. Copy it on another device, or ask a teammate." Admins also see "Make a new link" (UC-19 A1). |
+| The saved link is old | The team's link was made after this device saved its link (`joinLinkChangedAt`). In place of the link: "The team link was changed. Ask a teammate for the new one." No copy of the old link is offered. Admins see "Make a new link" (UC-19 A3). |
+| A member who is not an admin | "Make a new link" is not shown (UC-19 E1). |
+| The name is taken | In the sheet, under the last name: "Payments already has a Teo Eterović." (UC-02 E2) |
+| The picture is refused | In the sheet, under the picture: "This picture cannot be used. Choose a PNG, JPEG or WebP image." (UC-02 E3) |
+| The only admin tries to leave while others are in the team | "You are the only admin. Name another admin first.", linking to T3 (UC-20 E1). |
 | Leaving leaves a project with nobody who can review | The warning names the project. Leaving is allowed (UC-20 E2). |
 | No working channel | A warning card: "Balto cannot reach you", linking to S2 (UC-02 E5). |
+
+**Never**
+
+- The member token, or the secret of a device link anywhere but in its own sheet. The device link is shown only to the member who made it.
+- A team link that this device knows to be old (UC-19 A3).
 
 ## S3 API tokens
 
@@ -967,22 +997,24 @@ Compact
 
 ## S5 Team setup
 
-**Route:** `/team/setup` · **Use cases:** UC-01, UC-18, UC-19, UC-23 A4, E5, UC-21 A6, UC-14 A2, E1, UC-16 E2 · **Phase:** 0
+**Route:** `/team/setup` · **Use cases:** UC-01, UC-18 step 5, UC-23 A4, E5, UC-21 A6, UC-14 A2, E1, UC-16 E2 · **Phase:** 0
 
-**Purpose.** Where an admin connects the team to its tools and controls who can join. Members see everything read only. It works the same on a phone, where the invite link can also be shared through the system's share sheet.
+**Purpose.** Where an admin names the team and connects it to its tools. Members see everything read only. It works the same on a phone. The team link is not here: every member copies it from Settings (S1), and an admin makes a new one there (UC-19).
 
 ```text
 Expanded
 ┌───────────────────────────────────────────────────────────────────────────────────────────────┐
 │ Team setup · Payments                                                                         │
 ├──────────────────┬────────────────────────────────────────────────────────────────────────────┤
-│ Addresses        │ GitLab and Jira addresses                                                  │
-│ AI reviewer      │ GitLab  [ https://gitlab.company.com            ]  ✓ GitLab 18.5, seen by  │
-│ Who can join     │         Set by Teo on 3 Nov                           4 browsers           │
-│ Invite link      │ Jira    [ https://dev.company.com/jira          ]  Not checked yet         │
-│ Team tokens      │         Optional. Ticket key prefixes [ PAY, INF ]                         │
-│ Projects         │         ☐ Prompt authors to add a Jira key                                 │
-│ Privacy          │ ⓘ In the extension you can use "Take from current page" instead of typing. │
+│ Team name        │ Team name  [ Payments                           ]             [ Save ]     │
+│ Addresses        ├────────────────────────────────────────────────────────────────────────────┤
+│ AI reviewer      │ GitLab and Jira addresses                                                  │
+│ Team tokens      │ GitLab  [ https://gitlab.company.com            ]  ✓ GitLab 18.5, seen by  │
+│ Projects         │         Set by Teo on 3 Nov                           4 browsers           │
+│ Privacy          │ Jira    [ https://dev.company.com/jira          ]  Not checked yet         │
+│                  │         Optional. Ticket key prefixes [ PAY, INF ]                         │
+│                  │         ☐ Prompt authors to add a Jira key                                 │
+│                  │ ⓘ In the extension you can use "Take from current page" instead of typing. │
 │                  │                                                               [ Save ]     │
 │                  │ ┌────────────────────────────────────────────────────────────────────────┐ │
 │                  │ │ Sam proposes https://gitlab.company.com as the GitLab address          │ │
@@ -991,14 +1023,6 @@ Expanded
 │                  ├────────────────────────────────────────────────────────────────────────────┤
 │                  │ AI reviewer                                                                │
 │                  │ GitLab account it posts from  [ @review-bot       ]           [ Save ]     │
-│                  ├────────────────────────────────────────────────────────────────────────────┤
-│                  │ Who can join                                                               │
-│                  │ Allowed email domains   company.com ✕   company.de ✕   [+ Add a domain]    │
-│                  ├────────────────────────────────────────────────────────────────────────────┤
-│                  │ Invite link                                                                │
-│                  │ https://balto.example/join/…                     [ Copy ]  [ Revoke ]      │
-│                  │ Expires 6 Dec · new members join: all projects   [ Change ]                │
-│                  │ Invite by email  [ mia@company.com, …                  ]  [ Send ]         │
 │                  ├────────────────────────────────────────────────────────────────────────────┤
 │                  │ Team tokens                                                                │
 │                  │ Ana · Chrome on my laptop · Sync, Read · expires 1 Feb · used 3 min ago    │
@@ -1016,14 +1040,8 @@ Compact
 │ ✓ GitLab 18.5, seen by 4 browsers    │
 │ Jira    https://dev.company.com/jira │
 │ AI reviewer  @review-bot             │
-│ Allowed domains  company.com,        │
-│ company.de                           │
 ├──────────────────────────────────────┤
-│ Invite link · expires 6 Dec          │
-│ New members join: all projects       │
-│ ┌──────────────────────────────────┐ │
-│ │        Share the invite link     │ │
-│ └──────────────────────────────────┘ │
+│ Team link: in Settings            ›  │
 ├──────────────────────────────────────┤
 │ 7 team tokens · any member may add a │
 │ project · MR titles hidden in push   │
@@ -1034,10 +1052,9 @@ Compact
 
 | Section | Content | Actions and flows |
 |---|---|---|
+| **Team name** | The name members see on the start page, in the team switcher and on the join link's page | Change it (UC-18 step 2). Admins only. |
 | **Addresses** | The GitLab and Jira base addresses, who set each and when, and what the extensions report about it: checked with the GitLab version, or not checked yet. Jira is optional. | Type an address and save (UC-01 A1). Confirm or reject a member's proposal (UC-01 A3). The ticket key prefixes the team uses (UC-14 E1) and the prompt for a missing key (UC-14 A2). "Take from current page" is in the extension ([extension](extension.md), X2). |
 | **AI reviewer** | The GitLab account the AI reviewer posts from | Set or change it (UC-01 A4). Empty means the checks are the pipeline and the evidence block only (UC-16 A2). |
-| **Who can join** | The allowed email domains, or "No domain: you approve every request" | Add or remove a domain (UC-18 step 5, A1, A2, A4). |
-| **Invite link** | The link, its expiry, the projects new members are allocated to | Copy. Share, on a phone, through the system's share sheet. Change the projects and the expiry, default 14 days (UC-19 A3). Revoke and create a new one (UC-19 A3). Invite by email: each address gets a personal link (UC-19 A2). |
 | **Team tokens** | Every member's tokens: member, name, rights, created, expires, last used. Never a value. | Revoke any token (UC-23 A4). Set aside everything a token sent after a moment (UC-23 E5). |
 | **Projects** | Who may add a project | Any member, or admins only (UC-21 A6). |
 | **Privacy** | Whether push notifications carry MR titles | Hide or show them (constitution article 12). |
@@ -1052,16 +1069,11 @@ Compact
 | Changing a set address | A sheet: "Is this the same GitLab at a new address?" with "Yes, keep projects and history" and "No, it is another installation". Then: "Every member's extension will ask to allow the new address." (UC-01 A6) |
 | No GitLab address yet | The section is first and open, with the note about "Take from current page". The other sections work. |
 | Balto cannot tell the AI reviewer's comments apart | A warning in the section: "Balto cannot recognise the AI reviewer's comments. Check the account." (UC-16 E2) |
-| A domain that is a public mail provider | Field error: "gmail.com would let anyone in." (UC-18 E3) |
-| Removing the domain of the admin's own address | Refused: "Your own address would no longer match." (UC-18 E4) |
-| After a domain is removed | "2 members no longer match: Ben, Mia. They keep their access." (UC-18 A4) |
-| The link was opened many times from one place | A warning in the section: "This link may have leaked. Further attempts are slowed down." with "Revoke and create a new link" (UC-19 E6) |
-| The link expired or was revoked | "No active link." and "Create a link". |
+| A team name that is empty or longer than 100 characters | Field error: "Enter a team name of at most 100 characters." (UC-18 E1) |
 | Setting aside a token's observations | A sheet asks for the moment and says: "Observations from this token after 20 Nov 14:00 are set aside. The affected timelines are rebuilt. This is recorded with your name." (UC-23 E5) |
-| The mail relay is down | Invite by email is disabled: "Email is not being delivered. The link still works for members who are signed in." (use cases, section 7) |
 | Member, not admin | Every section read only, without the team tokens of other members' devices beyond name and rights. |
 
-**Note on the invite link.** UC-19 lets the admin copy the link at any time. Constitution article 15 keeps invite tokens only as hashes, so the server cannot show a link again after creating it. Until the team settles this, the fallback is: the link is shown once when created, and afterwards the section shows its settings with "Revoke and create a new link". See the report that accompanies this document.
+**Note on the team link.** Balto keeps only a hash of the link's secret (constitution article 15), so the server cannot show the link again. Every device keeps the full link it received when it created or joined the team, and Settings (S1) shows that copy. A device that has none, or whose copy is old, says so (UC-19 A1, A3).
 
 **Never.** A token value. Another team's name or data, even when it uses the same GitLab address (UC-01 E6; constitution article 15).
 
@@ -1278,13 +1290,12 @@ In Compact the items are cards in the same groups, with the same actions.
 
 | Group | Item | Flow | Action |
 |---|---|---|---|
-| Merge requests | **Needs owner**: an agent-authored MR with no assignee, or an MR whose author or lead was removed | UC-04 E5, UC-20 A4, UC-22 E6 | Open in GitLab, to set the assignee |
+| Merge requests | **Needs owner**: an agent-authored MR with no assignee, or an MR whose author or lead was removed | UC-04 E5, UC-20 A5, UC-22 E6 | Open in GitLab, to set the assignee |
 | | **Needs attention**: handed off twice, Balto stopped reassigning | UC-07 E2 | Open the MR card |
 | | **Needs reviewer**, nobody eligible: with who is back first and when | UC-05 E1 | Open the MR card |
-| | **Authors outside the team**: Balto cannot reach the author | UC-04 A3 | Go to the invite link (S5) |
+| | **Authors outside the team**: Balto cannot reach the author | UC-04 A3 | Go to the team link (S1) |
 | | A work-type label that was ignored (Phase 3) | UC-15 E4 | Open the MR card |
-| People | A request to join | UC-19 A1 | Approve, Reject |
-| | **Unreachable**: no working channel | UC-02 E5 | Open member (T4) |
+| People | **Unreachable**: no working channel | UC-02 E5 | Open member (T4) |
 | | **GitLab user unknown** | UC-19 E4, UC-05 E4 | Enter username (T4) |
 | | Allocated to no project | UC-20 step 3 | Change projects (T4) |
 | | An allocation to check: the member said they cannot approve there | UC-05 E3, UC-21 E2 | Confirm allocation, Remove allocation |
@@ -1294,10 +1305,8 @@ In Compact the items are cards in the same groups, with the same actions.
 | | **Reader out of date**: the GitLab version, which reader, since when | UC-24 E2 | Details: what is affected, and "Update the extension" |
 | | Balto cannot recognise the AI reviewer's comments | UC-16 E2 | Open team setup (S5) |
 | Access | A GitLab or Jira address proposed by a member | UC-01 A3 | Confirm, Reject |
-| | The invite link may have leaked | UC-19 E6 | Revoke and create a new link (S5) |
-| | Email is not being delivered | Use cases, section 7 | None in Balto. "Nobody new can sign in or join. Existing sessions keep working." |
 
-**Actions.** Only the ones in the table. Approve, Reject, Confirm and the allocation choice work in place. The others go to the screen that owns the fix.
+**Actions.** Only the ones in the table. Confirm, Reject and the allocation choice work in place. The others go to the screen that owns the fix.
 
 **States**
 
@@ -1305,6 +1314,6 @@ In Compact the items are cards in the same groups, with the same actions.
 |---|---|
 | Nothing open | "Nothing needs an admin." |
 | Member, not admin | The list without action buttons, and "Your admins: Sam, Teo". |
-| Phase 0 | Only the kinds that exist in Phase 0: Needs owner, authors outside the team, join requests, GitLab user unknown, connected extensions, reader out of date, address proposals, the invite link, email. |
+| Phase 0 | Only the kinds that exist in Phase 0: Needs owner, authors outside the team, GitLab user unknown, connected extensions, reader out of date, address proposals. |
 
 **Never.** Why someone is unreachable beyond "no working channel", a member's time-off reason, or any speed number (constitution article 5). A token value in the details of any item (article 15).

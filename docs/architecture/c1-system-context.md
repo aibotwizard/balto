@@ -4,13 +4,13 @@
 
 [Architecture overview](README.md) · next: [C2 containers](c2-containers.md)
 
-Balto's servers do not connect to GitLab or Jira. Balto's browser extension runs in each member's Chrome, reads MR metadata from the GitLab pages that member opens, and sends it to Balto's API. The diagram shows that as the only path by which GitLab and Jira data enters Balto.
+Balto is one program on the company's own server, behind the company's reverse proxy. It does not connect to GitLab or Jira, and it calls no identity provider and no mail service. Balto's browser extension runs in each member's Chrome, reads MR metadata from the GitLab pages that member opens, and sends it to Balto's API. The diagram shows that as the only path by which GitLab and Jira data enters Balto.
 
 ```mermaid
 flowchart TB
     author["Author<br/>[Person]<br/>Wants an MR merged<br/>without chasing people"]
     reviewer["Reviewer<br/>[Person]<br/>Wants to know what to review next<br/>without constant interruption"]
-    admin["Team admin<br/>[Person]<br/>Creates the team, invites developers,<br/>manages projects and the agreement"]
+    admin["Team admin<br/>[Person]<br/>Creates the team, shares and rotates its link,<br/>manages members, projects and the agreement"]
     otherapp["External application<br/>[Software]<br/>A script or agent that calls<br/>Balto's API with a member's token"]
 
     balto["Balto<br/>[Software system]<br/>Web app for computer and phone,<br/>browser extension and service.<br/>Tracks whose move it is on every MR,<br/>names the reviewer by the ticket's review plan,<br/>reminds the holder, shows the team its slow tail"]
@@ -20,13 +20,16 @@ flowchart TB
     chat["Chat tool<br/>[External system]<br/>Direct messages and<br/>one announcement per MR"]
     push["Browser push services<br/>[External system]<br/>Apple, Google and Mozilla deliver<br/>Web Push to members' browsers"]
     aireview["AI reviewer<br/>[External system]<br/>Posts findings on MRs"]
-    mail["Email service<br/>[External system]<br/>Company mail relay"]
-    idp["Firebase Authentication<br/>[External system]<br/>Identity provider: checks who a person is,<br/>with Google or an emailed sign-in link"]
+    proxy["Reverse proxy<br/>[External system, the company's]<br/>Caddy or Nginx: HTTPS for<br/>Balto's address"]
+    teamchat["Team chat<br/>[Used by people, not by Balto]<br/>Where the join link is shared"]
 
-    author -- "Chooses who reviews a ticket,<br/>sees who holds each MR, nudges, reassigns" --> balto
-    reviewer -- "Works the queue,<br/>commits or hands off" --> balto
-    admin -- "Creates the team, shares the invite link,<br/>sets the GitLab address and the agreement" --> balto
-    otherapp -- "Sends observations, creates review plans<br/>[HTTPS, API token]" --> balto
+    author -- "Chooses who reviews a ticket,<br/>sees who holds each MR, nudges, reassigns<br/>[HTTPS, member token]" --> proxy
+    reviewer -- "Works the queue,<br/>commits or hands off<br/>[HTTPS, member token]" --> proxy
+    admin -- "Creates the team, rotates its link,<br/>sets the GitLab address and the agreement" --> proxy
+    otherapp -- "Sends observations, creates review plans<br/>[HTTPS, API token]" --> proxy
+    proxy -- "HTTP on the same machine,<br/>X-Forwarded-For" --> balto
+    admin -. "Pastes the join link" .-> teamchat
+    teamchat -. "Developers open the link" .-> author
 
     balto -. "The extension reads MR pages<br/>in the member's browser.<br/>No server connection." .-> gitlab
     balto -. "The extension reads ticket pages<br/>in the member's browser.<br/>No server connection." .-> jira
@@ -34,12 +37,6 @@ flowchart TB
     balto -- "Sends notifications" --> push
     push -- "Delivers to browsers<br/>and installed web apps" --> reviewer
     push -- "Delivers to browsers<br/>and installed web apps" --> author
-    balto -- "Sends invitations<br/>and join results" --> mail
-    mail -- "Delivers to corporate inboxes" --> author
-    mail -- "Delivers to corporate inboxes" --> reviewer
-    balto -- "Opens sign-in in the web app,<br/>checks the proof in the backend" --> idp
-    idp -- "Google's window, or a<br/>sign-in link by email" --> author
-    idp -- "Google's window, or a<br/>sign-in link by email" --> reviewer
 
     aireview -. "Comments on MRs" .-> gitlab
     author -. "Opens, updates and merges MRs" .-> gitlab
@@ -52,10 +49,10 @@ flowchart TB
 |---|---|---|
 | **Author** | Sees who holds each of their MRs, nudges, reassigns, hands back after changes. For an agent-written MR this is the person directing the agent. As the lead of a ticket, chooses who reviews it: sparring partners, a pool, or anyone. | The web app on a computer or a phone, and Balto's panel on the GitLab page |
 | **Reviewer** | Works a queue sorted by time left, commits to a time, hands off, keeps their working days and time off in the calendar. Reviews as a sparring partner, as a pool member or as the next developer. | The web app on a computer or a phone, and Balto's panel on the GitLab page |
-| **Team admin** | Creates the team with a verified corporate email, optionally restricts joining to the company's email domain, shares the invite link, approves requests, sets the team's GitLab and Jira addresses, manages projects and the working agreement. The creator is the first admin. | The web app on a computer, some actions on a phone |
+| **Team admin** | Creates the team, shares its join link and rotates it when it leaks, removes members who should not be there, sets the team's GitLab and Jira addresses, manages projects and the working agreement. The creator is the first admin. | The web app on a computer, some actions on a phone |
 | **External application** | Calls Balto's API with a member's token: sends MR observations, creates review plans, reads MR state. The browser extension is the first such caller and is part of Balto. Others can be scripts or agents. | API |
 
-Every team member is both author and reviewer. All of them sign in with their corporate email address, through Firebase Authentication (Google, or a sign-in link sent to that address), and each connects their own browser extension with a personal API token.
+Every team member is both author and reviewer. Each joined the team by opening its link and giving a name; the browser keeps that member's token (UC-02, UC-27). There is no account and no password. Each member connects their own browser extension with a personal API token and Balto's address.
 
 ## External systems
 
@@ -95,15 +92,15 @@ Carries the same direct messages as push for people who prefer chat, plus one an
 
 ### Browser push services
 
-Deliver push notifications to a member's browser or installed web app, by the Web Push standard. Each browser registers with the push service its maker runs (Apple, Google, Mozilla), and Balto sends to the address that registration gives it, signed with Balto's own key pair. No Firebase project and no app-store account is needed. The message is encrypted between Balto and the browser, but its text appears on lock screens, so a team setting replaces MR titles with a generic text. On an iPhone or iPad, push works only when Balto is on the Home Screen, and Safari shows no buttons on a notification ([notifications](../ux/notifications.md)).
+Deliver push notifications to a member's browser or installed web app, by the Web Push standard. Each browser registers with the push service its maker runs (Apple, Google, Mozilla), and Balto sends to the address that registration gives it, signed with Balto's own key pair. No account with a push provider and no app-store account is needed. Push and chat (T1.11, not yet built) will be Balto's only outgoing connections. The message is encrypted between Balto and the browser, but its text appears on lock screens, so a team setting replaces MR titles with a generic text. On an iPhone or iPad, push works only when Balto is on the Home Screen, and Safari shows no buttons on a notification ([notifications](../ux/notifications.md)).
 
-### Firebase Authentication
+### Reverse proxy
 
-The identity provider, in Balto's own Firebase project. It checks who a person is in one of three ways: "Continue with Google", in a window of Google's, "Continue with Microsoft", in a window of Microsoft's and only for the company's own directory (UC-02 A7), or a sign-in link that Firebase itself emails to the address, from its own sender (`noreply@<project>.firebaseapp.com`). It then gives the web app a proof, an ID token. Balto's backend checks that proof, requires that the provider has verified the address, and starts Balto's own session. Balto stores no password, no sign-in code and no proof, and Firebase keeps no session in the browser. The owner decided this on 25 November 2026, in place of a six-digit code that Balto emailed itself. Both ways are free of charge on the project's plan; sign-in by phone or SMS costs money and stays off. If Firebase Authentication is unreachable, nobody new can sign in, and existing sessions keep working.
+The company's own Caddy or Nginx in front of Balto. It holds the certificate for Balto's address, ends HTTPS, and passes each request to Balto on the same machine with the caller's network address in `X-Forwarded-For`. Balto is started with `--trust-proxy` so that its limits per network address count the caller, not the proxy. The [self-hosting guide](../deployment/deployment.md) has both configurations.
 
-### Email service
+### Team chat
 
-The company's mail relay. Balto sends two kinds of email through it: an invitation to join a team, and the result of a request to join. Sign-in does not use it: the sign-in link comes from Firebase Authentication. It sends no review notifications by email. If the relay is down, only those two mails fail, and everything else keeps working, sign-in included. Balto runs in Google Cloud, outside the company network and without a fixed address (see [C2 deployment](c2-containers.md#deployment)), so the relay must accept authenticated submission on port 587 or 465 from any address. Which relay and sender address to use is an open decision.
+Not connected to Balto. People paste the team's join link there, and developers open it from there (UC-19). Whoever can read the link can join, so it belongs in the team's own channel only. The chat tool above, which carries notifications, is a different, optional connection.
 
 ### AI reviewer
 
@@ -117,6 +114,8 @@ An AI code-review tool that comments on MRs in GitLab. Balto has no connection t
 | Who should review, and reassignment | Approval rules and their enforcement |
 | When and how to notify | Reading and reviewing code, by people or by AI |
 | The team's working agreement and analytics | Ticket workflow and status in Jira |
-| Who is on the team, their projects, working days and time off | The company's HR system, directory and shared calendars |
+| Who is on the team, their projects, working days and time off | The company's HR system, directory, accounts and shared calendars |
+| The team's join link and each device's member token | Who may see the team's chat, where the link is shared |
+| One program and one data file | The server it runs on, its HTTPS certificate and its backups' storage |
 | Who reviews which ticket: sparring partners, pool or anyone | How lead and partner work together |
 | Reading MR metadata from pages a member has open | Any server-to-server access to GitLab or Jira |

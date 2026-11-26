@@ -1,6 +1,6 @@
 # Balto: UI and UX specification
 
-**Status:** draft for team review · 22 November 2026
+**Status:** draft for team review · 22 November 2026 · access screens revised on 26 November 2026 for the self-hosted version (team links in place of sign-in)
 **Read first:** [use cases](../use-cases.md) and [constitution](../constitution.md). The technical design is in [architecture](../architecture/README.md).
 
 This specification describes every screen of the Balto application: what it shows, what a member can do on it, and how it behaves on a phone and on a computer. Each screen names the use cases it serves. Nothing here adds behaviour: where the design needs something the use cases do not have, it is listed in [section 5](#5-amendments-to-other-documents) as a proposed change to them.
@@ -25,7 +25,7 @@ What the decision costs, and how the design answers it, is in [notifications](no
 | [Foundations](foundations.md) | Principles, platform baseline, layout, colour, type, motion, components, wording, accessibility, performance |
 | [Navigation](navigation.md) | Destinations, routes, the shell at each width, panes and sheets, project filter, keys, links, offline and old data |
 | [Notifications](notifications.md) | Installing and turning on push, every notification, the action screen, the inbox, badges |
-| [Screens: access](screens-access.md) | Sign in, create a team, join, first-run setup, connect the extension |
+| [Screens: access](screens-access.md) | The device's teams, create a team, join through the link, open on another device, first-run setup, connect the extension |
 | [Screens: review](screens-review.md) | Home, MR card, action sheets, review session, review plans, verification |
 | [Screens: team](screens-team.md) | Calendar, members, projects, Insights, settings, API tokens, team setup, working agreement, lanes, attention |
 | [Extension](extension.md) | The popup, address setup and the Balto panel on GitLab's MR page |
@@ -80,12 +80,12 @@ The dark bar at the top belongs to the prototype, not to the product. On a narro
 
 | ID | Screen | Route | Use cases | Phase |
 |---|---|---|---|---|
-| A1 | Sign in | `/signin` | UC-02 | 0 |
-| A2 | Check your inbox | `/signin/sent` | UC-02, UC-18, UC-19 | 0 |
-| A3 | Create a team | `/create-team` | UC-18 | 0 |
-| A4 | Join a team | `/join/{invite}` | UC-19 | 0 |
-| A5 | Waiting for approval | `/join/waiting` | UC-19 A1 | 0 |
-| A6 | First-run setup | `/welcome` | UC-02 steps 4 to 6, UC-12, UC-23 | 0 for the extension step, 1 for the rest |
+| A1 | Your teams on this device | `/start` | UC-27, UC-18 step 1, UC-23 A6 | 0 |
+| A2 | Create a team | `/create-team` | UC-18, UC-19 step 1 | 0 |
+| A3 | Join a team | `/join/{team}#{secret}` | UC-02 | 0 |
+| A4 | Open on this device | `/device/{team}#{secret}` | UC-27 A1 | 0 |
+| A5 | No longer used. It was "Waiting for approval"; there is no approval since 26 November 2026 | — | — | — |
+| A6 | First-run setup | `/welcome` | UC-02 steps 5 to 7, UC-12, UC-23 | 0 for the extension step, 1 for the rest |
 | A7 | Connect the extension | `/connect` | UC-23 A1 | 0 |
 
 ### Review
@@ -108,7 +108,7 @@ The dark bar at the top belongs to the prototype, not to the product. On a narro
 |---|---|---|---|---|
 | N1 | Action screen | `/act/{notification}` | The ladder, UC-07, UC-08, UC-22 | 1 |
 | N2 | Inbox | `/inbox` | UC-02 A1, the ladder | 1 |
-| N3 | Install and turn on push | `/settings/notifications` | UC-02 step 5, E4, E5 | 1 |
+| N3 | Install and turn on push | `/settings/notifications` | UC-02 step 6, E4, E5 | 1 |
 
 ### Team
 
@@ -116,8 +116,8 @@ The dark bar at the top belongs to the prototype, not to the product. On a narro
 |---|---|---|---|---|
 | T1 | My calendar and availability | `/calendar` | UC-12 | 1 |
 | T2 | Team calendar | `/calendar/team` | UC-12 step 6, A5 | 1 |
-| T3 | Members | `/members` | UC-20, UC-19 A1 | 0 list, 1 full |
-| T4 | Member | `/members/{id}` | UC-20 | 0 list, 1 full |
+| T3 | Members | `/members` | UC-20 | 0 list, 1 full |
+| T4 | Member | `/members/{id}` | UC-20, UC-20 A5 | 0 list, 1 full |
 | T5 | Projects | `/projects` | UC-21 | 0 |
 | T6 | Project | `/projects/{id}` | UC-21, UC-03 A2 | 0 |
 | T7 | Insights: team | `/insights` | UC-13 | 0 baseline, 1 full |
@@ -128,11 +128,11 @@ The dark bar at the top belongs to the prototype, not to the product. On a narro
 
 | ID | Screen | Route | Use cases | Phase |
 |---|---|---|---|---|
-| S1 | Profile | `/settings` | UC-02, UC-19 E4 | 0 |
+| S1 | Profile | `/settings` | UC-02 A4, A7, UC-19, UC-20 A1, A6, UC-27 A1 | 0 |
 | S2 | Notifications and devices | `/settings/notifications` | UC-02, UC-12 A4 | 1 |
 | S3 | API tokens | `/settings/tokens` | UC-23 | 0 |
 | S4 | General sparring partner | `/settings/partner` | UC-22 A11 | 1 |
-| S5 | Team setup | `/team/setup` | UC-01, UC-18, UC-19, UC-23 A4 | 0 |
+| S5 | Team setup | `/team/setup` | UC-01, UC-18 step 5, UC-23 A4 | 0 |
 | S6 | Working agreement | `/team/agreement` | UC-03 | 1 |
 | S7 | Lanes and work types | `/team/lanes` | UC-15 | 3 |
 | S8 | Attention | `/team/attention` | UC-04, UC-07 E2, UC-02 E5, UC-24 E2 | 0 |
@@ -152,7 +152,7 @@ Every use case with something to show maps to at least one screen. UC-04, UC-05,
 | Use case | Screens |
 |---|---|
 | UC-01 Set the base addresses, import history | S5, X2, X1 (import), T7 (baseline) |
-| UC-02 Sign in and set up profile | A1, A2, A6, N3, S1, S2 |
+| UC-02 Join a team through its link | A3, A6, N3, S1, S2 |
 | UC-03 Define the working agreement | S6 |
 | UC-04 Track an MR and its holder | R1, R2, R3 (timeline, last seen), S8 |
 | UC-05 Name the reviewer | R3 (reason line), N1, R2 ("Needs reviewer") |
@@ -168,9 +168,9 @@ Every use case with something to show maps to at least one screen. UC-04, UC-05,
 | UC-15 Route by risk lane | S7, R3 (lane block) |
 | UC-16 Answer the automated checks first | R2, R3 (checks block), R4 (Mark urgent) |
 | UC-17 Verify a change after merge | R9, N1 |
-| UC-18 Create a team | A3, A2 |
-| UC-19 Invite developers and join | A4, A5, S5 (invite link), T3 (requests) |
-| UC-20 See and manage members | T3, T4 |
+| UC-18 Create a team | A1, A2 |
+| UC-19 Share and rotate the join link | A2 (step 2), S1 (Team link) |
+| UC-20 See and manage members | T3, T4, S1 (name and picture, leave) |
 | UC-21 Manage projects | T5, T6, the project filter |
 | UC-22 Choose who reviews a ticket | R6, R7, R8, S4, N1, X3 |
 | UC-23 API tokens | S3, A7, S5 (team tokens), X1 |
@@ -202,7 +202,7 @@ The decisions in section 1 contradict parts of the other documents. The changes 
 | 3 | What does Home show in Phase 0, before reviewers are named? | The team's open MRs with holder, time held and last seen, without actions. |
 | 4 | Is a test notification acceptable as a new, small behaviour? It is the only way a member can check that push works on a device. | Yes. Added as UC-02 A6. |
 | 5 | Which framework? | React, chosen on 22 November 2026. The specification stays written against the web platform. The build tool and libraries are open, see open decision 5 in the plan. |
-| 6 | May the app be installed from a public address on personal phones, or only on managed devices? | Any device that can reach Balto's address and sign in there, with Google or with the emailed sign-in link. |
+| 6 | May the app be installed from a public address on personal phones, or only on managed devices? | Any device that can reach Balto's address and has opened the team link, or a device link from another of the member's devices. Since 26 November 2026 Balto runs on the company's own server, so which devices can reach it is the operator's choice. |
 | 7 | UC-01 A6 says what happens when a changed GitLab address is the same installation. What happens when the admin answers that it is a different one? | Not specified. The sheet in [extension](extension.md), X2, cannot be finished until the use case says. |
 | 8 | The device table in [C4](../architecture/c4-code.md) was added with this change. Are its columns right? | Label, push endpoint, push keys, push state, last used. |
 | 9 | Is the Home overview wanted, with the addition to the API it needs? | Yes. It is in the prototype and specified in [screens-review](screens-review.md#home-overview), marked proposed. |
