@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+!internal/web/dist/.gitkeep
+bin
+data
+legacy
+e2e
+docs
+reports
+research_notes
+.git

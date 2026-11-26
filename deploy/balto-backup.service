@@ -1,0 +1,13 @@
+# A daily copy of Balto's database, keeping the last 14. Pair with balto-backup.timer.
+# Keep the pepper file (/var/lib/balto/pepper) safe too, but apart from the backups.
+[Unit]
+Description=Balto backup
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=balto
+Environment=BALTO_DATA=/var/lib/balto
+ExecStartPre=/bin/mkdir -p /var/lib/balto/backups
+ExecStart=/bin/sh -c '/usr/local/bin/balto backup /var/lib/balto/backups/balto-$(date +%%Y%%m%%d-%%H%%M).db'
+ExecStartPost=/bin/sh -c 'ls -1t /var/lib/balto/backups/balto-*.db | tail -n +15 | xargs -r rm --'

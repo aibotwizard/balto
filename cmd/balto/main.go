@@ -4,6 +4,7 @@
 //	balto serve [flags]        run Balto
 //	balto migrate [flags]      create or upgrade the database, then exit
 //	balto backup <file>        write a consistent copy of the database (safe while serving)
+//	balto health [flags]       exit 0 when the server at --addr answers its health check (for containers)
 //	balto version              print the version
 package main
 
@@ -105,7 +106,7 @@ func flags(name string, args []string) (config, []string, error) {
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: balto serve|migrate|backup <file>|version [flags]")
+		fmt.Fprintln(os.Stderr, "usage: balto serve|migrate|backup <file>|health|version [flags]")
 		os.Exit(2)
 	}
 	command, args := os.Args[1], os.Args[2:]
@@ -120,8 +121,10 @@ func main() {
 		err = migrate(args)
 	case "backup":
 		err = backup(args)
+	case "health":
+		err = health(args)
 	default:
-		err = fmt.Errorf("unknown command %q: use serve, migrate, backup or version", command)
+		err = fmt.Errorf("unknown command %q: use serve, migrate, backup, health or version", command)
 	}
 	if err != nil {
 		logger.Error(err.Error())
@@ -289,4 +292,27 @@ func serve(args []string, logger *slog.Logger) error {
 	err = server.Shutdown(shutdown)
 	<-workerDone
 	return err
+}
+
+// health asks the running server for its health check: the container's HEALTHCHECK, since a
+// scratch image has no curl.
+func health(args []string) error {
+	c, _, err := flags("health", args)
+	if err != nil {
+		return err
+	}
+	addr := c.addr
+	if strings.HasPrefix(addr, ":") || strings.HasPrefix(addr, "0.0.0.0:") {
+		addr = "127.0.0.1:" + addr[strings.LastIndex(addr, ":")+1:]
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get("http://" + addr + "/api/health")
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("health check answered %d", res.StatusCode)
+	}
+	return nil
 }

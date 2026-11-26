@@ -1,0 +1,35 @@
+# systemd unit for Balto. Copy the binary to /usr/local/bin/balto, then:
+#   sudo cp deploy/balto.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now balto
+# Data (the database and the pepper) lives in /var/lib/balto.
+[Unit]
+Description=Balto
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=balto
+StateDirectoryMode=0700
+Environment=BALTO_ADDR=127.0.0.1:5005
+Environment=BALTO_DATA=/var/lib/balto
+Environment=BALTO_BASE_URL=https://balto.company.internal
+Environment=BALTO_TRUST_PROXY=true
+ExecStart=/usr/local/bin/balto serve
+Restart=on-failure
+RestartSec=5
+# Hardening: Balto needs nothing but its state folder and a port on localhost.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+SystemCallArchitectures=native
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

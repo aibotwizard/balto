@@ -1,0 +1,8 @@
+# Caddy in front of Balto: HTTPS with a certificate Caddy obtains or your internal CA issues.
+# Start Balto with --trust-proxy (BALTO_TRUST_PROXY=true) and --base-url https://balto.company.internal
+balto.company.internal {
+	# For an internal CA instead of an automatic certificate:
+	# tls /etc/caddy/certs/balto.crt /etc/caddy/certs/balto.key
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5005
+}
