@@ -1,0 +1,102 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--width-form);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.label { font: var(--type-label); }
+.hint { font: 400 .8125rem/1.125rem var(--font); color: var(--color-text-muted); }
+.error { font: 500 .8125rem/1.125rem var(--font); color: var(--color-late-text); }
+
+/* Inputs are 16 px, so iOS does not zoom the page on focus, and 44 px high at every width. */
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--type-body);
+  transition: border-color var(--motion-quick), box-shadow var(--motion-quick);
+}
+.input::placeholder { color: var(--color-text-muted); opacity: 1; }
+.input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-color: var(--color-focus);
+  border-radius: var(--radius-control);
+}
+.input[aria-invalid="true"] {
+  border-color: var(--color-late-text);
+  box-shadow: 0 0 0 1px var(--color-late-text);
+}
+.input:disabled { opacity: .55; cursor: not-allowed; }
+
+/* A select keeps the look of the other fields, with a chevron drawn from two gradients so it
+   follows the theme. */
+.select {
+  appearance: none;
+  padding-right: 36px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%),
+    linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+/* A field with its unit: the number is typed at the left and the unit stays at the right, inside the frame. */
+.suffixFrame { position: relative; display: flex; align-items: center; min-width: 0; }
+.withSuffix { padding-right: calc(var(--suffix-width, 9ch) + 20px); font-variant-numeric: tabular-nums; }
+.suffix {
+  position: absolute;
+  right: 12px;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font: var(--type-body-dense);
+  pointer-events: none;
+}
+
+.code {
+  min-height: 56px;
+  border-radius: 14px;
+  font: 600 1.5rem/2rem var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .3em;
+  text-align: center;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  font: var(--type-body);
+  cursor: pointer;
+}
+.checkbox input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+.checkbox:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+
+.radioGroup { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.radio { align-items: flex-start; }
+.radio > span { display: flex; flex-direction: column; gap: 2px; }
+.hiddenLegend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

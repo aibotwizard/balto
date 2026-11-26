@@ -1,0 +1,10 @@
+/* R6 to R8 and S4: review plans. */
+.quiet { color: var(--color-text-muted); font: var(--type-body-dense); }
+.answer { margin-top: var(--space-2); }
+.ended > summary { cursor: pointer; font: var(--type-label); padding: var(--space-2) 0; min-height: var(--target-touch); display: flex; align-items: center; gap: var(--space-2); }
+.ended[open] > summary { margin-bottom: var(--space-2); }
+
+/* R7: each candidate is one row, with what the lead needs to know after the name. */
+.people { border: 0; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.people legend { font: var(--type-label); margin-bottom: var(--space-1); padding: 0; }
+.note { color: var(--color-text-muted); font: var(--type-body-dense); margin: 0; }

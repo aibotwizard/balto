@@ -1,0 +1,13 @@
+.spinner {
+  flex: none;
+  animation: spin 800ms linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Reduced motion: the indicator stays, slowed to a calm turn, since it reports progress. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

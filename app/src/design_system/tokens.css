@@ -1,0 +1,210 @@
+/* Balto design tokens. Source: docs/ux/foundations.md, sections 3 to 6.
+   The app and the extension's popup and panel share this file.
+   Dark values appear twice on purpose: once for the system setting and once for the
+   member's own choice, stored on the device as <html data-theme="light|dark">. */
+
+:root {
+  color-scheme: light;
+
+  /* 3.2 Spacing and size */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-sheet: 24px;
+  --radius-full: 999px;
+  --target-touch: 44px;      /* Compact and Medium */
+  --target-pointer: 32px;    /* Expanded and Wide */
+  --width-reading: 68ch;
+  --width-form: 480px;
+  --width-sidebar: 240px;
+  --width-rail: 84px;
+
+  /* 3.1 Width classes. The limits are repeated in the queries, since CSS cannot read
+     a custom property inside a query. These record them in one place. */
+  --width-medium: 600px;
+  --width-expanded: 1024px;
+  --width-wide: 1440px;
+
+  /* 4.1 Colour, light */
+  --color-bg: #F6F4EF;
+  --color-surface: #FFFFFF;
+  --color-surface-sunken: #EFECE5;
+  --color-surface-raised: #FFFFFF;
+  --color-fill: #ECE9E1;
+  --color-fill-hover: #E3DFD5;
+  --color-thumb: #FFFFFF;
+  --color-border: #E6E2D9;
+  --color-border-strong: #8C877C;
+  --color-text: #1A1A17;
+  --color-text-muted: #5C584F;
+  --color-primary: #4F46E5;
+  --color-primary-hover: #4338CA;
+  --color-on-primary: #FFFFFF;
+  --color-primary-soft: #ECEBFF;
+  --color-primary-soft-text: #4338CA;
+  --color-warn-bg: #FFF1CF;
+  --color-warn-text: #7A4E00;
+  --color-warn-fill: #D4941A;
+  --color-late-bg: #FDE9E6;
+  --color-late-text: #A8221B;
+  --color-ok-bg: #E3F4E8;
+  --color-ok-text: #1B6436;
+  --color-brand: #F2A53A;
+  --color-focus: #4F46E5;
+  /* Second series of the timeline bar. The full chart palette comes with Insights. */
+  --chart-2: #B26A00;
+
+  /* Avatar tints: background and text */
+  --av1-bg: #E4E2FF; --av1-fg: #3730A3;
+  --av2-bg: #D5F0EE; --av2-fg: #0F5E59;
+  --av3-bg: #F6E7C3; --av3-fg: #6B4A00;
+  --av4-bg: #F3DDF0; --av4-fg: #7A2E72;
+  --av5-bg: #DDE6F0; --av5-fg: #2F4A66;
+
+  /* 3.3 Elevation */
+  --bar-bg: rgba(246, 244, 239, .82);
+  --scrim: rgba(26, 26, 23, .4);
+  --hairline: inset 0 0 0 1px transparent;
+  --shadow-1: 0 1px 2px rgba(26, 26, 23, .05), 0 1px 1px rgba(26, 26, 23, .03);
+  --shadow-2: 0 8px 24px -6px rgba(26, 26, 23, .14), 0 2px 6px -2px rgba(26, 26, 23, .06);
+  --shadow-3: 0 28px 64px -16px rgba(26, 26, 23, .30), 0 8px 20px -8px rgba(26, 26, 23, .12);
+  /* Set by prefers-contrast: more. Soft surfaces and tonal controls gain an outline. */
+  --contrast-outline: transparent;
+  --control-border: transparent;
+
+  /* 5 Type. Sizes are in rem, so the layout follows the browser's font size. */
+  --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --type-display: 650 1.75rem/2.125rem var(--font);
+  --type-title: 650 1.375rem/1.75rem var(--font);
+  --type-heading: 650 1.125rem/1.625rem var(--font);
+  --type-body: 400 1rem/1.5rem var(--font);
+  --type-body-dense: 400 .875rem/1.25rem var(--font);
+  --type-label: 600 .875rem/1.25rem var(--font);
+  --type-caption: 450 .75rem/1rem var(--font);
+  --tracking-display: -.025em;
+  --tracking-title: -.02em;
+  --tracking-heading: -.012em;
+
+  /* 6 Motion */
+  --motion-quick: 120ms;
+  --motion-standard: 200ms;
+  --motion-large: 320ms;
+  --motion-screen: 160ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --press-scale: .98;
+}
+
+/* 4.1 Colour, dark: the member's own choice */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #11110F;
+  --color-surface: #1B1B18;
+  --color-surface-sunken: #141412;
+  --color-surface-raised: #252521;
+  --color-fill: #2A2A26;
+  --color-fill-hover: #34342F;
+  --color-thumb: #45453F;
+  --color-border: #302F2B;
+  --color-border-strong: #7D796F;
+  --color-text: #F2F0EA;
+  --color-text-muted: #B5B1A6;
+  --color-primary: #A9A4FF;
+  --color-primary-hover: #BDB9FF;
+  --color-on-primary: #15142B;
+  --color-primary-soft: #28264D;
+  --color-primary-soft-text: #C7C4FF;
+  --color-warn-bg: #3A2E12;
+  --color-warn-text: #F2C46B;
+  --color-warn-fill: #E0AE3C;
+  --color-late-bg: #3D1C18;
+  --color-late-text: #FF9E8F;
+  --color-ok-bg: #17301F;
+  --color-ok-text: #8FD3A5;
+  --color-brand: #F2A53A;
+  --color-focus: #A9A4FF;
+  --chart-2: #F2A53A;
+  --av1-bg: #2D2A5C; --av1-fg: #C7C4FF;
+  --av2-bg: #123B38; --av2-fg: #8ADAD3;
+  --av3-bg: #3D3010; --av3-fg: #EBC873;
+  --av4-bg: #40213C; --av4-fg: #EBB5E4;
+  --av5-bg: #23323F; --av5-fg: #B5CCE2;
+  --bar-bg: rgba(17, 17, 15, .78);
+  --scrim: rgba(0, 0, 0, .6);
+  /* Level 1 in dark: a faint highlight on the top edge instead of a soft shadow. */
+  --hairline: inset 0 1px 0 rgba(255, 255, 255, .05);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-2: 0 10px 28px -8px rgba(0, 0, 0, .6);
+  --shadow-3: 0 28px 64px -16px rgba(0, 0, 0, .8);
+}
+
+/* 4.1 Colour, dark: the system setting, unless the member fixed light */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-bg: #11110F;
+    --color-surface: #1B1B18;
+    --color-surface-sunken: #141412;
+    --color-surface-raised: #252521;
+    --color-fill: #2A2A26;
+    --color-fill-hover: #34342F;
+    --color-thumb: #45453F;
+    --color-border: #302F2B;
+    --color-border-strong: #7D796F;
+    --color-text: #F2F0EA;
+    --color-text-muted: #B5B1A6;
+    --color-primary: #A9A4FF;
+    --color-primary-hover: #BDB9FF;
+    --color-on-primary: #15142B;
+    --color-primary-soft: #28264D;
+    --color-primary-soft-text: #C7C4FF;
+    --color-warn-bg: #3A2E12;
+    --color-warn-text: #F2C46B;
+    --color-warn-fill: #E0AE3C;
+    --color-late-bg: #3D1C18;
+    --color-late-text: #FF9E8F;
+    --color-ok-bg: #17301F;
+    --color-ok-text: #8FD3A5;
+    --color-brand: #F2A53A;
+    --color-focus: #A9A4FF;
+    --chart-2: #F2A53A;
+    --av1-bg: #2D2A5C; --av1-fg: #C7C4FF;
+    --av2-bg: #123B38; --av2-fg: #8ADAD3;
+    --av3-bg: #3D3010; --av3-fg: #EBC873;
+    --av4-bg: #40213C; --av4-fg: #EBB5E4;
+    --av5-bg: #23323F; --av5-fg: #B5CCE2;
+    --bar-bg: rgba(17, 17, 15, .78);
+    --scrim: rgba(0, 0, 0, .6);
+    /* Level 1 in dark: a faint highlight on the top edge instead of a soft shadow. */
+    --hairline: inset 0 1px 0 rgba(255, 255, 255, .05);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+    --shadow-2: 0 10px 28px -8px rgba(0, 0, 0, .6);
+    --shadow-3: 0 28px 64px -16px rgba(0, 0, 0, .8);
+  }
+}
+
+/* 4.2: stronger borders, a border on tonal buttons, solid bars, no soft backgrounds behind text. */
+@media (prefers-contrast: more) {
+  :root, :root[data-theme] {
+    --color-border: var(--color-border-strong);
+    --bar-bg: var(--color-bg);
+    --color-primary-soft: var(--color-surface);
+    --color-warn-bg: var(--color-surface);
+    --color-late-bg: var(--color-surface);
+    --color-ok-bg: var(--color-surface);
+    --contrast-outline: currentColor;
+    --control-border: var(--color-border-strong);
+  }
+}
+
+/* 3.3: the translucent bars are solid when the member asks for less transparency. */
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme] { --bar-bg: var(--color-bg); }
+}

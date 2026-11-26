@@ -1,0 +1,273 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 984" role="img" aria-labelledby="title desc"
+     font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <title id="title">How Balto works</title>
+  <desc id="desc">Balto tracks who holds each merge request, reminds that one person on a clock set by the team, and gives reviewers, authors and the team one screen each.</desc>
+
+  <style>
+    .bg { fill: #F5F4EF; }
+    .card { fill: #FFFFFF; stroke: #E3E1D8; stroke-width: 1; }
+    .sub { fill: #F5F4EF; }
+    .ink { fill: #1A1A17; }
+    .muted { fill: #6A6961; }
+    .on { fill: #FFFFFF; }
+    .on-ink { fill: #FFFFFF; }
+    .f-ink { fill: #1A1A17; }
+    .f-rev { fill: #4F46E5; }
+    .f-auth { fill: #0E8F7E; }
+    .f-pipe { fill: #A19F94; }
+    .f-none { fill: #E5484D; }
+    .f-none-soft { fill: #FBDADB; }
+    .f-card { fill: #FFFFFF; }
+    .t-rev { fill: #4338CA; }
+    .t-auth { fill: #0B7567; }
+    .t-none { fill: #C62A2F; }
+    .s-line { stroke: #E3E1D8; }
+    .s-muted { stroke: #A19F94; }
+    .s-rev { stroke: #4F46E5; }
+    .s-none { stroke: #E5484D; }
+    .s-card { stroke: #FFFFFF; }
+    .s-ink { stroke: #1A1A17; }
+    .pill-none { fill: #FBDADB; }
+    .glow-stop { stop-color: #4F46E5; }
+    .h1 { font-size: 34px; font-weight: 680; letter-spacing: -0.02em; }
+    .h2 { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+    .h3 { font-size: 15px; font-weight: 650; }
+    .lead { font-size: 16px; }
+    .body { font-size: 13px; }
+    .strong { font-size: 14px; font-weight: 650; }
+    .small { font-size: 12px; }
+    .label { font-size: 13px; font-weight: 600; }
+    .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: 0.14em; }
+    .num { font-size: 13px; font-weight: 700; }
+  </style>
+
+  <defs>
+    <radialGradient id="glow" cx="1120" cy="20" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" class="glow-stop" stop-opacity="0.16"/>
+      <stop offset="1" class="glow-stop" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" class="f-none-soft"/>
+      <rect width="3" height="8" class="f-none"/>
+    </pattern>
+    <clipPath id="barclip">
+      <rect x="80" y="268" width="1050" height="48" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="984" class="bg"/>
+  <rect width="1280" height="984" fill="url(#glow)"/>
+
+  <!-- Header -->
+  <g transform="translate(40,32) scale(0.3)">
+    <rect width="120" height="120" rx="28" fill="#4F46E5"/>
+    <path d="M26 20 L50 40 L60 37 L70 40 L94 20 L99 60 L80 90 L60 102 L40 90 L21 60 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M26 20 L50 40 L60 37 L70 40 L94 20 L98 52 L80 47 L67 52 L62 72 L58 72 L53 52 L40 47 L22 52 Z" fill="#A9A4FF" stroke="#A9A4FF" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M32 30 L44 40 L33 46 Z" fill="#4F46E5"/>
+    <path d="M88 30 L76 40 L87 46 Z" fill="#4F46E5"/>
+    <ellipse cx="45" cy="62" rx="4" ry="4.5" fill="#1A1A17"/>
+    <ellipse cx="75" cy="62" rx="4" ry="4.5" fill="#1A1A17"/>
+    <path d="M53 80 Q60 76 67 80 Q66 88 60 90 Q54 88 53 80 Z" fill="#1A1A17"/>
+  </g>
+  <text x="88" y="55" class="eyebrow t-rev">BALTO · HOW IT WORKS</text>
+  <text x="40" y="102" class="h1 ink">Every merge request has one named holder</text>
+  <text x="40" y="134" class="lead muted">Balto reads GitLab, works out whose move it is, and tells that one person at a sensible time.</text>
+
+  <rect x="884" y="42" width="160" height="30" rx="15" class="card"/>
+  <text x="964" y="62" text-anchor="middle" class="small ink">Reads GitLab and Jira</text>
+  <rect x="1054" y="42" width="186" height="30" rx="15" class="card"/>
+  <text x="1147" y="62" text-anchor="middle" class="small ink">Notifies by push and chat</text>
+
+  <!-- Panel 1: timeline -->
+  <rect x="40" y="160" width="1200" height="244" rx="20" class="card"/>
+  <circle cx="76" cy="195" r="14" class="f-ink"/>
+  <text x="76" y="199.500" text-anchor="middle" class="num on-ink">1</text>
+  <text x="102" y="201" class="h2 ink">It tracks whose move it is</text>
+  <text x="1200" y="200" text-anchor="end" class="body muted">Naming one person cut review time by 11.6% · Meta, randomized trial</text>
+
+  <!-- event ticks -->
+  <g class="s-muted" stroke-width="1.5">
+    <line x1="88" y1="250" x2="88" y2="266"/>
+    <line x1="220" y1="250" x2="220" y2="266"/>
+    <line x1="380" y1="250" x2="380" y2="266"/>
+    <line x1="730" y1="250" x2="730" y2="266"/>
+    <line x1="870" y1="250" x2="870" y2="266"/>
+    <line x1="1020" y1="250" x2="1020" y2="266"/>
+    <line x1="1130" y1="250" x2="1130" y2="266"/>
+  </g>
+  <line x1="430" y1="250" x2="430" y2="266" class="s-rev" stroke-width="2"/>
+  <text x="88" y="242" class="small muted">Marked ready</text>
+  <text x="220" y="242" class="small muted">AI: 3 findings</text>
+  <text x="376" y="242" text-anchor="end" class="small muted">Answered</text>
+  <text x="430" y="242" class="label t-rev">Balto names Ana</text>
+  <text x="730" y="242" class="small muted">Changes requested</text>
+  <text x="870" y="242" class="small muted">Handed back</text>
+  <text x="1020" y="242" class="small muted">Approved</text>
+  <text x="1130" y="242" class="small muted">Merged</text>
+
+  <!-- the bar -->
+  <g clip-path="url(#barclip)">
+    <rect x="80" y="268" width="140" height="48" class="f-pipe"/>
+    <rect x="220" y="268" width="160" height="48" class="f-auth"/>
+    <rect x="380" y="268" width="50" height="48" fill="url(#hatch)"/>
+    <rect x="430" y="268" width="300" height="48" class="f-rev"/>
+    <rect x="730" y="268" width="140" height="48" class="f-auth"/>
+    <rect x="870" y="268" width="150" height="48" class="f-rev"/>
+    <rect x="1020" y="268" width="110" height="48" class="f-auth"/>
+    <g class="s-card" stroke-width="3">
+      <line x1="220" y1="268" x2="220" y2="316"/>
+      <line x1="380" y1="268" x2="380" y2="316"/>
+      <line x1="430" y1="268" x2="430" y2="316"/>
+      <line x1="730" y1="268" x2="730" y2="316"/>
+      <line x1="870" y1="268" x2="870" y2="316"/>
+      <line x1="1020" y1="268" x2="1020" y2="316"/>
+    </g>
+  </g>
+  <text x="150" y="297" text-anchor="middle" class="label on">Checks</text>
+  <text x="300" y="297" text-anchor="middle" class="label on">Author · Sam</text>
+  <text x="580" y="297" text-anchor="middle" class="label on">Reviewer · Ana</text>
+  <text x="800" y="297" text-anchor="middle" class="label on">Author · Sam</text>
+  <text x="945" y="297" text-anchor="middle" class="label on">Reviewer · Ana</text>
+  <text x="1075" y="297" text-anchor="middle" class="label on">Author</text>
+
+  <!-- merged cap -->
+  <circle cx="1170" cy="292" r="20" class="f-ink"/>
+  <path d="M1161 292.5 l6.5 6.5 l12 -13" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="s-card"/>
+
+  <!-- durations -->
+  <text x="150" y="338" text-anchor="middle" class="small muted">8 min</text>
+  <text x="300" y="338" text-anchor="middle" class="small muted">12 min</text>
+  <text x="405" y="338" text-anchor="middle" class="small t-none" font-weight="600">nobody · 5 min</text>
+  <text x="580" y="338" text-anchor="middle" class="small muted">2 h 40 min · round 1</text>
+  <text x="800" y="338" text-anchor="middle" class="small muted">35 min</text>
+  <text x="945" y="338" text-anchor="middle" class="small muted">20 min · round 2</text>
+  <text x="1075" y="338" text-anchor="middle" class="small muted">ready to merge</text>
+
+  <line x1="80" y1="358" x2="1200" y2="358" class="s-line" stroke-width="1"/>
+  <text x="80" y="382" class="body muted">A person is asked only after the author has answered the AI findings: shown to reviewers, AI output slowed reviews by 5.5% (Meta, randomized trial).</text>
+
+  <!-- Panel 2: reminder clock -->
+  <rect x="40" y="424" width="1200" height="230" rx="20" class="card"/>
+  <circle cx="76" cy="459" r="14" class="f-ink"/>
+  <text x="76" y="463.500" text-anchor="middle" class="num on-ink">2</text>
+  <text x="102" y="465" class="h2 ink">It reminds one person, on a clock</text>
+  <text x="1200" y="464" text-anchor="end" class="body muted">One reminder to the blocker cut resolution time by 60% · Microsoft, randomized trial</text>
+
+  <line x1="96" y1="540" x2="616" y2="540" class="s-rev" stroke-width="6" stroke-linecap="round"/>
+  <line x1="616" y1="540" x2="856" y2="540" class="s-none" stroke-width="6" stroke-linecap="round"/>
+  <line x1="872" y1="540" x2="1200" y2="540" class="s-muted" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>
+
+  <circle cx="96" cy="540" r="10" class="f-rev"/>
+  <circle cx="356" cy="540" r="9" class="f-card s-rev" stroke-width="4"/>
+  <circle cx="616" cy="540" r="10" class="f-none"/>
+  <circle cx="856" cy="540" r="9" class="f-card s-none" stroke-width="4"/>
+  <circle cx="1056" cy="540" r="9" class="f-card s-muted" stroke-width="3"/>
+
+  <text x="86" y="514" class="small muted" font-weight="600">0 h</text>
+  <text x="346" y="514" class="small muted" font-weight="600">2 h · halfway</text>
+  <text x="606" y="514" class="small t-none" font-weight="600">4 h · target</text>
+  <text x="846" y="514" class="small t-none" font-weight="600">6 h · target + buffer</text>
+  <text x="1046" y="514" class="small muted" font-weight="600">Every day</text>
+
+  <text x="86" y="576" class="strong ink">Reviewer assigned</text>
+  <text x="86" y="597" class="body muted">One notification to Ana,</text>
+  <text x="86" y="615" class="body muted">at her next working moment</text>
+
+  <text x="346" y="576" class="strong ink">Halfway</text>
+  <text x="346" y="597" class="body muted">Highlighted in her queue.</text>
+  <text x="346" y="615" class="body muted">No ping.</text>
+
+  <text x="606" y="576" class="strong ink">Target missed</text>
+  <text x="606" y="597" class="body muted">One reminder to whoever</text>
+  <text x="606" y="615" class="body muted">holds it: reviewer or author</text>
+
+  <text x="846" y="576" class="strong ink">Still waiting</text>
+  <text x="846" y="597" class="body muted">The author can reassign</text>
+  <text x="846" y="615" class="body muted">to Ben in one tap</text>
+
+  <text x="1046" y="576" class="strong ink">Team digest</text>
+  <text x="1046" y="597" class="body muted">Oldest waiting MRs</text>
+  <text x="1046" y="615" class="body muted">first, with holders</text>
+
+  <!-- Panel 3: screens -->
+  <circle cx="76" cy="689" r="14" class="f-ink"/>
+  <text x="76" y="693.500" text-anchor="middle" class="num on-ink">3</text>
+  <text x="102" y="695" class="h2 ink">Each person gets one screen with one next action</text>
+  <text x="1240" y="694" text-anchor="end" class="body muted">Serving the next review raised reviews done by 17% · Meta</text>
+
+  <!-- Card A: reviewer -->
+  <rect x="40" y="714" width="386" height="214" rx="20" class="card"/>
+  <text x="64" y="746" class="eyebrow t-rev">REVIEWER</text>
+  <text x="64" y="770" class="h3 ink">Queue, sorted by time left</text>
+  <rect x="64" y="786" width="338" height="26" rx="8" class="sub"/>
+  <text x="76" y="803.500" class="body ink">!482 Retry webhook delivery</text>
+  <rect x="312" y="790" width="84" height="18" rx="9" class="pill-none"/>
+  <text x="354" y="803" text-anchor="middle" class="small t-none" font-weight="600">40 min left</text>
+  <rect x="64" y="818" width="338" height="26" rx="8" class="sub"/>
+  <text x="76" y="835.500" class="body ink">!479 Add rate limiter</text>
+  <text x="390" y="835" text-anchor="end" class="small muted">2 h left</text>
+  <rect x="64" y="850" width="338" height="26" rx="8" class="sub"/>
+  <text x="76" y="867.500" class="body ink">!485 Update the runbook</text>
+  <text x="390" y="867" text-anchor="end" class="small muted">3 h left</text>
+
+  <rect x="64" y="888" width="126" height="28" rx="14" class="f-ink"/>
+  <text x="127" y="906.500" text-anchor="middle" class="small on-ink" font-weight="600">Review in GitLab</text>
+  <rect x="198" y="888.500" width="124" height="27" rx="13.500" fill="none" class="s-muted"/>
+  <text x="260" y="906.500" text-anchor="middle" class="small ink">Commit to a time</text>
+  <rect x="330" y="888.500" width="72" height="27" rx="13.500" fill="none" class="s-muted"/>
+  <text x="366" y="906.500" text-anchor="middle" class="small ink">Hand off</text>
+
+  <!-- Card B: author -->
+  <rect x="447" y="714" width="386" height="214" rx="20" class="card"/>
+  <text x="471" y="746" class="eyebrow t-auth">AUTHOR</text>
+  <text x="471" y="770" class="h3 ink">My MRs: who holds each one</text>
+  <rect x="471" y="786" width="338" height="26" rx="8" class="sub"/>
+  <text x="483" y="803.500" class="body ink">!482 Retry webhook delivery</text>
+  <text x="797" y="803" text-anchor="end" class="small t-none" font-weight="600">Ana · 4 h 20 min</text>
+  <rect x="471" y="818" width="338" height="26" rx="8" class="sub"/>
+  <text x="483" y="835.500" class="body ink">!480 Cache invalidation</text>
+  <text x="797" y="835" text-anchor="end" class="small t-auth" font-weight="600">You · 3 threads</text>
+  <rect x="471" y="850" width="338" height="26" rx="8" class="sub"/>
+  <text x="483" y="867.500" class="body ink">!477 Split the billing job</text>
+  <text x="797" y="867" text-anchor="end" class="small muted">Ready to merge</text>
+
+  <rect x="471" y="888" width="96" height="28" rx="14" class="f-ink"/>
+  <text x="519" y="906.500" text-anchor="middle" class="small on-ink" font-weight="600">Nudge Ana</text>
+  <rect x="575" y="888.500" width="128" height="27" rx="13.500" fill="none" class="s-muted"/>
+  <text x="639" y="906.500" text-anchor="middle" class="small ink">Reassign to Ben</text>
+  <rect x="711" y="888.500" width="98" height="27" rx="13.500" fill="none" class="s-muted"/>
+  <text x="760" y="906.500" text-anchor="middle" class="small ink">Mark urgent</text>
+
+  <!-- Card C: team -->
+  <rect x="854" y="714" width="386" height="214" rx="20" class="card"/>
+  <text x="878" y="746" class="eyebrow muted">TEAM</text>
+  <text x="878" y="770" class="h3 ink">Insights: the slow tail, not the average</text>
+
+  <g class="f-pipe">
+    <rect x="878" y="806" width="16" height="70" rx="3"/>
+    <rect x="902" y="818" width="16" height="58" rx="3"/>
+    <rect x="926" y="832" width="16" height="44" rx="3"/>
+    <rect x="950" y="844" width="16" height="32" rx="3"/>
+    <rect x="974" y="852" width="16" height="24" rx="3"/>
+    <rect x="998" y="859" width="16" height="17" rx="3"/>
+    <rect x="1022" y="864" width="16" height="12" rx="3"/>
+    <rect x="1046" y="867" width="16" height="9" rx="3"/>
+  </g>
+  <g class="f-none">
+    <rect x="1078" y="869" width="16" height="7" rx="3"/>
+    <rect x="1102" y="870" width="16" height="6" rx="3"/>
+    <rect x="1126" y="870" width="16" height="6" rx="3"/>
+    <rect x="1150" y="871" width="16" height="5" rx="3"/>
+    <rect x="1174" y="871" width="16" height="5" rx="3"/>
+    <rect x="1198" y="872" width="16" height="4" rx="3"/>
+  </g>
+  <line x1="878" y1="877" x2="1216" y2="877" class="s-line" stroke-width="1.500"/>
+  <line x1="1070" y1="800" x2="1070" y2="877" class="s-none" stroke-width="1.500" stroke-dasharray="3 4"/>
+  <text x="1078" y="812" class="small t-none" font-weight="600">over 24 working hours</text>
+  <text x="1078" y="830" class="small muted">the waits people feel</text>
+  <text x="878" y="906" class="small muted">Team numbers only. No rankings. Personal data stays private.</text>
+
+  <!-- Footer -->
+  <text x="640" y="962" text-anchor="middle" class="body muted">Trial results predate AI agents; Balto measures whether they hold for this team   ·   Balto never approves or merges   ·   Web, iOS and Android</text>
+</svg>

@@ -1,0 +1,410 @@
+/* The shell fills the window and scrolls its main column. The app content area (body)
+   is the query container "app", which also contains fixed-position descendants, so the
+   bottom bar is positioned inside this frame, not with position: fixed.
+
+   Compact first: a top bar, the content, and a bottom bar. */
+.shell {
+  --bar-height: calc(64px + env(safe-area-inset-bottom));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "brand"
+    "main";
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.skip {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 50;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  font: var(--type-label);
+  box-shadow: var(--shadow-2);
+  transform: translateY(-200%);
+}
+.skip:focus { transform: none; }
+
+/* Top bar in Compact; the head of the rail and of the sidebar from Medium on. */
+.brandBar {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: 6px var(--space-4);
+  padding-top: calc(6px + env(safe-area-inset-top));
+  min-width: 0;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  font: 650 1.0625rem/1.5rem var(--font);
+  letter-spacing: -.015em;
+}
+.logo { display: block; width: 28px; height: 28px; border-radius: 8px; flex: none; }
+.teamName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-body-dense);
+  color: var(--color-text-muted);
+}
+.me { flex: none; display: inline-flex; }
+
+/* Bottom bar: translucent, content scrolls under it, above the safe area. */
+.nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 6px var(--space-2) calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nav { background: var(--color-bg); }
+}
+.navList {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.navSecondary { display: none; }
+.navItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: 550 .6875rem/.875rem var(--font);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.navIcon {
+  box-sizing: content-box;
+  flex: none;
+  padding: 4px 18px;
+  border-radius: var(--radius-full);
+  transition: background var(--motion-standard) var(--ease-out), color var(--motion-quick);
+}
+.navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navItem:hover .navIcon { background: var(--color-fill); }
+/* The active destination: a pill behind its icon and a stronger label. */
+.navItem[aria-current="page"], .navItem[data-current] { color: var(--color-text); font-weight: 650; }
+.navItem[aria-current="page"] .navIcon, .navItem[data-current] .navIcon {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-soft-text);
+  box-shadow: inset 0 0 0 1px var(--contrast-outline);
+}
+.count {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 8px);
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font: 650 .625rem/1rem var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+
+.foot { display: none; }
+
+.mainColumn {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--bar-height);
+  scroll-padding-bottom: var(--bar-height);
+}
+.banner { flex: none; padding: var(--space-2) var(--page-gutter, var(--space-4)) 0; }
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--page-gutter, var(--space-4)) var(--space-6);
+}
+.main:focus { outline: none; }
+
+/* Rows of the "More" sheet */
+.moreItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: 500 .9375rem/1.25rem var(--font);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.moreItem:hover { background: color-mix(in srgb, var(--color-text) 3.5%, transparent); }
+.moreItem:focus-visible { outline-offset: -2px; border-radius: var(--radius-control); }
+.moreItem[aria-current="page"] { color: var(--color-primary-soft-text); background: var(--color-primary-soft); font-weight: 650; }
+.moreItem .count { position: static; margin-left: auto; box-shadow: none; min-width: 22px; padding: 0 7px; font-size: .75rem; line-height: 1.25rem; border-radius: var(--radius-full); }
+.moreLabel { flex: 1; min-width: 0; }
+.whoText { display: flex; flex-direction: column; min-width: 0; }
+.whoName { font: 600 .875rem/1.125rem var(--font); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whoTeam { font: var(--type-caption); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Medium: a rail on the left, 84 px, icons over short labels ---------- */
+@container app (min-width: 600px) {
+  .shell {
+    --bar-height: 0px;
+    grid-template-columns: var(--width-rail) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand main"
+      "nav   main"
+      "foot  main";
+  }
+  .brandBar { justify-content: center; padding: var(--space-3) var(--space-2) var(--space-2); }
+  .wordmark, .teamName, .me { display: none; }
+  .nav {
+    grid-area: nav;
+    position: static;
+    padding: 0 var(--space-2);
+    border: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    overflow-y: auto;
+  }
+  .navList { display: flex; flex-direction: column; gap: 2px; }
+  .navSecondary { display: block; }
+  .navMore { display: none; }
+  .navItem { min-height: 56px; padding: 6px 2px; }
+  .navIcon { padding: 4px 16px; }
+  .foot {
+    grid-area: foot;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-2);
+  }
+  .foot .whoText { display: none; }
+  .signOut {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--color-text-muted);
+    font: 550 .6875rem/.875rem var(--font);
+    cursor: pointer;
+  }
+  .signOut:hover { background: var(--color-fill); color: var(--color-text); }
+  .main { padding-top: var(--space-6); }
+  .banner { padding-top: var(--space-3); }
+}
+
+/* ---------- Expanded and Wide: a sidebar of 240 px on the page background ---------- */
+@container app (min-width: 1024px) {
+  .shell { grid-template-columns: var(--width-sidebar) minmax(0, 1fr); }
+  .brandBar { justify-content: flex-start; padding: var(--space-4) var(--space-3) var(--space-3) 20px; }
+  .wordmark { display: inline; }
+  .nav { padding: 0 var(--space-3); }
+  .navItem {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    min-height: 38px;
+    padding: 0 10px;
+    font: 550 .875rem/1.25rem var(--font);
+    text-align: left;
+    transition: background var(--motion-quick), color var(--motion-quick);
+  }
+  .navIcon { width: 20px; height: 20px; padding: 0; border-radius: 0; }
+  .navItem:hover { background: var(--color-fill); color: var(--color-text); }
+  .navItem:hover .navIcon { background: none; }
+  /* The active destination is a raised surface. */
+  .navItem[aria-current="page"] {
+    background: var(--color-surface);
+    font-weight: 600;
+    box-shadow: var(--shadow-1), inset 0 0 0 1px var(--color-border);
+  }
+  .navItem[aria-current="page"] .navIcon { background: none; color: var(--color-primary); box-shadow: none; }
+  .count {
+    position: static;
+    margin-left: auto;
+    min-width: 22px;
+    padding: 0 7px;
+    border-radius: var(--radius-full);
+    background: var(--color-primary-soft);
+    color: var(--color-primary-soft-text);
+    font: 650 .75rem/1.25rem var(--font);
+    box-shadow: inset 0 0 0 1px var(--contrast-outline);
+  }
+  /* A hairline before Team, as in the wireframe. */
+  .navSecondary:nth-child(5) { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
+  .foot { align-items: stretch; padding: var(--space-3); }
+  .who { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; padding: 0 10px; min-width: 0; }
+  .foot .whoText { display: flex; }
+  .signOut {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    min-height: 38px;
+    padding: 0 10px;
+    font: 550 .875rem/1.25rem var(--font);
+  }
+  .main { padding-top: var(--space-12); }
+}
+
+/* ---------- Without container queries: the same by the width of the window ---------- */
+@supports not (container-type: inline-size) {
+  @media (min-width: 600px) {
+    .shell {
+      --bar-height: 0px;
+      grid-template-columns: var(--width-rail) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "brand main"
+        "nav   main"
+        "foot  main";
+    }
+    .brandBar { justify-content: center; padding: var(--space-3) var(--space-2) var(--space-2); }
+    .wordmark, .teamName, .me { display: none; }
+    .nav {
+      grid-area: nav;
+      position: static;
+      padding: 0 var(--space-2);
+      border: 0;
+      background: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      overflow-y: auto;
+    }
+    .navList { display: flex; flex-direction: column; gap: 2px; }
+    .navSecondary { display: block; }
+    .navMore { display: none; }
+    .navItem { min-height: 56px; padding: 6px 2px; }
+    .navIcon { padding: 4px 16px; }
+    .foot {
+      grid-area: foot;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-3) var(--space-2);
+    }
+    .foot .whoText { display: none; }
+    .signOut {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      width: 100%;
+      min-height: 44px;
+      border: 0;
+      border-radius: var(--radius-control);
+      background: none;
+      color: var(--color-text-muted);
+      font: 550 .6875rem/.875rem var(--font);
+      cursor: pointer;
+    }
+    .signOut:hover { background: var(--color-fill); color: var(--color-text); }
+    .main { padding-top: var(--space-6); }
+    .banner { padding-top: var(--space-3); }
+  }
+  @media (min-width: 1024px) {
+    .shell { grid-template-columns: var(--width-sidebar) minmax(0, 1fr); }
+    .brandBar { justify-content: flex-start; padding: var(--space-4) var(--space-3) var(--space-3) 20px; }
+    .wordmark { display: inline; }
+    .nav { padding: 0 var(--space-3); }
+    .navItem {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: var(--space-3);
+      min-height: 38px;
+      padding: 0 10px;
+      font: 550 .875rem/1.25rem var(--font);
+      text-align: left;
+    }
+    .navIcon { width: 20px; height: 20px; padding: 0; border-radius: 0; }
+    .navItem:hover { background: var(--color-fill); color: var(--color-text); }
+    .navItem:hover .navIcon { background: none; }
+    .navItem[aria-current="page"] {
+      background: var(--color-surface);
+      font-weight: 600;
+      box-shadow: var(--shadow-1), inset 0 0 0 1px var(--color-border);
+    }
+    .navItem[aria-current="page"] .navIcon { background: none; color: var(--color-primary); box-shadow: none; }
+    .count {
+      position: static;
+      margin-left: auto;
+      min-width: 22px;
+      padding: 0 7px;
+      border-radius: var(--radius-full);
+      background: var(--color-primary-soft);
+      color: var(--color-primary-soft-text);
+      font: 650 .75rem/1.25rem var(--font);
+      box-shadow: inset 0 0 0 1px var(--contrast-outline);
+    }
+    .navSecondary:nth-child(5) { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
+    .foot { align-items: stretch; padding: var(--space-3); }
+    .who { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; padding: 0 10px; min-width: 0; }
+    .foot .whoText { display: flex; }
+    .signOut {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: var(--space-3);
+      min-height: 38px;
+      padding: 0 10px;
+      font: 550 .875rem/1.25rem var(--font);
+    }
+    .main { padding-top: var(--space-12); }
+  }
+}
+
+/* The avatar and the member block open the availability sheet (UC-12 A2). */
+button.me { border: 0; padding: 0; background: transparent; border-radius: var(--radius-full); cursor: pointer; }
+.whoButton { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
+.whoButton:hover { background: var(--color-fill); }

@@ -1,0 +1,50 @@
+/* T1 and T2: one column on a phone; from Expanded the calendar and its side panel sit side by side. */
+.columns { display: grid; gap: var(--space-4); }
+.muted { color: var(--color-text-muted); font: var(--type-body-dense); }
+.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.weekdays { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; border: 0; }
+.weekdays legend { font: var(--type-label); margin-bottom: var(--space-1); }
+.chipRemove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 var(--space-1);
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* T2: a list of days under 600 px, a table from there on. */
+.dayList { display: block; }
+.table { display: none; }
+.dayList > li + li { border-top: 1px solid var(--color-border); }
+.dayList > li { padding: var(--space-3) var(--space-4); }
+.dayHead { display: flex; gap: var(--space-2); align-items: baseline; font: var(--type-label); }
+.warn { color: var(--color-warn-text); }
+
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font: var(--type-body-dense); }
+.table th, .table td { padding: var(--space-2); border-bottom: 1px solid var(--color-border); text-align: center; white-space: nowrap; }
+.table th[scope='row'] { text-align: left; font-weight: 600; }
+.cell_time_off { background: var(--color-warn-bg); color: var(--color-warn-text); }
+.cell_part_time_off { background: linear-gradient(90deg, var(--color-warn-bg) 50%, transparent 50%); color: var(--color-warn-text); }
+.cell_holiday { background: var(--color-primary-soft); color: var(--color-primary-soft-text); }
+.cell_not_working { background: var(--color-surface-sunken); color: var(--color-text-muted); }
+.few { background: var(--color-warn-bg); color: var(--color-warn-text); font-weight: 600; }
+
+@container app (min-width: 600px) {
+  .dayList { display: none; }
+  .table { display: table; }
+}
+@container app (min-width: 1024px) {
+  .columns { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+}
+@supports not (container-type: inline-size) {
+  @media (min-width: 600px) {
+    .dayList { display: none; }
+    .table { display: table; }
+  }
+  @media (min-width: 1024px) {
+    .columns { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+  }
+}

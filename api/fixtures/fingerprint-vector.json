@@ -1,0 +1,54 @@
+{
+  "about": "One observation and its fingerprint. The backend (intake.ts) and the extension (sync/fingerprint.ts) must both give this value; see their tests.",
+  "observation": {
+    "gitlabUrl": "https://gitlab.company.com",
+    "projectPath": "payments/api",
+    "iid": 7,
+    "webUrl": "https://gitlab.company.com/payments/api/-/merge_requests/7",
+    "title": "PAY-123 Retry failed payouts",
+    "state": "opened",
+    "draft": false,
+    "author": {
+      "username": "teo",
+      "name": "Teo Admin",
+      "isBot": false
+    },
+    "assignees": [],
+    "reviewers": [],
+    "approvedBy": [],
+    "approvalsStillRequired": 1,
+    "pipeline": "success",
+    "hasConflicts": false,
+    "labels": [
+      "Zebra",
+      "apple",
+      "Ärger"
+    ],
+    "sourceBranch": "pay-123-retry",
+    "targetBranch": "main",
+    "changedLines": 120,
+    "changedPaths": null,
+    "jiraKeys": [
+      "PAY-123"
+    ],
+    "jiraUrl": null,
+    "aiFindings": null,
+    "hasEvidenceBlock": true,
+    "activity": [
+      {
+        "kind": "review_requested",
+        "actor": {
+          "username": "teo",
+          "name": "teo",
+          "isBot": false
+        },
+        "at": "2026-11-23T08:00:00.000Z"
+      }
+    ],
+    "gitlabUpdatedAt": "2026-11-23T08:55:00.000Z",
+    "trigger": "page_open",
+    "readerVersion": "1.0.0",
+    "gitlabVersion": "18.5"
+  },
+  "fingerprint": "e91a5f2872601190d5c8f8d9524a93a0"
+}

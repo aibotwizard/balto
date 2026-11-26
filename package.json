@@ -1,0 +1,34 @@
+{
+  "name": "balto",
+  "private": true,
+  "description": "Balto: every merge request has one named person whose move it is",
+  "scripts": {
+    "setup": "npm install && npm --prefix backend install && npm --prefix app install && npx playwright install chromium",
+    "generate": "node scripts/generate-api.mjs",
+    "generate:check": "node scripts/generate-api.mjs --check",
+    "typecheck": "tsc -p backend --noEmit && tsc -p app --noEmit && tsc -p e2e --noEmit && tsc -p extension/tsconfig.test.json",
+    "lint": "eslint .",
+    "test:unit": "vitest run --root backend && vitest run --root app && vitest run --root extension",
+    "test:uc": "bash scripts/test-uc.sh",
+    "build": "npm --prefix backend run build && npm --prefix app run build && npm --prefix extension run build",
+    "test:e2e": "bash scripts/test-e2e.sh",
+    "uc:coverage": "node scripts/uc-coverage.mjs",
+    "verify": "bash scripts/verify.sh",
+    "dev": "npm run build && node backend/lib/dev_server.js",
+    "emulators": "npm run build && firebase emulators:start --project demo-balto",
+    "deploy": "bash deploy/deploy.sh",
+    "deploy:fast": "bash deploy/deploy.sh --skip-verify"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.5",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.15.0",
+    "jsdom": "^29.1.1",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^5.1.1",
+    "yaml": "^2.9.1"
+  }
+}

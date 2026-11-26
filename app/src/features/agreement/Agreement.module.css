@@ -1,0 +1,53 @@
+/* S6: one column on a phone; from Expanded the values and the preview sit side by side,
+   and the preview stays in view while the values scroll. */
+.columns { display: grid; gap: var(--space-4); }
+.section + .section { margin-top: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--color-border); }
+.sectionTitle { font: var(--type-label); color: var(--color-text-muted); margin-bottom: var(--space-3); }
+.fields { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.note { font: var(--type-body-dense); color: var(--color-text-muted); max-width: var(--width-reading); }
+.optional { display: grid; gap: var(--space-2); }
+
+/* The agreement as a member reads it: a label and its value per row. */
+.values { margin: 0; }
+.values > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+.values > div + div { border-top: 1px solid var(--color-border); }
+.values dt { color: var(--color-text-muted); font: var(--type-body-dense); }
+.values dd { margin: 0; font: var(--type-label); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The preview: a number, its meter, and the same number for the version in force. */
+.figure { display: grid; gap: var(--space-1); }
+.figure + .figure { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.figureValue { font: var(--type-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
+.figureText { font: var(--type-body-dense); }
+.figureNow { font: var(--type-caption); color: var(--color-text-muted); }
+.meter { position: relative; height: 8px; margin: var(--space-1) 0; border-radius: var(--radius-full); background: var(--color-fill); }
+.meterBar { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); transition: width var(--motion-standard) var(--ease-out); }
+/* The version in force, as a tick on the same scale. Its words stand under the meter. */
+.meterNow { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--color-text); }
+.changes { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); font: var(--type-body-dense); }
+.changes li { display: flex; gap: var(--space-2); }
+.changes li::before { content: "•"; color: var(--color-text-muted); }
+.previewFoot { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); display: grid; gap: var(--space-3); }
+.subheading { font: var(--type-label); }
+.saving { font: var(--type-caption); color: var(--color-text-muted); min-height: 1rem; }
+
+.version + .version { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.versionHead { font: var(--type-label); }
+.versionMeta { font: var(--type-caption); color: var(--color-text-muted); margin-bottom: var(--space-2); }
+
+@container app (min-width: 600px) {
+  .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container app (min-width: 1024px) {
+  .columns { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+  .aside { position: sticky; top: var(--space-4); }
+}
+@supports not (container-type: inline-size) {
+  @media (min-width: 600px) {
+    .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1024px) {
+    .columns { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+    .aside { position: sticky; top: var(--space-4); }
+  }
+}

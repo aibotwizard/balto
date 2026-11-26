@@ -1,0 +1,131 @@
+/* Reset and page defaults. Source: docs/ux/foundations.md, sections 3, 5, 6 and 11. */
+
+/* Inter, SIL Open Font License 1.1: see /fonts/Inter-LICENSE.txt. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The app content area is the query container "app" (foundations 3.1). A narrow window
+   on a large monitor gets the phone layout. Because a container also contains
+   fixed-position descendants, the shell uses absolute positioning inside a full-height
+   frame, not position: fixed. A gallery or a test frame can open a container of its own
+   with data-width-root. */
+body, [data-width-root] {
+  container: app / inline-size;
+}
+
+body {
+  min-height: 100%;
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--type-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root { min-height: 100dvh; }
+
+/* Tokens that follow the width class. Compact and Medium: touch targets of 44 px.
+   Expanded and Wide: pointer targets of 32 px, a wider gutter and the display title. */
+:root {
+  --target-min: var(--target-touch);
+  --page-gutter: var(--space-4);
+  --type-page-title: var(--type-title);
+  --tracking-page-title: var(--tracking-title);
+}
+@container app (min-width: 600px) {
+  body > *, [data-width-root] > * { --page-gutter: var(--space-6); }
+}
+@container app (max-width: 599px) {
+  body > *, [data-width-root] > * { --page-gutter: var(--space-4); }
+}
+@container app (min-width: 1024px) {
+  body > *, [data-width-root] > * {
+    --target-min: var(--target-pointer);
+    --type-page-title: var(--type-display);
+    --tracking-page-title: var(--tracking-display);
+  }
+}
+@container app (max-width: 1023px) {
+  body > *, [data-width-root] > * {
+    --target-min: var(--target-touch);
+    --type-page-title: var(--type-title);
+    --tracking-page-title: var(--tracking-title);
+  }
+}
+/* Without container queries: the same by the width of the window. */
+@supports not (container-type: inline-size) {
+  @media (min-width: 600px) { :root { --page-gutter: var(--space-6); } }
+  @media (min-width: 1024px) {
+    :root {
+      --target-min: var(--target-pointer);
+      --type-page-title: var(--type-display);
+      --tracking-page-title: var(--tracking-display);
+    }
+  }
+}
+
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
+ul, ol { padding: 0; }
+h1 { font: var(--type-title); letter-spacing: var(--tracking-title); }
+h2 { font: var(--type-heading); letter-spacing: var(--tracking-heading); }
+h3 { font: var(--type-label); }
+p { max-width: var(--width-reading); }
+
+a {
+  color: var(--color-primary);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+img, svg { max-width: 100%; }
+hr { border: 0; border-top: 1px solid var(--color-border); margin: 0; }
+code, kbd, samp { font-family: var(--mono); }
+table { border-collapse: collapse; }
+
+/* Focus is always visible: a 2 px ring with a 2 px offset (section 11). */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) { outline: none; }
+
+/* A change of screen cross-fades in 160 ms where the browser has view transitions. */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: var(--motion-screen);
+}
+
+/* Reduced motion: nothing moves. Components that slide fall back to a short fade. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}
+
+/* More contrast: system colours and outlines survive forced colours too. */
+@media (prefers-contrast: more) {
+  :focus-visible { outline-width: 3px; }
+  a { text-decoration-thickness: 2px; }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+}

@@ -1,0 +1,131 @@
+/* MR row: three lines in a narrow list, two in a wide one (foundations 7.2).
+   The row measures the list it sits in, so a narrow column on a large screen gets the
+   narrow row. */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "lead body"
+    "lead foot"
+    "lead trailing";
+  column-gap: var(--space-3);
+  row-gap: 6px;
+  padding: 14px var(--space-4);
+  list-style: none;
+  transition: background var(--motion-quick);
+}
+.row:hover { background: color-mix(in srgb, var(--color-text) 3.5%, transparent); }
+.row:has(.link:focus-visible) { background: color-mix(in srgb, var(--color-text) 3.5%, transparent); }
+
+.lead { grid-area: lead; padding-top: 2px; }
+.body { grid-area: body; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+/* The link covers the whole row. Controls in the row sit above it. */
+.link {
+  color: inherit;
+  text-decoration: none;
+}
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.link:focus-visible { outline: none; }
+.link:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-control);
+}
+
+/* Titles wrap to two lines, then end with an ellipsis. */
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font: 600 .9375rem/1.375rem var(--font);
+  letter-spacing: -.005em;
+  overflow-wrap: anywhere;
+}
+.reference {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.flags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  font: 400 .8125rem/1.25rem var(--font);
+  color: var(--color-text-muted);
+}
+.meta > span:not(:last-child)::after {
+  content: "·";
+  margin-left: 6px;
+  color: var(--color-text-muted);
+}
+.meta > span { display: inline-flex; align-items: center; white-space: nowrap; }
+.meta svg { margin-right: 4px; }
+.pipeRunning { color: var(--color-text-muted); }
+.pipePassed { color: var(--color-ok-text); }
+.pipeFailed { color: var(--color-late-text); font-weight: 600; }
+
+.foot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  min-width: 0;
+}
+.status,
+.held {
+  font: 500 .8125rem/1.25rem var(--font);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A status can be a sentence, such as who is back first: it wraps instead of being cut off. */
+.status { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+
+.trailing {
+  grid-area: trailing;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.trailing:empty { display: none; }
+
+@container (min-width: 560px) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "lead body foot trailing";
+    align-items: center;
+    row-gap: 0;
+  }
+  .lead { align-self: start; }
+  .foot { justify-content: flex-end; max-width: 300px; }
+  .trailing { margin-top: 0; flex-wrap: nowrap; }
+}
+@supports not (container-type: inline-size) {
+  @media (min-width: 1024px) {
+    .row {
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      grid-template-areas: "lead body foot trailing";
+      align-items: center;
+      row-gap: 0;
+    }
+    .lead { align-self: start; }
+    .foot { justify-content: flex-end; max-width: 300px; }
+    .trailing { margin-top: 0; flex-wrap: nowrap; }
+  }
+}

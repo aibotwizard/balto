@@ -1,0 +1,49 @@
+/* A segmented control: a tonal track with the selected segment as a lighter thumb. */
+.tabs {
+  display: flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--color-fill);
+}
+.tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: max(36px, var(--target-min, 44px));
+  padding: 0 14px;
+  border-radius: 9px;
+  color: var(--color-text-muted);
+  font: var(--type-label);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background var(--motion-quick), color var(--motion-quick);
+}
+.tab:hover { color: var(--color-text); }
+.tab:focus-visible { outline-offset: -2px; border-radius: 9px; }
+.tab[aria-current="page"] {
+  background: var(--color-thumb);
+  color: var(--color-text);
+  box-shadow: var(--shadow-1), var(--hairline), inset 0 0 0 1px var(--contrast-outline);
+}
+.count {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+@container app (min-width: 600px) {
+  .tabs { display: inline-flex; width: fit-content; }
+  .tab { flex: none; }
+}
+@supports not (container-type: inline-size) {
+  @media (min-width: 600px) {
+    .tabs { display: inline-flex; width: fit-content; }
+    .tab { flex: none; }
+  }
+}

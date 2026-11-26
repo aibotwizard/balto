@@ -1,0 +1,81 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 10px;
+  border: 1px solid var(--contrast-outline);
+  border-radius: var(--radius-full);
+  font: 600 .8125rem/1.25rem var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.chip svg { flex: none; width: 16px; height: 16px; }
+.withIcon { padding-left: 6px; }
+
+.neutral { background: var(--color-fill); color: var(--color-text-muted); }
+.info { background: var(--color-primary-soft); color: var(--color-primary-soft-text); }
+.ok { background: var(--color-ok-bg); color: var(--color-ok-text); }
+.warn { background: var(--color-warn-bg); color: var(--color-warn-text); }
+.danger { background: var(--color-late-bg); color: var(--color-late-text); }
+
+/* Clock chip (foundations 7.3) */
+.plain {
+  padding-left: 0;
+  padding-right: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--color-text-muted);
+}
+.dashed {
+  background: none;
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border-strong);
+}
+.statusText {
+  font: 500 .8125rem/1.25rem var(--font);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* Holder chip (foundations 7.4) */
+.holder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font: 600 .875rem/1.25rem var(--font);
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.holderName { overflow: hidden; text-overflow: ellipsis; }
+.holderMore {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.holderNobody {
+  padding: 1px 10px 1px 2px;
+  border: 1px solid var(--contrast-outline);
+  border-radius: var(--radius-full);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+.holderNone { color: var(--color-text-muted); font-weight: 400; }
+
+/* Last-seen stamp (foundations 7.5) */
+.seen {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--type-caption);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.seen svg { flex: none; width: 12px; height: 12px; }
+.seenOld {
+  padding: 1px 6px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 6px;
+}

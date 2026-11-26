@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Balto logo: a sweet sandy dog face</title>
+  <rect width="120" height="120" rx="28" fill="#4F46E5"/>
+
+  <!-- ears -->
+  <path d="M21 60 C18 41 20 27 24.500 21.500 C27 18.500 31 18.500 34 20.500 C43 26 51 32 57 39 Z" fill="#F2A53A"/>
+  <path d="M99 60 C102 41 100 27 95.500 21.500 C93 18.500 89 18.500 86 20.500 C77 26 69 32 63 39 Z" fill="#F2A53A"/>
+  <path d="M27.500 47 C26 38.500 27 32 29.500 28.500 C36 31.500 41 35 45 39 Z" fill="#FFD9A0"/>
+  <path d="M92.500 47 C94 38.500 93 32 90.500 28.500 C84 31.500 79 35 75 39 Z" fill="#FFD9A0"/>
+
+  <!-- head: sandy yellow-orange -->
+  <path d="M60 32 C87 32 102 49 102 68 C102 90 83 101 60 101 C37 101 18 90 18 68 C18 49 33 32 60 32 Z" fill="#F2A53A"/>
+
+  <!-- cream cheeks and muzzle -->
+  <path d="M60 60 C55 51 41 50 33 59 C25 68 27 86 39 94 C46 98.500 53 101 60 101 C67 101 74 98.500 81 94 C93 86 95 68 87 59 C79 50 65 51 60 60 Z" fill="#FFF3D6"/>
+
+  <!-- brow dots -->
+  <ellipse cx="44" cy="48" rx="4.200" ry="3" fill="#FFF3D6" transform="rotate(-12 44 48)"/>
+  <ellipse cx="76" cy="48" rx="4.200" ry="3" fill="#FFF3D6" transform="rotate(12 76 48)"/>
+
+  <!-- eyes -->
+  <ellipse cx="44.500" cy="67" rx="4" ry="4.600" fill="#3A281A"/>
+  <ellipse cx="75.500" cy="67" rx="4" ry="4.600" fill="#3A281A"/>
+  <circle cx="46" cy="65.200" r="1.400" fill="#FFFFFF"/>
+  <circle cx="77" cy="65.200" r="1.400" fill="#FFFFFF"/>
+
+  <!-- blush -->
+  <ellipse cx="35.500" cy="78" rx="5.200" ry="3.200" fill="#FF9E8F" opacity="0.650"/>
+  <ellipse cx="84.500" cy="78" rx="5.200" ry="3.200" fill="#FF9E8F" opacity="0.650"/>
+
+  <!-- nose and smile -->
+  <path d="M55.800 74.500 Q60 72.300 64.200 74.500 Q63.800 78.800 60 79.800 Q56.200 78.800 55.800 74.500 Z" fill="#3A281A"/>
+  <path d="M60 79.800 L60 82.500 M60 82.500 Q56.500 87 52.800 83.500 M60 82.500 Q63.500 87 67.200 83.500" fill="none" stroke="#3A281A" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

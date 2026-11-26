@@ -1,0 +1,115 @@
+/* The dialog element is the full-screen frame and the scrim's click target.
+   The panel inside is the sheet. Compact first: a bottom sheet. */
+.sheet {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  overflow: hidden;
+}
+.sheet:not([open]) { display: none; }
+.sheet[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sheet::backdrop {
+  background: var(--scrim);
+  animation: fade var(--motion-standard) var(--ease-out);
+}
+/* Where the dialog is not in the top layer, the frame carries the scrim itself. */
+.sheet[open]:not(:modal) { background: var(--scrim); z-index: 30; }
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-height: 90dvh;
+  overflow: auto;
+  padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  border: 1px solid var(--color-border);
+  border-width: 1px 0 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-3), var(--hairline);
+  animation: up var(--motion-large) var(--ease-out);
+}
+/* A short handle as a cue. It is not a control: nothing needs a drag. */
+.panel::before {
+  content: "";
+  flex: none;
+  width: 36px;
+  height: 5px;
+  margin: 0 auto 2px;
+  border-radius: 3px;
+  background: var(--color-border-strong);
+  opacity: .5;
+}
+.title {
+  font: 650 1.25rem/1.625rem var(--font);
+  letter-spacing: -.015em;
+}
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* The primary button sits at the bottom, full width, with Cancel under it. */
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.footer > * { width: 100%; min-height: 48px; }
+
+@container app (min-width: 600px) {
+  .sheet[open] { align-items: center; }
+  .panel {
+    width: min(480px, calc(100% - 32px));
+    max-height: calc(100dvh - 48px);
+    padding: var(--space-6);
+    border-width: 1px;
+    border-radius: var(--radius-sheet);
+    animation: pop var(--motion-standard) var(--ease-out);
+  }
+  .panel::before { display: none; }
+  .footer { flex-direction: row-reverse; justify-content: flex-start; }
+  .footer > * { width: auto; min-height: 0; }
+}
+@supports not (container-type: inline-size) {
+  @media (min-width: 600px) {
+    .sheet[open] { align-items: center; }
+    .panel {
+      width: min(480px, calc(100% - 32px));
+      max-height: calc(100dvh - 48px);
+      padding: var(--space-6);
+      border-width: 1px;
+      border-radius: var(--radius-sheet);
+      animation: pop var(--motion-standard) var(--ease-out);
+    }
+    .panel::before { display: none; }
+    .footer { flex-direction: row-reverse; justify-content: flex-start; }
+    .footer > * { width: auto; min-height: 0; }
+  }
+}
+
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes up { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+@keyframes pop { from { transform: translateY(8px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Reduced motion: the sheet appears with a short fade and does not slide. */
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation-name: fade !important;
+    animation-duration: var(--motion-quick) !important;
+  }
+}

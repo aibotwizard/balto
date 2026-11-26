@@ -1,0 +1,199 @@
+.stack { display: flex; flex-direction: column; min-width: 0; }
+.inline { display: flex; min-width: 0; }
+
+/* Card */
+.card {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1), var(--hairline);
+}
+.flush { padding: 0; overflow: hidden; }
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 36px;
+  margin-bottom: var(--space-3);
+}
+.flush > .cardHeader { margin: 0; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
+.cardTitle { font: var(--type-heading); letter-spacing: var(--tracking-heading); min-width: 0; }
+.cardCount {
+  display: inline-block;
+  min-width: 22px;
+  margin-left: var(--space-1);
+  padding: 0 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-fill);
+  color: var(--color-text-muted);
+  font: 650 .75rem/1.375rem var(--font);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: 2px;
+  box-shadow: inset 0 0 0 1px var(--contrast-outline);
+}
+.cardAction { flex: none; display: flex; gap: var(--space-2); }
+
+/* Grouped list. It is a query container, so a row inside lays itself out by the
+   width of its list (see MrRow). */
+.list {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.listCard {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1), var(--hairline);
+  overflow: hidden;
+}
+.list > li + li { border-top: 1px solid var(--color-border); }
+
+.item { list-style: none; }
+.itemRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: max(48px, var(--target-min, 44px));
+  padding: var(--space-3) var(--space-4);
+  color: inherit;
+  text-decoration: none;
+}
+.itemLink { transition: background var(--motion-quick); }
+.itemLink:hover { background: color-mix(in srgb, var(--color-text) 3.5%, transparent); }
+.itemLink:focus-visible { outline-offset: -2px; border-radius: var(--radius-control); }
+.itemLeading { flex: none; display: inline-flex; }
+/* A row's own name is a strong line; what stands under it is a quieter, denser meta line. */
+.itemBody { flex: 1; min-width: 0; font: var(--type-body-dense); }
+.itemBody strong { font: 600 .9375rem/1.375rem var(--font); letter-spacing: -.005em; color: var(--color-text); overflow-wrap: anywhere; }
+.itemBody > div { color: var(--color-text-muted); overflow-wrap: anywhere; }
+.itemBody > div + div { margin-top: 1px; }
+.itemTrailing { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); }
+.itemChevron { flex: none; color: var(--color-text-muted); }
+
+/* Page header */
+.pageHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.pageTitles { flex: 1; min-width: 0; }
+.pageTitle {
+  font: var(--type-page-title, var(--type-title));
+  letter-spacing: var(--tracking-page-title, var(--tracking-title));
+  overflow-wrap: anywhere;
+}
+.pageSubtitle { margin-top: 2px; font: var(--type-body-dense); color: var(--color-text-muted); }
+.pageActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.back {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: max(36px, var(--target-min, 44px));
+  height: max(36px, var(--target-min, 44px));
+  margin-left: calc(var(--space-2) * -1);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+}
+.back:hover { background: var(--color-fill); }
+
+/* Empty state */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-12) var(--space-6);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.emptyTitle { font: var(--type-heading); letter-spacing: var(--tracking-heading); color: var(--color-text); }
+.emptyBody { font: var(--type-body-dense); max-width: 44ch; }
+.emptyAction { margin-top: var(--space-1); }
+
+/* Skeleton: hidden for the first 300 ms, then a calm pulse. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  animation: appear 1ms linear 300ms both;
+}
+.skeletonLine {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--color-fill);
+  animation: pulse 1.6s ease-in-out 300ms infinite;
+}
+.skeletonLine:nth-child(3n + 2) { width: 62%; height: 18px; }
+.skeletonLine:nth-child(3n) { width: 88%; }
+.skeletonLine:nth-child(3n + 1) { width: 46%; }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) {
+  .skeletonLine { animation: none !important; }
+}
+
+/* Stat tile */
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1), var(--hairline);
+}
+.statLabel { font: var(--type-label); color: var(--color-text-muted); }
+.statValue {
+  font: var(--type-display);
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.statSub { font: var(--type-caption); color: var(--color-text-muted); }
+
+/* Stat tiles of one width and one height: two beside each other on a phone, more where there is room. */
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+@container app (min-width: 600px) {
+  .statGrid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
+@container app (min-width: 1024px) {
+  /* On a wide pane the tiles keep a calm width and do not stretch across the page. */
+  .statGrid { grid-template-columns: repeat(auto-fit, minmax(150px, 200px)); }
+}
+
+/* Facts: a small label over each value, as many beside each other as fit. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+.fact { min-width: 0; }
+.fact dt { font: var(--type-caption); color: var(--color-text-muted); }
+.fact dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 2px 0 0;
+  font: var(--type-label);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

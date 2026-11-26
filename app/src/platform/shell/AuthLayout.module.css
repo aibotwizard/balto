@@ -1,0 +1,65 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100dvh;
+  padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom));
+  background: var(--color-bg);
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: var(--width-form);
+  margin: auto 0;
+}
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.logo { display: block; width: 56px; height: 56px; border-radius: 14px; box-shadow: var(--shadow-2); }
+.wordmark { font: 650 1.25rem/1.75rem var(--font); letter-spacing: -.02em; }
+
+/* Compact: the content stands on the page. From Medium on it sits in a card. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.header { display: flex; flex-direction: column; gap: var(--space-1); }
+.title { font: 650 1.625rem/2rem var(--font); letter-spacing: var(--tracking-display); }
+.subtitle { font: var(--type-body-dense); color: var(--color-text-muted); }
+.footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--type-body-dense);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+@container app (min-width: 600px) {
+  .card {
+    padding: var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sheet);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-1), var(--hairline);
+  }
+}
+@supports not (container-type: inline-size) {
+  @media (min-width: 600px) {
+    .card {
+      padding: var(--space-8);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sheet);
+      background: var(--color-surface);
+      box-shadow: var(--shadow-1), var(--hairline);
+    }
+  }
+}

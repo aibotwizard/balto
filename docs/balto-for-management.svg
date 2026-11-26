@@ -1,0 +1,436 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1148" role="img" aria-labelledby="t d" font-family="ui-rounded, 'SF Pro Rounded', 'Nunito', 'Quicksand', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title id="t">How code review works with Balto</title>
+<desc id="d">A cartoon in three parts. Today, a review link posted in the team chat belongs to nobody, and one sent to a single colleague is forgotten under newer messages. With Balto, an agent writes a change, Balto splits the work into small merge requests, names one reviewer on a clock, barks a reminder when late, invites all reviewers to take over after 5 hours without a reply or when the author escalates, and the merge is visible to everyone. Evidence: naming one person cut review time 11.6 percent, a targeted reminder cut resolution time 60 percent, serving the next review raised reviews done 17 percent.</desc>
+<rect width="1440" height="1148" fill="#FFF9EE"/>
+<circle cx="1330" cy="40" r="150" fill="#FFE9B8" opacity="0.55"/><circle cx="60" cy="1118" r="170" fill="#E4E6FF" opacity="0.7"/>
+<g transform="translate(48,32) scale(0.58)"><rect x="5" y="6" width="120" height="120" rx="28" fill="#1F2233" opacity="0.18"/><rect width="120" height="120" rx="28" fill="#4F46E5" stroke="#1F2233" stroke-width="4.5"/>
+<path d="M21 60 C18 41 20 27 24.5 21.5 C27 18.5 31 18.5 34 20.5 C43 26 51 32 57 39 Z" fill="#F2A53A"/><path d="M99 60 C102 41 100 27 95.5 21.5 C93 18.5 89 18.5 86 20.5 C77 26 69 32 63 39 Z" fill="#F2A53A"/>
+<path d="M27.5 47 C26 38.5 27 32 29.5 28.5 C36 31.5 41 35 45 39 Z" fill="#FFD9A0"/><path d="M92.5 47 C94 38.5 93 32 90.5 28.5 C84 31.5 79 35 75 39 Z" fill="#FFD9A0"/>
+<path d="M60 32 C87 32 102 49 102 68 C102 90 83 101 60 101 C37 101 18 90 18 68 C18 49 33 32 60 32 Z" fill="#F2A53A"/>
+<path d="M60 60 C55 51 41 50 33 59 C25 68 27 86 39 94 C46 98.5 53 101 60 101 C67 101 74 98.5 81 94 C93 86 95 68 87 59 C79 50 65 51 60 60 Z" fill="#FFF3D6"/>
+<ellipse cx="44" cy="48" rx="4.2" ry="3" fill="#FFF3D6" transform="rotate(-12 44 48)"/><ellipse cx="76" cy="48" rx="4.2" ry="3" fill="#FFF3D6" transform="rotate(12 76 48)"/>
+<ellipse cx="44.5" cy="67" rx="4" ry="4.6" fill="#3A281A"/><ellipse cx="75.5" cy="67" rx="4" ry="4.6" fill="#3A281A"/><circle cx="46" cy="65.2" r="1.4" fill="#FFFFFF"/><circle cx="77" cy="65.2" r="1.4" fill="#FFFFFF"/>
+<ellipse cx="35.5" cy="78" rx="5.2" ry="3.2" fill="#FF9E8F" opacity="0.65"/><ellipse cx="84.5" cy="78" rx="5.2" ry="3.2" fill="#FF9E8F" opacity="0.65"/>
+<path d="M55.8 74.5 Q60 72.3 64.2 74.5 Q63.8 78.8 60 79.8 Q56.2 78.8 55.8 74.5 Z" fill="#3A281A"/><path d="M60 79.8 L60 82.500 M60 82.5 Q56.5 87 52.8 83.5 M60 82.5 Q63.5 87 67.2 83.5" fill="none" stroke="#3A281A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="136" y="68" font-size="32" font-weight="800" fill="#1F2233" text-anchor="start" >No developer waits on a review that nobody owns</text>
+<text x="136" y="98" font-size="17" font-weight="500" fill="#5B5F73" text-anchor="start" >How code review works with Balto, in a team where AI agents write most of the code</text>
+<rect x="1133" y="40" width="259" height="30" rx="15" fill="#FFFFFF" stroke="#1F2233" stroke-width="2"/>
+<text x="1262.5" y="60" font-size="12.5" font-weight="700" fill="#1F2233" text-anchor="middle" >For management and delivery leads</text>
+<rect x="54" y="147" width="640" height="262" rx="24" fill="#1F2233" opacity="0.13"/>
+<rect x="48" y="140" width="640" height="262" rx="24" fill="#FFE7E2" stroke="#1F2233" stroke-width="2.6"/>
+<rect x="70" y="126" width="73" height="28" rx="14" fill="#E5484D" stroke="#1F2233" stroke-width="2.6"/>
+<text x="106.5" y="145" font-size="12.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1.3">TODAY</text>
+<ellipse cx="118" cy="356" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(118,352)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#F2C6A0"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#12A18E"/>
+<circle cx="0" cy="-60" r="20" fill="#F2C6A0"/>
+<path d="M -20 -62 Q -22 -84 0 -83 Q 22 -84 20 -62 Q 12 -72 0 -71 Q -12 -72 -20 -62 Z" fill="#5A3A22"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -6 -48 Q 0 -54 6 -48" fill="none" stroke-width="2.4"/>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round">
+<path d="M 150 229 L 138 266 L 168 229 Z" fill="#FFFFFF"/>
+<rect x="84" y="172" width="180" height="58" rx="15" fill="#FFFFFF"/>
+<line x1="152" y1="230" x2="166" y2="230" stroke="#FFFFFF" stroke-width="4"/></g>
+<text x="174" y="196.9" font-size="13.5" font-weight="700" fill="#1F2233" text-anchor="middle" >Can you review</text>
+<text x="174" y="214.9" font-size="13.5" font-weight="700" fill="#1F2233" text-anchor="middle" >my change?</text>
+<rect x="166" y="292" width="108" height="30" rx="15" fill="#FFFFFF" stroke="#1F2233" stroke-width="2"/>
+<text x="220" y="312" font-size="12.5" font-weight="700" fill="#5B5F73" text-anchor="middle" >a link in chat</text>
+<path d="M 152 307 H 162 M 278 307 H 286" stroke="#1F2233" stroke-width="2.2" stroke-dasharray="3 6" stroke-linecap="round" fill="none"/>
+<ellipse cx="316" cy="356" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(316,352)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#E8B48A"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#8E95A9"/>
+<circle cx="0" cy="-60" r="20" fill="#E8B48A"/>
+<path d="M -21 -60 Q -26 -86 2 -84 Q 24 -84 21 -60 Q 16 -74 4 -70 Q -8 -76 -21 -60 Z" fill="#2B2B3A"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -5 -50 L 5 -50" fill="none" stroke-width="2.4"/>
+</g>
+<ellipse cx="366" cy="356" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(366,352)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#C98F63"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#A7ADBD"/>
+<circle cx="0" cy="-60" r="20" fill="#C98F63"/>
+<path d="M -21 -58 Q -25 -85 0 -84 Q 25 -85 21 -58 L 23 -40 Q 15 -46 15 -66 Q 0 -74 -15 -66 Q -15 -46 -23 -40 Z" fill="#1F1F1F"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -5 -50 L 5 -50" fill="none" stroke-width="2.4"/>
+</g>
+<ellipse cx="416" cy="356" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(416,352)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#F4D2B4"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#8E95A9"/>
+<circle cx="0" cy="-60" r="20" fill="#F4D2B4"/>
+<circle cx="0" cy="-88" r="7.5" fill="#B5651D"/>
+<path d="M -20 -62 Q -22 -84 0 -83 Q 22 -84 20 -62 Q 12 -72 0 -71 Q -12 -72 -20 -62 Z" fill="#B5651D"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -5 -50 L 5 -50" fill="none" stroke-width="2.4"/>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" fill="#FFFFFF"><rect x="288" y="166" width="164" height="42" rx="21"/><circle cx="332" cy="222" r="6.5"/><circle cx="327" cy="239" r="4.2"/><circle cx="323" cy="252" r="2.6"/></g>
+<text x="370.0" y="192" font-size="13.5" font-weight="700" fill="#5B5F73" text-anchor="middle" font-style="italic">Someone else will…</text>
+<rect x="328.0" y="331" width="76" height="20" rx="10" fill="#FFFFFF" stroke="#1F2233" stroke-width="2"/>
+<text x="366" y="345" font-size="11" font-weight="800" fill="#1F2233" text-anchor="middle" >Team chat</text>
+<text x="458" y="304" font-size="12.5" font-weight="800" fill="#5B5F73" text-anchor="middle" font-style="italic">or</text>
+<ellipse cx="500" cy="356" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(500,352)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#E8B48A"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#A7ADBD"/>
+<circle cx="0" cy="-60" r="20" fill="#E8B48A"/>
+<path d="M -21 -60 Q -26 -86 2 -84 Q 24 -84 21 -60 Q 16 -74 4 -70 Q -8 -76 -21 -60 Z" fill="#2B2B3A"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -5 -50 L 5 -50" fill="none" stroke-width="2.4"/>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" fill="#FFFFFF"><rect x="462" y="166" width="136" height="42" rx="21"/><circle cx="512" cy="222" r="6.5"/><circle cx="507" cy="239" r="4.2"/><circle cx="503" cy="252" r="2.6"/></g>
+<text x="530.0" y="192" font-size="13.5" font-weight="700" fill="#5B5F73" text-anchor="middle" font-style="italic">I’ll look later…</text>
+<rect x="452.0" y="331" width="96" height="20" rx="10" fill="#FFFFFF" stroke="#1F2233" stroke-width="2"/>
+<text x="500" y="345" font-size="11" font-weight="800" fill="#1F2233" text-anchor="middle" >One colleague</text>
+<rect x="565" y="233" width="104" height="124" rx="12" fill="#1F2233" opacity="0.13"/>
+<rect x="560" y="228" width="104" height="124" rx="12" fill="#FFFFFF" stroke="#1F2233" stroke-width="2.6"/>
+<g opacity="0.55"><rect x="568" y="237" width="80" height="20" rx="7" fill="#EEF0FF" stroke="#4F46E5" stroke-width="1.6" stroke-dasharray="3 3"/>
+<text x="608" y="251" font-size="10.5" font-weight="700" fill="#4F46E5" text-anchor="middle" >review link</text></g>
+<rect x="596" y="264" width="60" height="14" rx="7" fill="#E4E6EE"/>
+<rect x="568" y="283" width="52" height="14" rx="7" fill="#E4E6EE"/>
+<rect x="584" y="302" width="72" height="14" rx="7" fill="#E4E6EE"/>
+<rect x="567" y="324" width="90" height="20" rx="10" fill="#E5484D"/>
+<text x="612" y="338" font-size="10.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" >23 unread</text>
+<text x="72" y="385" font-size="15" font-weight="700" fill="#1F2233" text-anchor="start" >Nobody owns it, or it gets forgotten. The wait: 10 minutes… or 10 days.</text>
+<rect x="718" y="147" width="680" height="262" rx="24" fill="#1F2233" opacity="0.13"/>
+<rect x="712" y="140" width="680" height="262" rx="24" fill="#FFF1C4" stroke="#1F2233" stroke-width="2.6"/>
+<rect x="734" y="126" width="168" height="28" rx="14" fill="#F5A524" stroke="#1F2233" stroke-width="2.6"/>
+<text x="818.0" y="145" font-size="12.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1.3">WHY IT GOT WORSE</text>
+<g transform="translate(84,0)">
+<ellipse cx="690" cy="356" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(690,352)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<line x1="0" y1="-90" x2="0" y2="-78"/><circle cx="0" cy="-93" r="4.5" fill="#F5A524"/>
+<rect x="-34" y="-38" width="10" height="24" rx="5" fill="#7B74F0"/><rect x="24" y="-38" width="10" height="24" rx="5" fill="#7B74F0"/>
+<rect x="-24" y="-44" width="48" height="44" rx="12" fill="#7B74F0"/>
+<rect x="-11" y="-32" width="22" height="13" rx="4" fill="#FFFFFF" stroke-width="1.8"/>
+<circle cx="-4" cy="-25.5" r="2" fill="#E5484D" stroke="none"/><circle cx="4" cy="-25.5" r="2" fill="#2FA862" stroke="none"/>
+<rect x="-21" y="-78" width="42" height="31" rx="10" fill="#7B74F0"/>
+<rect x="-14" y="-70" width="28" height="14" rx="7" fill="#1F2233" stroke="none"/>
+<circle cx="-6" cy="-63" r="2.8" fill="#7CF5D0" stroke="none"/><circle cx="6" cy="-63" r="2.8" fill="#7CF5D0" stroke="none"/>
+</g>
+<g transform="rotate(-18 744.0 277.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 732 262 h 17 l 7 7 v 23 h -24 Z" fill="#FFFFFF"/><path d="M 749 262 v 7 h 7" fill="#E9E9F2"/>
+<line x1="738" y1="275.0" x2="749" y2="275.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="738" y1="286.0" x2="743" y2="286.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(-6 782.0 251.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 770 236 h 17 l 7 7 v 23 h -24 Z" fill="#FFFFFF"/><path d="M 787 236 v 7 h 7" fill="#E9E9F2"/>
+<line x1="776" y1="249.0" x2="787" y2="249.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="776" y1="260.0" x2="781" y2="260.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(8 822.0 247.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 810 232 h 17 l 7 7 v 23 h -24 Z" fill="#FFFFFF"/><path d="M 827 232 v 7 h 7" fill="#E9E9F2"/>
+<line x1="816" y1="245.0" x2="827" y2="245.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="816" y1="256.0" x2="821" y2="256.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(20 860.0 265.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 848 250 h 17 l 7 7 v 23 h -24 Z" fill="#FFFFFF"/><path d="M 865 250 v 7 h 7" fill="#E9E9F2"/>
+<line x1="854" y1="263.0" x2="865" y2="263.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="854" y1="274.0" x2="859" y2="274.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(3 880.0 337.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 858.0 322 h 32 l 12 12 v 18 h -44 Z" fill="#FFFFFF"/><path d="M 890.0 322 v 12 h 12" fill="#E9E9F2"/>
+<line x1="864.0" y1="340.0" x2="895.0" y2="340.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="864.0" y1="346.0" x2="889.0" y2="346.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(-3 878.5 330.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 856.5 315 h 32 l 12 12 v 18 h -44 Z" fill="#FFFFFF"/><path d="M 888.5 315 v 12 h 12" fill="#E9E9F2"/>
+<line x1="862.5" y1="333.0" x2="893.5" y2="333.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="862.5" y1="339.0" x2="887.5" y2="339.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(3 877.0 323.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 855.0 308 h 32 l 12 12 v 18 h -44 Z" fill="#FFFFFF"/><path d="M 887.0 308 v 12 h 12" fill="#E9E9F2"/>
+<line x1="861.0" y1="326.0" x2="892.0" y2="326.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="861.0" y1="332.0" x2="886.0" y2="332.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(-3 875.5 316.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 853.5 301 h 32 l 12 12 v 18 h -44 Z" fill="#FFFFFF"/><path d="M 885.5 301 v 12 h 12" fill="#E9E9F2"/>
+<line x1="859.5" y1="319.0" x2="890.5" y2="319.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="859.5" y1="325.0" x2="884.5" y2="325.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<g transform="rotate(3 874.0 309.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 852.0 294 h 32 l 12 12 v 18 h -44 Z" fill="#FFFFFF"/><path d="M 884.0 294 v 12 h 12" fill="#E9E9F2"/>
+<line x1="858.0" y1="312.0" x2="889.0" y2="312.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="858.0" y1="318.0" x2="883.0" y2="318.0" stroke="#B9BCCB" stroke-width="2.4"/>
+</g>
+<ellipse cx="940" cy="356" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(940,352)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#E8B48A"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#4F46E5"/>
+<circle cx="0" cy="-60" r="20" fill="#E8B48A"/>
+<path d="M -21 -58 Q -25 -85 0 -84 Q 25 -85 21 -58 L 23 -40 Q 15 -46 15 -66 Q 0 -74 -15 -66 Q -15 -46 -23 -40 Z" fill="#3B2A20"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -6 -48 Q 0 -54 6 -48" fill="none" stroke-width="2.4"/>
+</g>
+<path d="M 968 286 q 5 8 0 12 q -5 -4 0 -12 Z" fill="#7CC7FF" stroke="#1F2233" stroke-width="1.6"/>
+</g>
+<text x="1084" y="197" font-size="14" font-weight="700" fill="#1F2233" text-anchor="start" >Code changes written</text>
+<rect x="1084" y="206" width="280" height="36" rx="11" fill="#4F46E5" stroke="#1F2233" stroke-width="2.6"/>
+<text x="1100" y="231" font-size="20" font-weight="800" fill="#FFFFFF" text-anchor="start" >+240%</text>
+<text x="1084" y="271" font-size="14" font-weight="700" fill="#1F2233" text-anchor="start" >Releases shipped</text>
+<rect x="1084" y="280" width="62" height="36" rx="11" fill="#12A18E" stroke="#1F2233" stroke-width="2.6"/>
+<text x="1158" y="305" font-size="20" font-weight="800" fill="#1F2233" text-anchor="start" >+30%</text>
+<text x="1084" y="337" font-size="11.5" font-weight="500" fill="#5B5F73" text-anchor="start" >With AI agents · NBER study of</text>
+<text x="1084" y="352" font-size="11.5" font-weight="500" fill="#5B5F73" text-anchor="start" >500,000+ developers, 2026</text>
+<text x="736" y="385" font-size="15" font-weight="700" fill="#1F2233" text-anchor="start" >AI agents write code faster than people can review it. Review is the bottleneck.</text>
+<rect x="54" y="445" width="1344" height="410" rx="24" fill="#1F2233" opacity="0.13"/>
+<rect x="48" y="438" width="1344" height="410" rx="24" fill="#FFFFFF" stroke="#1F2233" stroke-width="2.6"/>
+<rect x="70" y="424" width="116" height="28" rx="14" fill="#4F46E5" stroke="#1F2233" stroke-width="2.6"/>
+<text x="128.0" y="443" font-size="12.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1.3">WITH BALTO</text>
+<circle cx="76" cy="486" r="14" fill="#4F46E5" stroke="#1F2233" stroke-width="2.6"/>
+<text x="76" y="491" font-size="14" font-weight="800" fill="#FFFFFF" text-anchor="middle" >1</text>
+<text x="98" y="484" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >An agent writes it.</text>
+<text x="98" y="505" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >A developer owns it.</text>
+<text x="62" y="712" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >Balto splits the work into small merge</text>
+<text x="62" y="731" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >requests, each mergeable on its own:</text>
+<text x="62" y="750" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >light to review, with one named owner.</text>
+<rect x="62" y="790" width="122" height="26" rx="13.0" fill="#EEF0FF" stroke="#1F2233" stroke-width="2"/>
+<text x="123.0" y="807.5" font-size="12.5" font-weight="700" fill="#1F2233" text-anchor="middle" >Balto + GitLab</text>
+<g transform="translate(-206,0)">
+<circle cx="614" cy="486" r="14" fill="#4F46E5" stroke="#1F2233" stroke-width="2.6"/>
+<text x="614" y="491" font-size="14" font-weight="800" fill="#FFFFFF" text-anchor="middle" >2</text>
+<text x="636" y="484" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >Balto names</text>
+<text x="636" y="505" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >one reviewer.</text>
+<text x="600" y="712" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >One named person, with a</text>
+<text x="600" y="731" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >clear time to respond.</text>
+<rect x="600" y="790" width="171" height="26" rx="13.0" fill="#EEF0FF" stroke="#1F2233" stroke-width="2"/>
+<text x="685.5" y="807.5" font-size="12.5" font-weight="700" fill="#1F2233" text-anchor="middle" >Balto · phone and web</text>
+</g>
+<g transform="translate(-143,0)">
+<circle cx="883" cy="486" r="14" fill="#4F46E5" stroke="#1F2233" stroke-width="2.6"/>
+<text x="883" y="491" font-size="14" font-weight="800" fill="#FFFFFF" text-anchor="middle" >3</text>
+<text x="905" y="484" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >Late? One nudge.</text>
+<text x="905" y="505" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >Still late? Hand over.</text>
+<text x="869" y="712" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >Only the person blocking is reminded.</text>
+<text x="869" y="731" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >No reply in 5 hours? All reviewers get an</text>
+<text x="869" y="750" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >invite to take over. In the app, the author</text>
+<text x="869" y="769" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >can also escalate if the reviewer is away.</text>
+<rect x="869" y="790" width="59" height="26" rx="13.0" fill="#EEF0FF" stroke="#1F2233" stroke-width="2"/>
+<text x="898.5" y="807.5" font-size="12.5" font-weight="700" fill="#1F2233" text-anchor="middle" >Balto</text>
+</g>
+<g transform="translate(-80,0)">
+<circle cx="1152" cy="486" r="14" fill="#4F46E5" stroke="#1F2233" stroke-width="2.6"/>
+<text x="1152" y="491" font-size="14" font-weight="800" fill="#FFFFFF" text-anchor="middle" >4</text>
+<text x="1174" y="484" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >Merged, and</text>
+<text x="1174" y="505" font-size="16.5" font-weight="800" fill="#1F2233" text-anchor="start" >everyone can see it.</text>
+<text x="1138" y="712" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >The board shows what was</text>
+<text x="1138" y="731" font-size="13.5" font-weight="500" fill="#5B5F73" text-anchor="start" >blocked, and for how long.</text>
+<rect x="1138" y="790" width="115" height="26" rx="13.0" fill="#FFFFFF" stroke="#1F2233" stroke-width="2"/>
+<text x="1195.5" y="807.5" font-size="12.5" font-weight="700" fill="#1F2233" text-anchor="middle" >GitLab + Jira</text>
+</g>
+<g transform="translate(333,660) rotate(-20) scale(0.9)" fill="#F6C27A"><ellipse cx="0" cy="3" rx="6" ry="5"/><circle cx="-6.5" cy="-4" r="2.6"/><circle cx="0" cy="-7" r="2.8"/><circle cx="6.5" cy="-4" r="2.6"/></g>
+<g transform="translate(351,642) rotate(20) scale(0.9)" fill="#F6C27A"><ellipse cx="0" cy="3" rx="6" ry="5"/><circle cx="-6.5" cy="-4" r="2.6"/><circle cx="0" cy="-7" r="2.8"/><circle cx="6.5" cy="-4" r="2.6"/></g>
+<g transform="translate(661,660) rotate(-20) scale(0.9)" fill="#F6C27A"><ellipse cx="0" cy="3" rx="6" ry="5"/><circle cx="-6.5" cy="-4" r="2.6"/><circle cx="0" cy="-7" r="2.8"/><circle cx="6.5" cy="-4" r="2.6"/></g>
+<g transform="translate(679,642) rotate(20) scale(0.9)" fill="#F6C27A"><ellipse cx="0" cy="3" rx="6" ry="5"/><circle cx="-6.5" cy="-4" r="2.6"/><circle cx="0" cy="-7" r="2.8"/><circle cx="6.5" cy="-4" r="2.6"/></g>
+<g transform="translate(1004,660) rotate(-20) scale(0.9)" fill="#F6C27A"><ellipse cx="0" cy="3" rx="6" ry="5"/><circle cx="-6.5" cy="-4" r="2.6"/><circle cx="0" cy="-7" r="2.8"/><circle cx="6.5" cy="-4" r="2.6"/></g>
+<g transform="translate(1022,642) rotate(20) scale(0.9)" fill="#F6C27A"><ellipse cx="0" cy="3" rx="6" ry="5"/><circle cx="-6.5" cy="-4" r="2.6"/><circle cx="0" cy="-7" r="2.8"/><circle cx="6.5" cy="-4" r="2.6"/></g>
+<ellipse cx="120" cy="676" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(120,672)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<line x1="0" y1="-90" x2="0" y2="-78"/><circle cx="0" cy="-93" r="4.5" fill="#F5A524"/>
+<rect x="-34" y="-38" width="10" height="24" rx="5" fill="#7B74F0"/><rect x="24" y="-38" width="10" height="24" rx="5" fill="#7B74F0"/>
+<rect x="-24" y="-44" width="48" height="44" rx="12" fill="#7B74F0"/>
+<rect x="-11" y="-32" width="22" height="13" rx="4" fill="#FFFFFF" stroke-width="1.8"/>
+<circle cx="-4" cy="-25.5" r="2" fill="#E5484D" stroke="none"/><circle cx="4" cy="-25.5" r="2" fill="#2FA862" stroke="none"/>
+<rect x="-21" y="-78" width="42" height="31" rx="10" fill="#7B74F0"/>
+<rect x="-14" y="-70" width="28" height="14" rx="7" fill="#1F2233" stroke="none"/>
+<circle cx="-6" cy="-63" r="2.8" fill="#7CF5D0" stroke="none"/><circle cx="6" cy="-63" r="2.8" fill="#7CF5D0" stroke="none"/>
+</g>
+<g transform="rotate(-14 167 635)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M 156 620 h 15 l 7 7 v 22 h -22 Z" fill="#FFFFFF"/><path d="M 171 620 v 7 h 7" fill="#E9E9F2"/><line x1="161" y1="633" x2="172" y2="633" stroke="#B9BCCB" stroke-width="2.4"/><line x1="161" y1="641" x2="168" y2="641" stroke="#B9BCCB" stroke-width="2.4"/></g>
+<g transform="rotate(-3 183 625)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M 172 610 h 15 l 7 7 v 22 h -22 Z" fill="#FFFFFF"/><path d="M 187 610 v 7 h 7" fill="#E9E9F2"/><line x1="177" y1="623" x2="188" y2="623" stroke="#B9BCCB" stroke-width="2.4"/><line x1="177" y1="631" x2="184" y2="631" stroke="#B9BCCB" stroke-width="2.4"/></g>
+<g transform="rotate(10 199 636)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M 188 621 h 15 l 7 7 v 22 h -22 Z" fill="#FFFFFF"/><path d="M 203 621 v 7 h 7" fill="#E9E9F2"/><line x1="193" y1="634" x2="204" y2="634" stroke="#B9BCCB" stroke-width="2.4"/><line x1="193" y1="642" x2="200" y2="642" stroke="#B9BCCB" stroke-width="2.4"/></g>
+<path d="M 198 596 l 6 -8 M 204 606 l 9 -3 M 192 590 l 1 -9" stroke="#F5A524" stroke-width="2.6" stroke-linecap="round"/>
+<ellipse cx="244" cy="676" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(244,672)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#F2C6A0"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#12A18E"/>
+<circle cx="0" cy="-60" r="20" fill="#F2C6A0"/>
+<path d="M -20 -62 Q -22 -84 0 -83 Q 22 -84 20 -62 Q 12 -72 0 -71 Q -12 -72 -20 -62 Z" fill="#5A3A22"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -6 -52 Q 0 -45 6 -52" fill="none" stroke-width="2.4"/>
+<rect x="-17" y="-24" width="34" height="16" rx="5" fill="#FFFFFF" stroke-width="1.8"/>
+<text x="0" y="-12" font-size="10.5" font-weight="800" fill="#1F2233" stroke="none" text-anchor="middle">Sam</text>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round">
+<path d="M 233 563 L 238 588 L 251 563 Z" fill="#FFFFFF"/>
+<rect x="58" y="538" width="120" height="24" rx="12" fill="#FFE9BF" stroke="#1F2233" stroke-width="2" stroke-linejoin="miter"/>
+<rect x="184" y="534" width="104" height="30" rx="15" fill="#FFFFFF"/>
+<line x1="235" y1="564" x2="249" y2="564" stroke="#FFFFFF" stroke-width="4"/></g>
+<text x="118" y="554" font-size="11" font-weight="700" fill="#8A5A00" text-anchor="middle" >Balto: small MRs</text>
+<text x="236.0" y="553.5" font-size="12.5" font-weight="700" fill="#1F2233" text-anchor="middle" >I checked it</text>
+<g transform="translate(-206,0)">
+<ellipse cx="664" cy="676" rx="26" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(664,672) scale(1.0,1.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 16 -14 Q 42 -14 35 -42" fill="none" stroke-width="14"/><path d="M 16 -14 Q 42 -14 35 -42" fill="none" stroke="#F2A53A" stroke-width="8.5"/>
+<ellipse cx="0" cy="-21" rx="22" ry="23" fill="#F2A53A"/>
+<ellipse cx="0" cy="-17" rx="11.5" ry="17" fill="#FFF3D6" stroke="none"/>
+<ellipse cx="-10" cy="-3" rx="7.5" ry="5.5" fill="#FFF3D6"/><ellipse cx="10" cy="-3" rx="7.5" ry="5.5" fill="#FFF3D6"/>
+<g transform="translate(-34.8,-100) scale(0.58)" stroke-width="4.48">
+<path d="M21 60 C18 41 20 27 24.5 21.5 C27 18.5 31 18.5 34 20.5 C43 26 51 32 57 39 Z" fill="#F2A53A" stroke-width="8.96"/><path d="M99 60 C102 41 100 27 95.5 21.5 C93 18.5 89 18.5 86 20.5 C77 26 69 32 63 39 Z" fill="#F2A53A" stroke-width="8.96"/><path d="M60 32 C87 32 102 49 102 68 C102 90 83 101 60 101 C37 101 18 90 18 68 C18 49 33 32 60 32 Z" fill="#F2A53A" stroke-width="8.96"/>
+<path d="M21 60 C18 41 20 27 24.5 21.5 C27 18.5 31 18.5 34 20.5 C43 26 51 32 57 39 Z" fill="#F2A53A" stroke="none"/><path d="M99 60 C102 41 100 27 95.5 21.5 C93 18.5 89 18.5 86 20.5 C77 26 69 32 63 39 Z" fill="#F2A53A" stroke="none"/>
+<path d="M27.5 47 C26 38.5 27 32 29.5 28.5 C36 31.5 41 35 45 39 Z" fill="#FFD9A0" stroke="none"/><path d="M92.5 47 C94 38.5 93 32 90.5 28.5 C84 31.5 79 35 75 39 Z" fill="#FFD9A0" stroke="none"/>
+<path d="M60 32 C87 32 102 49 102 68 C102 90 83 101 60 101 C37 101 18 90 18 68 C18 49 33 32 60 32 Z" fill="#F2A53A" stroke="none"/>
+<path d="M60 60 C55 51 41 50 33 59 C25 68 27 86 39 94 C46 98.5 53 101 60 101 C67 101 74 98.5 81 94 C93 86 95 68 87 59 C79 50 65 51 60 60 Z" fill="#FFF3D6" stroke="none"/>
+<ellipse cx="44" cy="48" rx="4.2" ry="3" fill="#FFF3D6" stroke="none" transform="rotate(-12 44 48)"/><ellipse cx="76" cy="48" rx="4.2" ry="3" fill="#FFF3D6" stroke="none" transform="rotate(12 76 48)"/>
+<ellipse cx="44.5" cy="67" rx="4" ry="4.6" fill="#1F2233" stroke="none"/><ellipse cx="75.5" cy="67" rx="4" ry="4.6" fill="#1F2233" stroke="none"/><circle cx="46" cy="65.2" r="1.4" fill="#FFFFFF" stroke="none"/><circle cx="77" cy="65.2" r="1.4" fill="#FFFFFF" stroke="none"/>
+<ellipse cx="35.5" cy="78" rx="5.2" ry="3.2" fill="#FF9E8F" opacity="0.65" stroke="none"/><ellipse cx="84.5" cy="78" rx="5.2" ry="3.2" fill="#FF9E8F" opacity="0.65" stroke="none"/>
+<path d="M55.8 74.5 Q60 72.3 64.2 74.5 Q63.8 78.8 60 79.8 Q56.2 78.8 55.8 74.5 Z" fill="#1F2233" stroke="none"/>
+<path d="M60 79.8 L60 82.500 M60 82.5 Q56.5 87 52.8 83.5 M60 82.5 Q63.5 87 67.2 83.5" fill="none" stroke="#1F2233" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="-13" y="-46" width="26" height="18" rx="3" fill="#FFFFFF"/>
+<line x1="-7" y1="-40" x2="7" y2="-40" stroke-width="1.8"/><line x1="-7" y1="-34.5" x2="3" y2="-34.5" stroke-width="1.8"/>
+</g>
+<path d="M 698 640 h 30" stroke="#1F2233" stroke-width="2.2" stroke-dasharray="3 6" stroke-linecap="round"/><path d="M 726 634 l 8 6 l -8 6" fill="none" stroke="#1F2233" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="782" cy="676" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(782,672)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#C98F63"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#4F46E5"/>
+<circle cx="0" cy="-60" r="20" fill="#C98F63"/>
+<path d="M -21 -58 Q -25 -85 0 -84 Q 25 -85 21 -58 L 23 -40 Q 15 -46 15 -66 Q 0 -74 -15 -66 Q -15 -46 -23 -40 Z" fill="#1F1F1F"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -6 -52 Q 0 -45 6 -52" fill="none" stroke-width="2.4"/>
+<rect x="-17" y="-24" width="34" height="16" rx="5" fill="#FFFFFF" stroke-width="1.8"/>
+<text x="0" y="-12" font-size="10.5" font-weight="800" fill="#1F2233" stroke="none" text-anchor="middle">Ana</text>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" stroke-linecap="round"><rect x="752" y="534" width="8" height="6" rx="2" fill="#F5A524"/><circle cx="756" cy="556" r="16" fill="#FFFFFF"/>
+<path d="M 756 556 L 756 546 M 756 556 L 764 559" fill="none"/></g>
+<text x="732" y="561" font-size="12.5" font-weight="800" fill="#1F2233" text-anchor="end" >4 working hours</text>
+</g>
+<g transform="translate(-143,0)">
+<ellipse cx="907" cy="676" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(907,672)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-6" y="-46" width="12" height="14" fill="#C98F63"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#4F46E5"/>
+<circle cx="0" cy="-60" r="20" fill="#C98F63"/>
+<path d="M -21 -58 Q -25 -85 0 -84 Q 25 -85 21 -58 L 23 -40 Q 15 -46 15 -66 Q 0 -74 -15 -66 Q -15 -46 -23 -40 Z" fill="#1F1F1F"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -5 -50 L 5 -50" fill="none" stroke-width="2.4"/>
+<rect x="-17" y="-24" width="34" height="16" rx="5" fill="#FFFFFF" stroke-width="1.8"/>
+<text x="0" y="-12" font-size="10.5" font-weight="800" fill="#1F2233" stroke="none" text-anchor="middle">Ana</text>
+</g>
+<ellipse cx="991" cy="676" rx="26" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(991,672) scale(-0.92,0.92)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 16 -14 Q 42 -14 35 -42" fill="none" stroke-width="14"/><path d="M 16 -14 Q 42 -14 35 -42" fill="none" stroke="#F2A53A" stroke-width="8.5"/>
+<ellipse cx="0" cy="-21" rx="22" ry="23" fill="#F2A53A"/>
+<ellipse cx="0" cy="-17" rx="11.5" ry="17" fill="#FFF3D6" stroke="none"/>
+<ellipse cx="-10" cy="-3" rx="7.5" ry="5.5" fill="#FFF3D6"/><ellipse cx="10" cy="-3" rx="7.5" ry="5.5" fill="#FFF3D6"/>
+<g transform="translate(-34.8,-100) scale(0.58)" stroke-width="4.48">
+<path d="M21 60 C18 41 20 27 24.5 21.5 C27 18.5 31 18.5 34 20.5 C43 26 51 32 57 39 Z" fill="#F2A53A" stroke-width="8.96"/><path d="M99 60 C102 41 100 27 95.5 21.5 C93 18.5 89 18.5 86 20.5 C77 26 69 32 63 39 Z" fill="#F2A53A" stroke-width="8.96"/><path d="M60 32 C87 32 102 49 102 68 C102 90 83 101 60 101 C37 101 18 90 18 68 C18 49 33 32 60 32 Z" fill="#F2A53A" stroke-width="8.96"/>
+<path d="M21 60 C18 41 20 27 24.5 21.5 C27 18.5 31 18.5 34 20.5 C43 26 51 32 57 39 Z" fill="#F2A53A" stroke="none"/><path d="M99 60 C102 41 100 27 95.5 21.5 C93 18.5 89 18.5 86 20.5 C77 26 69 32 63 39 Z" fill="#F2A53A" stroke="none"/>
+<path d="M27.5 47 C26 38.5 27 32 29.5 28.5 C36 31.5 41 35 45 39 Z" fill="#FFD9A0" stroke="none"/><path d="M92.5 47 C94 38.5 93 32 90.5 28.5 C84 31.5 79 35 75 39 Z" fill="#FFD9A0" stroke="none"/>
+<path d="M60 32 C87 32 102 49 102 68 C102 90 83 101 60 101 C37 101 18 90 18 68 C18 49 33 32 60 32 Z" fill="#F2A53A" stroke="none"/>
+<path d="M60 60 C55 51 41 50 33 59 C25 68 27 86 39 94 C46 98.5 53 101 60 101 C67 101 74 98.5 81 94 C93 86 95 68 87 59 C79 50 65 51 60 60 Z" fill="#FFF3D6" stroke="none"/>
+<ellipse cx="44" cy="48" rx="4.2" ry="3" fill="#FFF3D6" stroke="none" transform="rotate(-12 44 48)"/><ellipse cx="76" cy="48" rx="4.2" ry="3" fill="#FFF3D6" stroke="none" transform="rotate(12 76 48)"/>
+<ellipse cx="44.5" cy="67" rx="4" ry="4.6" fill="#1F2233" stroke="none"/><ellipse cx="75.5" cy="67" rx="4" ry="4.6" fill="#1F2233" stroke="none"/><circle cx="46" cy="65.2" r="1.4" fill="#FFFFFF" stroke="none"/><circle cx="77" cy="65.2" r="1.4" fill="#FFFFFF" stroke="none"/>
+<ellipse cx="35.5" cy="78" rx="5.2" ry="3.2" fill="#FF9E8F" opacity="0.65" stroke="none"/><ellipse cx="84.5" cy="78" rx="5.2" ry="3.2" fill="#FF9E8F" opacity="0.65" stroke="none"/>
+<path d="M55.8 74.5 Q60 72.3 64.2 74.5 Q63.8 78.8 60 79.8 Q56.2 78.8 55.8 74.5 Z" fill="#1F2233" stroke="none"/>
+<path d="M60 79.8 L60 82.500 M60 82.5 Q56.5 87 52.8 83.5 M60 82.5 Q63.5 87 67.2 83.5" fill="none" stroke="#1F2233" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round">
+<path d="M 970 575 L 983 586 L 988 575 Z" fill="#FFE9BF"/>
+<rect x="913" y="536" width="98" height="40" rx="15" fill="#FFE9BF"/>
+<line x1="972" y1="576" x2="986" y2="576" stroke="#FFE9BF" stroke-width="4"/></g>
+<text x="962" y="553" font-size="12.5" font-weight="800" fill="#1F2233" text-anchor="middle" >Woof woof!</text>
+<text x="962" y="568" font-size="10.5" font-weight="700" fill="#8A5A00" text-anchor="middle" >(nudge)</text>
+<ellipse cx="1071" cy="676" rx="28" ry="5" fill="#1F2233" opacity="0.10"/>
+<g transform="translate(1071,672)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 20 -24 Q 44 -38 38 -64" fill="none" stroke="#1F2233" stroke-width="15"/>
+<path d="M 20 -24 Q 44 -38 38 -64" fill="none" stroke="#F0803C" stroke-width="10"/>
+<circle cx="38" cy="-70" r="7" fill="#F4D2B4"/>
+<rect x="-6" y="-46" width="12" height="14" fill="#F4D2B4"/>
+<path d="M -28 0 Q -28 -36 0 -36 Q 28 -36 28 0 Z" fill="#F0803C"/>
+<circle cx="0" cy="-60" r="20" fill="#F4D2B4"/>
+<path d="M -21 -60 Q -26 -86 2 -84 Q 24 -84 21 -60 Q 16 -74 4 -70 Q -8 -76 -21 -60 Z" fill="#B5651D"/>
+<circle cx="-7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/><circle cx="7" cy="-59" r="2.4" fill="#1F2233" stroke="none"/>
+<circle cx="-13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/><circle cx="13" cy="-53" r="3.2" fill="#FF8FA3" opacity="0.55" stroke="none"/>
+<path d="M -6 -52 Q 0 -45 6 -52" fill="none" stroke-width="2.4"/>
+<rect x="-17" y="-24" width="34" height="16" rx="5" fill="#FFFFFF" stroke-width="1.8"/>
+<text x="0" y="-12" font-size="10.5" font-weight="800" fill="#1F2233" stroke="none" text-anchor="middle">Ben</text>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round">
+<path d="M 1052 561 L 1063 588 L 1070 561 Z" fill="#FFFFFF"/>
+<rect x="1019" y="534" width="96" height="28" rx="15" fill="#FFFFFF"/>
+<line x1="1054" y1="562" x2="1068" y2="562" stroke="#FFFFFF" stroke-width="4"/></g>
+<text x="1067.0" y="552.5" font-size="12.5" font-weight="700" fill="#1F2233" text-anchor="middle" >I'll take it</text>
+</g>
+<g transform="translate(-80,0)">
+<g transform="rotate(0 1157.0 625.0)" stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M 1134 596 h 33 l 13 13 v 45 h -46 Z" fill="#FFFFFF"/><path d="M 1167 596 v 13 h 13" fill="#E9E9F2"/>
+<line x1="1140" y1="615.0" x2="1173" y2="615.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="1140" y1="626.0" x2="1167" y2="626.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="1140" y1="637.0" x2="1173" y2="637.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<line x1="1140" y1="648.0" x2="1167" y2="648.0" stroke="#B9BCCB" stroke-width="2.4"/>
+<circle cx="1178" cy="652" r="12" fill="#2FA862"/><path d="M 1172 652 l 4.5 4.5 l 7.5 -8.5" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round"><rect x="1202" y="582" width="100" height="78" rx="9" fill="#F3F4FA"/>
+<line x1="1235" y1="590" x2="1235" y2="652" stroke="#C9CCDA" stroke-width="2"/><line x1="1269" y1="590" x2="1269" y2="652" stroke="#C9CCDA" stroke-width="2"/>
+<rect x="1208" y="594" width="21" height="14" rx="3" fill="#FFFFFF" stroke-width="1.8"/>
+<rect x="1208" y="614" width="21" height="14" rx="3" fill="#FFFFFF" stroke-width="1.8"/>
+<rect x="1241" y="594" width="21" height="14" rx="3" fill="#FFFFFF" stroke-width="1.8"/>
+<rect x="1275" y="594" width="21" height="14" rx="3" fill="#BFEFD2" stroke-width="1.8"/>
+<rect x="1275" y="614" width="21" height="14" rx="3" fill="#BFEFD2" stroke-width="1.8"/>
+<rect x="1275" y="634" width="21" height="14" rx="3" fill="#BFEFD2" stroke-width="1.8"/>
+</g>
+<g stroke="#1F2233" stroke-width="2.6" stroke-linejoin="round"><rect x="1316" y="572" width="44" height="88" rx="10" fill="#1F2233"/><rect x="1321" y="581" width="34" height="68" rx="4" fill="#FFFFFF" stroke="none"/>
+<rect x="1324" y="588" width="28" height="20" rx="5" fill="#DDF5E7" stroke-width="1.6"/><path d="M 1332 598 l 4 4 l 7 -8" fill="none" stroke="#2FA862" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="1326" y1="618" x2="1350" y2="618" stroke="#C9CCDA" stroke-width="2.4" stroke-linecap="round"/><line x1="1326" y1="627" x2="1344" y2="627" stroke="#C9CCDA" stroke-width="2.4" stroke-linecap="round"/></g>
+</g>
+<g transform="translate(0,38)">
+<rect x="54" y="853" width="740" height="214" rx="24" fill="#1F2233" opacity="0.13"/>
+<rect x="48" y="846" width="740" height="214" rx="24" fill="#E6F7EE" stroke="#1F2233" stroke-width="2.6"/>
+<rect x="70" y="832" width="219" height="28" rx="14" fill="#2FA862" stroke="#1F2233" stroke-width="2.6"/>
+<text x="179.5" y="851" font-size="12.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1.3">WHAT THE EVIDENCE SAYS</text>
+<text x="76" y="920" font-size="46" font-weight="800" fill="#4F46E5" text-anchor="start" >−11.6%</text>
+<text x="76" y="950" font-size="14" font-weight="600" fill="#1F2233" text-anchor="start" >review time when one person</text>
+<text x="76" y="969" font-size="14" font-weight="600" fill="#1F2233" text-anchor="start" >is named, not a group</text>
+<text x="76" y="994" font-size="12" font-weight="600" fill="#5B5F73" text-anchor="start" >Meta · randomized trial</text>
+<text x="316" y="920" font-size="46" font-weight="800" fill="#E5484D" text-anchor="start" >−60%</text>
+<text x="316" y="950" font-size="14" font-weight="600" fill="#1F2233" text-anchor="start" >time to finish overdue reviews</text>
+<text x="316" y="969" font-size="14" font-weight="600" fill="#1F2233" text-anchor="start" >after one targeted reminder</text>
+<text x="316" y="994" font-size="12" font-weight="600" fill="#5B5F73" text-anchor="start" >Microsoft · randomized trial</text>
+<line x1="298" y1="880" x2="298" y2="998" stroke="#1F2233" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity="0.5"/>
+<text x="556" y="920" font-size="46" font-weight="800" fill="#0B7567" text-anchor="start" >+17%</text>
+<text x="556" y="950" font-size="14" font-weight="600" fill="#1F2233" text-anchor="start" >more reviews done when the</text>
+<text x="556" y="969" font-size="14" font-weight="600" fill="#1F2233" text-anchor="start" >next one is served right away</text>
+<text x="556" y="994" font-size="12" font-weight="600" fill="#5B5F73" text-anchor="start" >Meta · production data</text>
+<line x1="538" y1="880" x2="538" y2="998" stroke="#1F2233" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity="0.5"/>
+<text x="76" y="1034" font-size="12.5" font-weight="600" fill="#5B5F73" text-anchor="start" font-style="italic">These trials ran before AI agents wrote code. Balto measures whether they hold for our team.</text>
+<rect x="818" y="853" width="300" height="214" rx="24" fill="#1F2233" opacity="0.13"/>
+<rect x="812" y="846" width="300" height="214" rx="24" fill="#EEF0FF" stroke="#1F2233" stroke-width="2.6"/>
+<rect x="834" y="832" width="176" height="28" rx="14" fill="#4F46E5" stroke="#1F2233" stroke-width="2.6"/>
+<text x="922.0" y="851" font-size="12.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1.3">WHAT YOU WILL SEE</text>
+<text x="884" y="912" font-size="24" font-weight="800" fill="#4F46E5" text-anchor="end" >90%</text>
+<text x="898" y="901" font-size="13" font-weight="600" fill="#1F2233" text-anchor="start" >of reviews answered</text>
+<text x="898" y="918" font-size="13" font-weight="600" fill="#1F2233" text-anchor="start" >within the agreed time</text>
+<text x="884" y="958" font-size="24" font-weight="800" fill="#4F46E5" text-anchor="end" >&lt;5%</text>
+<text x="898" y="947" font-size="13" font-weight="600" fill="#1F2233" text-anchor="start" >of changes waiting over</text>
+<text x="898" y="964" font-size="13" font-weight="600" fill="#1F2233" text-anchor="start" >24 working hours</text>
+<text x="884" y="1004" font-size="24" font-weight="800" fill="#4F46E5" text-anchor="end" >0</text>
+<text x="898" y="993" font-size="13" font-weight="600" fill="#1F2233" text-anchor="start" >changes with no</text>
+<text x="898" y="1010" font-size="13" font-weight="600" fill="#1F2233" text-anchor="start" >named reviewer</text>
+<text x="836" y="1042" font-size="12" font-weight="600" fill="#5B5F73" text-anchor="start" font-style="italic">Starting targets, set after a baseline</text>
+<rect x="1142" y="853" width="256" height="214" rx="24" fill="#1F2233" opacity="0.13"/>
+<rect x="1136" y="846" width="256" height="214" rx="24" fill="#FFE7E2" stroke="#1F2233" stroke-width="2.6"/>
+<rect x="1158" y="832" width="125" height="28" rx="14" fill="#E5484D" stroke="#1F2233" stroke-width="2.6"/>
+<text x="1220.5" y="851" font-size="12.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1.3">BALTO NEVER</text>
+<circle cx="1170" cy="906" r="11" fill="#E5484D" stroke="#1F2233" stroke-width="2"/><path d="M 1166 902 L 1174 910 M 1174 902 L 1166 910" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round"/>
+<text x="1192" y="911" font-size="14" font-weight="700" fill="#1F2233" text-anchor="start" >approves or merges code</text>
+<circle cx="1170" cy="950" r="11" fill="#E5484D" stroke="#1F2233" stroke-width="2"/><path d="M 1166 946 L 1174 954 M 1174 946 L 1166 954" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round"/>
+<text x="1192" y="955" font-size="14" font-weight="700" fill="#1F2233" text-anchor="start" >ranks people</text>
+<circle cx="1170" cy="994" r="11" fill="#E5484D" stroke="#1F2233" stroke-width="2"/><path d="M 1166 990 L 1174 998 M 1174 990 L 1166 998" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round"/>
+<text x="1192" y="999" font-size="14" font-weight="700" fill="#1F2233" text-anchor="start" >replaces GitLab</text>
+<text x="1160" y="1042" font-size="12" font-weight="600" fill="#5B5F73" text-anchor="start" font-style="italic">People keep the decisions.</text>
+<text x="720.0" y="1092" font-size="13" font-weight="600" fill="#5B5F73" text-anchor="middle" >Balto · one app for web, iOS and Android · connects to GitLab and Jira</text>
+</g>
+</svg>

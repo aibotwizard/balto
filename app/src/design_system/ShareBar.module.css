@@ -1,0 +1,36 @@
+.share { display: grid; gap: var(--space-4); min-width: 0; }
+.bar { display: flex; gap: 3px; height: 14px; }
+.bar > span { min-width: 6px; border-radius: 5px; }
+.bar:empty { background: var(--color-fill); border-radius: 5px; }
+
+/* One fill per kind of holder, as in the timeline. "Nobody" is hatched, so it reads without colour. */
+.automation { background: var(--color-border-strong); }
+.author { background: var(--chart-2); }
+.reviewer { background: var(--color-primary); }
+.nobody {
+  background: repeating-linear-gradient(45deg, var(--color-late-text) 0 5px, transparent 5px 9px);
+  box-shadow: inset 0 0 0 1px var(--color-late-text);
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.part {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "swatch label"
+    ".      value"
+    ".      detail";
+  column-gap: var(--space-2);
+  align-items: center;
+}
+.swatch { grid-area: swatch; width: 10px; height: 10px; border-radius: 3px; }
+.partLabel { grid-area: label; font: var(--type-label); color: var(--color-text-muted); }
+.partValue { grid-area: value; font: var(--type-title); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
+.partDetail { grid-area: detail; font: var(--type-caption); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }

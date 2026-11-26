@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Recorded from a public page on 22 Nov 2026, trimmed to what the page states about itself. https://gitlab.com/gitlab-org/gitlab-runner/-/merge_requests/7900 -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta content="IE=edge" http-equiv="X-UA-Compatible">
+<meta content="width=device-width, initial-scale=1" name="viewport">
+<title>fix: Make Stable GitLab Releases Retryable (closes #40241) (!7900) · Merge requests · GitLab.org / gitlab-runner · GitLab</title>
+<meta content="light dark" name="color-scheme">
+<link rel="stylesheet" href="/assets/application-dfe12c46b1ca799ba30e0e166b7a7dc7e489eb4b48106febebd12045e43b6d7e.css" media="(prefers-color-scheme: light)" />
+<link rel="stylesheet" href="/assets/application_dark-14e09967b389b4ba4bd8e625fe808f13bcdc35fbbf236c07a0a0da9d6dddd6a0.css" media="(prefers-color-scheme: dark)" />
+<link rel="stylesheet" href="/assets/page_bundles/merge_request-65618e281321a2482f7891e84296d494ee38f2b64c0f8151159a12d5975e6fad.css" />
+<link rel="stylesheet" href="/assets/page_bundles/issuable-c567ade67730ef2ddd55f48caa85219505c112279db452c78b33836a61a0a30f.css" />
+<link rel="stylesheet" href="/assets/page_bundles/notes_shared-80d039cfdb92eed90319ba1bdbb1dabaf7bc8b543e73f33d4220f670654a1546.css" />
+<link rel="stylesheet" href="/assets/page_bundles/design_management-7f46da841f39673afa8cb0c263561c7ed7ba5bb19b8d0a13b37215783c4c904d.css" />
+<link rel="stylesheet" href="/assets/page_bundles/merge_requests-53506a8a7484448e33f380302efa01c15c15c19a36da6948ad89800ae114900d.css" />
+<link rel="stylesheet" href="/assets/page_bundles/pipelines-970352b2949b9e2c3b07b26ab60ad7b8f672fa113f6346079a05fa2984a79f34.css" />
+<link rel="stylesheet" href="/assets/page_bundles/reports-5e4ff8f7d913eefc5b153399631403500d6558de6b05ee3bbe4f930073dc7981.css" />
+<link rel="stylesheet" href="/assets/page_bundles/ci_status-a006c60710290cfcd08d0078175fd4a707bd5222916575db6bd236cbd8a8bbe8.css" />
+<link rel="stylesheet" href="/assets/page_bundles/labels-b0b5ba3e5f6e1a541667c57dea134c151fd0ff3823e3218246f5147a12654fbf.css" />
+<link rel="stylesheet" href="/assets/page_bundles/rapid_diffs-2394c23d0826af2339eaa33115a8fbabc26faa7d498cac3b958a5f44abe110fc.css" />
+<link rel="stylesheet" href="/assets/page_bundles/merge_request_rapid_diffs-6791702fd10e96f8beb6e81c9070f8b16899e7c62dbeb36604382a45e9a79ae6.css" />
+<link rel="stylesheet" href="/assets/page_bundles/commit_description-9e7efe20f0cef17d0606edabfad0418e9eb224aaeaa2dae32c817060fa60abcc.css" />
+<link rel="stylesheet" href="/assets/page_bundles/issuable_list-2011c09d156c199953618a4f91d5e4977cbe0e55950809e0520ff63f69a4a658.css" />
+<link rel="stylesheet" href="/assets/page_bundles/issues_list-1d9cdbbaf9469f9073c410dc7a7f2543b02071773aa332daf63803eaaec87e62.css" />
+<link rel="stylesheet" href="/assets/page_bundles/issues_show-ec954ae4932e0bfe7383adee3c75f53c5985c6edea62c7ae4370cb1f6e85a91a.css" />
+<link rel="stylesheet" href="/assets/page_bundles/work_items-30f28543d983bf5c7928f79cdcb693d7c7f00693c97e291e572bd70a50c197c7.css" />
+<link rel="stylesheet" href="/assets/tailwind-9f5454af5058f6c97c76ae2b5fbdc92679bcd8b51e44cf8d672eab4fad002f06.css" />
+<link rel="stylesheet" href="/assets/fonts-deb7ad1d55ca77c0172d8538d53442af63604ff490c74acc2859db295c125bdb.css" />
+<link rel="stylesheet" href="/assets/highlight/themes/white-2512b051af2aba63354e3a6e6b8a574e666261ddbe54bd95982cd545577c0f9b.css" media="(prefers-color-scheme: light)" />
+<link rel="stylesheet" href="/assets/highlight/themes/dark-2cd9f35b637538c7bbc5f728be89f8c7974eb1ad73216406c15852cf2581206c.css" media="(prefers-color-scheme: dark)" />
+<meta content="object" property="og:type">
+<meta content="GitLab" property="og:site_name">
+<meta content="fix: Make Stable GitLab Releases Retryable (closes #40241) (!7900) · Merge requests · GitLab.org / gitlab-runner · GitLab" property="og:title">
+<meta content="What does this MR do? Updates the stable gitlab..." property="og:description">
+<meta content="https://gitlab.com/uploads/-/system/project/avatar/250833/runner.png?v=1795334586" property="og:image">
+<meta content="64" property="og:image:width">
+<meta content="64" property="og:image:height">
+<meta content="https://gitlab.com/gitlab-org/gitlab-runner/-/merge_requests/7900" property="og:url">
+<meta content="summary" property="twitter:card">
+<meta content="fix: Make Stable GitLab Releases Retryable (closes #40241) (!7900) · Merge requests · GitLab.org / gitlab-runner · GitLab" property="twitter:title">
+<meta content="What does this MR do? Updates the stable gitlab..." property="twitter:description">
+<meta content="https://gitlab.com/uploads/-/system/project/avatar/250833/runner.png?v=1795334586" property="twitter:image">
+<meta property="twitter:label1" content="Author">
+<meta property="twitter:data1" content="Abdul Moiz">
+<meta property="twitter:label2" content="Assignee">
+<meta property="twitter:data2" content="Abdul Moiz">
+<meta name="action-cable-url" content="/-/cable" />
+<meta content="What does this MR do? Updates the stable gitlab..." name="description">
+<meta content="#F1F0F6" media="(prefers-color-scheme: light)" name="theme-color">
+<meta content="#232128" media="(prefers-color-scheme: dark)" name="theme-color">
+</head>
+<body class="tab-width-8 gl-browser-generic gl-platform-other" data-1p-ignore="" data-group="gitlab-org" data-group-full-path="gitlab-org" data-namespace-id="9970" data-page="projects:merge_requests:show" data-page-type-id="7900" data-project="gitlab-runner" data-project-full-path="gitlab-org/gitlab-runner" data-project-id="250833">
+<main>…</main>
+</body>
+</html>

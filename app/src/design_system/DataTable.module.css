@@ -1,0 +1,35 @@
+/* Wide tables scroll inside their own frame (foundations 3.2). */
+.frame { overflow-x: auto; min-width: 0; }
+.frame:focus-visible { outline-offset: -2px; border-radius: var(--radius-control); }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--type-body-dense);
+  font-variant-numeric: tabular-nums;
+}
+.table caption { height: 0; }
+.table th, .table td {
+  padding: 10px var(--space-3);
+  text-align: right;
+  white-space: nowrap;
+  border-top: 1px solid var(--color-border);
+}
+.table th:first-child, .table td:first-child { padding-left: var(--space-4); text-align: left; }
+.table th:last-child, .table td:last-child { padding-right: var(--space-4); }
+.table thead th, .table thead td {
+  border-top: 0;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  font: var(--type-caption);
+  font-weight: 550;
+  color: var(--color-text-muted);
+  background: var(--color-surface-sunken);
+}
+/* A heading over a group of columns, with a hairline at the group's left edge all the way down. */
+.table thead th[scope="colgroup"] { text-align: left; font-weight: 650; color: var(--color-text); }
+.table [data-group-start] { border-left: 1px solid var(--color-border); }
+.table tbody th { font-weight: 600; }
+.table tbody tr { transition: background var(--motion-quick); }
+.table tbody tr:hover { background: color-mix(in srgb, var(--color-text) 3.5%, transparent); }
+.table [data-muted] { color: var(--color-text-muted); }
