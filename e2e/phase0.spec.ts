@@ -1,123 +1,76 @@
-import { expect, test } from '@playwright/test';
-import { GITLAB, createTeam, createToken, askForLink, openSignInLink, goTo, observation, send, shot, unique, uniqueDomain, uniqueProject, user, goToAllMergeRequests } from './support';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  GITLAB, addProject, apiCreateTeam, apiJoin, apiToken, continueToHome, createTeam, createToken, goTo, goToAllMergeRequests, joinTeam, linkParts,
+  observation, openAs, send, setGitLab, shot, uniqueProject, uniqueTeam, user,
+} from './support';
 
-test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests need the sign-in outbox, which a deployed Balto does not have.');
+test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests create teams, which a running installation may not allow (--allow-create=false).');
 
-test('UC-18, UC-02: create a team from nothing, sign out, sign in again, and a wrong code is refused (UC-02 E2)', async ({ page }, info) => {
-  const domain = uniqueDomain();
-  const email = unique('teo', domain);
-  const invite = await createTeam(page, info, { email });
-  expect(invite).toMatch(/\/join\/.+/);
-  await page.getByRole('button', { name: 'Continue to team setup' }).click();
-  await expect(page.getByRole('heading', { name: 'Team setup · Payments' })).toBeVisible();
+/** The team switcher, from the header or the sidebar, whichever this layout shows. */
+async function openYourTeams(page: Page) {
+  await page.getByRole('button', { name: /Your teams$/ }).filter({ visible: true }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Your teams' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+test('UC-18, UC-27: create a team from the start page, see its link once, open Home, and come back to it; E1: the names are asked for', async ({ page }, info) => {
+  // UC-27: a browser without a team is sent to the start page, from any screen.
+  await page.goto('/projects');
+  await expect(page).toHaveURL(/\/start$/);
+
+  // UC-18 E1: nothing is sent until the team's name and the person's names are there.
+  await page.goto('/create-team');
+  await page.getByRole('button', { name: 'Create the team' }).click();
+  await expect(page.getByText('Give the team a name')).toBeVisible();
+  await expect(page.getByText('Enter your name')).toBeVisible();
+  await expect(page.getByText('Enter your surname')).toBeVisible();
+  await expect(page.getByLabel('Team name')).toHaveAttribute('aria-invalid', 'true');
+
+  // UC-18 steps 1 to 4.
+  const team = uniqueTeam();
+  const link = await createTeam(page, info, { team });
+  expect(link.startsWith(`${new URL(page.url()).origin}/join/`)).toBe(true);
+  await expect(page.getByText(`${team} exists and you are its admin.`)).toBeVisible();
+  await continueToHome(page);
+
+  // UC-18 step 5: the admin goes on with the addresses.
+  await page.goto('/team/setup');
+  await expect(page.getByRole('heading', { name: `Team setup · ${team}` })).toBeVisible();
   await shot(page, info, 's5-team-setup-empty');
 
+  // UC-27 step 1: the device keeps the member token. Balto opens the team again, with no sign-in.
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  // The settings show the link this device keeps (UC-19 step 1).
   await page.goto('/settings');
-  await page.getByRole('main').getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page).toHaveURL(/\/signin$/);
-
-  await shot(page, info, 'a1-sign-in');
-  await askForLink(page, email);
-  await expect(page.getByText(`We sent a sign-in link to ${email}`)).toBeVisible();
-  await openSignInLink(page);
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+  await expect(page.getByLabel('Team link')).toHaveValue(link);
 });
 
-test('UC-02 E1: a verified address that belongs to no team is told so', async ({ page }, info) => {
-  await page.goto('/signin');
-  const stranger = unique('stranger');
-  await askForLink(page, stranger);
-  await openSignInLink(page);
-  await expect(page.getByRole('heading', { name: 'This link did not work' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText(`${stranger} belongs to no team`);
-  await shot(page, info, 'a2-link-did-not-work');
-  await page.getByRole('link', { name: 'Ask for a new link' }).click();
-  await expect(page).toHaveURL(/\/signin$/);
-});
+test('UC-02, UC-20: a developer opens the team link, joins with their name and appears in Members; UC-02 E2: a name already in the team is refused', async ({ page, browser }, info) => {
+  const team = uniqueTeam();
+  const link = await createTeam(page, null, { team });
+  await continueToHome(page);
 
-test('UC-02 A3: a link opened in another browser asks for the address it was sent to', async ({ page, browser }) => {
-  const email = unique('teo', uniqueDomain());
-  await createTeam(page, null, { email });
-  // Another browser: it never asked for a link, so it knows no address.
-  const context = await browser.newContext({ viewport: page.viewportSize() });
-  const other = await context.newPage();
-  await other.goto('/signin/link?p=sign_in&local=1');
-  await expect(other.getByRole('heading', { name: 'Confirm your address' })).toBeVisible();
-  await other.getByLabel('Corporate email').fill(email);
-  await other.getByRole('button', { name: 'Continue' }).click();
-  await expect(other.getByRole('heading', { name: 'Home' })).toBeVisible();
-  await context.close();
-});
-
-test('UC-02 A8, A2, E8: a second device signs in with an emailed code, a wrong code is refused, and the first device stays signed in', async ({ page, browser, request }, info) => {
-  const email = unique('teo', uniqueDomain());
-  await createTeam(page, null, { email });
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-
-  // Another device: its own browser, with no session.
-  const context = await browser.newContext({ viewport: page.viewportSize() });
-  const phone = await context.newPage();
-  await phone.goto('/signin');
-  await phone.getByLabel('Corporate email').fill(email);
-  await phone.getByRole('button', { name: 'Email me a code' }).click();
-  await expect(phone.getByRole('heading', { name: 'Enter your code' })).toBeVisible();
-  await expect(phone.getByText(`We sent a 6-digit code to ${email}`)).toBeVisible();
-  await shot(phone, info, 'a2b-enter-your-code');
-
-  // The code as it was mailed: on a local run the mail waits in the outbox.
-  const outbox = await request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
-  const code: string = (await outbox.json()).mail.code;
-  expect(code).toMatch(/^\d{6}$/);
-
-  await phone.getByLabel('Code').fill(code === '000000' ? '000001' : '000000');
-  await expect(phone.getByText('This code is wrong or no longer works')).toBeVisible();
-  await phone.getByLabel('Code').fill(code);
-  await expect(phone.getByRole('heading', { name: 'Home' })).toBeVisible();
-  await context.close();
-
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-});
-
-test('UC-02: a signed-out visitor is sent to sign in and returned to the page they asked for', async ({ page }) => {
-  const email = unique('teo', uniqueDomain());
-  await createTeam(page, null, { email });
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-  await page.context().clearCookies(); // the session is gone, as after it expired
-  await page.goto('/projects');
-  await expect(page).toHaveURL(/\/signin$/);
-  await askForLink(page, email);
-  await openSignInLink(page);
-  await expect(page).toHaveURL(/\/projects$/);
-});
-
-test('UC-19: a developer joins through the invite link and appears in Members', async ({ page, browser }, info) => {
-  const domain = uniqueDomain();
-  const invite = await createTeam(page, null, { email: unique('teo', domain) });
-
+  // Another person: a browser of their own.
   const context = await browser.newContext({ viewport: page.viewportSize() });
   const ana = await context.newPage();
-  await ana.goto(new URL(invite).pathname);
-  await expect(ana.getByRole('heading', { name: 'Join Payments on Balto' })).toBeVisible();
-  await expect(ana.getByText(`This team accepts only @${domain} addresses`)).toBeVisible();
-  await shot(ana, info, 'a4-join-1');
+  await ana.goto(link);
+  await expect(ana.getByRole('heading', { name: `Join ${team}`, level: 1 })).toBeVisible();
+  await expect(ana.getByText('1 member', { exact: true })).toBeVisible();
+  // The secret leaves the address bar as soon as the page has read it.
+  await expect(ana).toHaveURL(new RegExp(`/join/${linkParts(link).teamId}$`));
 
-  // UC-19 E1: an address from another domain is refused, naming the domain.
-  await askForLink(ana, unique('ana', 'elsewhere.example'));
-  await openSignInLink(ana);
-  await expect(ana.getByRole('alert')).toContainText(`This team accepts only @${domain} addresses.`);
-  await ana.getByRole('link', { name: 'Ask for a new link' }).click();
+  // UC-02 E2: the name of someone already in the team, in another case.
+  await ana.getByLabel('Name', { exact: true }).fill('teo');
+  await ana.getByLabel('Surname').fill('ADMIN');
+  await ana.getByRole('button', { name: `Join ${team}` }).click();
+  await expect(ana.locator('[aria-invalid="true"]')).toHaveCount(1);
+  await expect(ana).toHaveURL(/\/join\//);
 
-  const email = unique('ana', domain);
-  await askForLink(ana, email);
-  await openSignInLink(ana);
-  await ana.getByLabel('Name', { exact: true }).fill('Ana');
-  await ana.getByLabel('Surname').fill('Member');
-  await shot(ana, info, 'a4-join-3-name');
-  await ana.getByRole('button', { name: 'Join Payments' }).click();
-  await expect(ana.getByRole('heading', { name: 'Home' })).toBeVisible();
+  // UC-02 steps 3 and 4.
+  await joinTeam(ana, link, { firstName: 'Ana', lastName: 'Member' }, info);
   await context.close();
 
   await page.goto('/members');
@@ -126,43 +79,212 @@ test('UC-19: a developer joins through the invite link and appears in Members', 
   await shot(page, info, 't3-members');
 });
 
-test('UC-19 A1, E2: without an allowed domain an admin approves the request; a dead link shows nothing', async ({ page, browser }, info) => {
-  const invite = await createTeam(page, null, { email: unique('teo', uniqueDomain()), team: 'Platform', domain: null });
+test('UC-02 E1, UC-27 A3: a wrong link, a link without its secret and a pasted text that is no link show nothing about the team', async ({ page }, info) => {
+  const teo = await apiCreateTeam({ team: uniqueTeam('Hidden') });
+  const { teamId, secret } = linkParts(teo.joinLink);
 
+  await page.goto(`/join/${teamId}#${secret.slice(0, -2)}xx`);
+  await expect(page.getByRole('heading', { name: 'This link does not work', level: 1 })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('This link does not work any more. Ask a teammate for the current one.');
+  await expect(page.getByText(teo.granted.team.name)).toHaveCount(0);
+  await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0);
+  await shot(page, info, 'a4-link-does-not-work');
+  // A team that does not exist answers the same.
+  await page.goto(`/join/no-such-team#${secret}`);
+  await expect(page.getByRole('alert')).toHaveText('This link does not work any more. Ask a teammate for the current one.');
+  await page.getByRole('link', { name: 'Go to the start' }).click();
+  await expect(page).toHaveURL(/\/start$/);
+
+  await page.goto(`/join/${teamId}`);
+  await expect(page.getByRole('heading', { name: 'This link is not complete', level: 1 })).toBeVisible();
+
+  // UC-27 A3: a link pasted on the start page; something else is refused before anything is sent.
+  await page.goto('/start');
+  await page.getByLabel('Team link').fill('hello');
+  await page.getByRole('button', { name: 'Open the link' }).click();
+  await expect(page.getByText(/^This is not a team link/)).toBeVisible();
+  await page.getByLabel('Team link').fill(teo.joinLink);
+  await page.getByRole('button', { name: 'Open the link' }).click();
+  await expect(page.getByRole('heading', { name: `Join ${teo.granted.team.name}`, level: 1 })).toBeVisible();
+
+  // The API answers one way for every wrong link.
+  const preview = await page.request.post('/api/app/join/preview', { data: { teamId, secret: 'wrong' } });
+  expect(preview.status()).toBe(404);
+  expect(((await preview.json()) as { error: string }).error).toBe('link_invalid');
+});
+
+test('UC-19 A2, A3, E1: an admin makes a new team link; the old one stops working, members already in stay, and only admins can rotate', async ({ page, browser }, info) => {
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  const ana = await apiJoin(teo.joinLink, { firstName: 'Ana', lastName: 'Member' });
   const context = await browser.newContext({ viewport: page.viewportSize() });
-  const ana = await context.newPage();
-  await ana.goto(new URL(invite).pathname);
-  const email = unique('ana', 'anywhere.example');
-  await askForLink(ana, email);
-  await openSignInLink(ana);
-  await ana.getByLabel('Name', { exact: true }).fill('Ana');
-  await ana.getByLabel('Surname').fill('Waiting');
-  await ana.getByRole('button', { name: 'Join Platform' }).click();
-  await expect(ana.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
-  await shot(ana, info, 'a5-waiting');
+  const anaPage = await context.newPage();
+  await openAs(anaPage, ana, '/settings');
+  await expect(anaPage.getByLabel('Team link')).toHaveValue(teo.joinLink);
+  // UC-19 E1: a member who is not an admin is not offered a new link, and the API refuses one.
+  await expect(anaPage.getByRole('button', { name: 'Make a new link' })).toHaveCount(0);
+  expect((await ana.api.post('/api/app/team/join-link')).status()).toBe(403);
 
-  await page.goto('/members');
-  await expect(page.getByText('Requests to join')).toBeVisible();
-  await shot(page, info, 't3-members-request');
-  await page.getByRole('button', { name: 'Approve' }).click();
-  await expect(page.getByText('Requests to join')).toBeHidden();
+  await openAs(page, teo, '/settings');
+  await expect(page.getByLabel('Team link')).toHaveValue(teo.joinLink);
+  await page.getByRole('button', { name: 'Make a new link' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Make a new team link?' });
+  await expect(sheet.getByText('The current link stops working at once.', { exact: false })).toBeVisible();
+  await shot(page, info, 's1-new-team-link');
+  await sheet.getByRole('button', { name: 'Make a new link' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByLabel('Team link')).not.toHaveValue(teo.joinLink);
+  const fresh = await page.getByLabel('Team link').inputValue();
+  expect(linkParts(fresh).teamId).toBe(linkParts(teo.joinLink).teamId);
+  await shot(page, info, 's1-team-link');
 
-  await ana.getByRole('button', { name: 'Check again' }).click();
-  await expect(ana.getByRole('heading', { name: 'Home' })).toBeVisible();
+  // The old link answers as UC-02 E1; the new one works.
+  const stranger = await browser.newContext({ viewport: page.viewportSize() });
+  const strangerPage = await stranger.newPage();
+  await strangerPage.goto(teo.joinLink);
+  await expect(strangerPage.getByRole('heading', { name: 'This link does not work', level: 1 })).toBeVisible();
+  await strangerPage.goto(fresh);
+  await expect(strangerPage.getByRole('heading', { name: `Join ${teo.granted.team.name}`, level: 1 })).toBeVisible();
+  await stranger.close();
 
-  // UC-19 E2, as a visitor who is not signed in.
-  await ana.getByRole('main').getByRole('link', { name: 'Home' }).or(ana.getByRole('heading', { name: 'Home' })).first().waitFor();
-  await ana.context().clearCookies();
-  await ana.goto('/join/not-a-real-invite');
-  await expect(ana.getByRole('heading', { name: 'This invite link no longer works' })).toBeVisible();
-  await expect(ana.getByText('Platform')).toBeHidden();
+  // Ana is still in the team, and her device sees that its saved link is old (A3).
+  expect((await ana.api.get('/api/app/session')).status()).toBe(200);
+  await anaPage.reload();
+  await expect(anaPage.getByText('An admin changed the team link. Ask them for the new one.')).toBeVisible();
+  await expect(anaPage.getByLabel('Team link')).toHaveCount(0);
   await context.close();
+});
+
+test('UC-27 A1, E1: a device link opens the team as the same member on another device, once', async ({ page, browser }, info) => {
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  await openAs(page, teo, '/settings');
+  await page.getByRole('button', { name: 'Make a device link' }).click();
+  const deviceLink = await page.getByLabel('Device link').inputValue();
+  expect(linkParts(deviceLink).kind).toBe('device');
+  await expect(page.getByText(/^Works once, until /)).toBeVisible();
+  await shot(page, info, 's1-device-link');
+
+  const laptop = await browser.newContext({ viewport: page.viewportSize() });
+  const other = await laptop.newPage();
+  await other.goto(deviceLink);
+  await expect(other).toHaveURL(/\/queue$/);
+  await expect(other.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  // The same member, not a second one.
+  await other.goto('/settings');
+  await expect(other.getByLabel('Name', { exact: true })).toHaveValue('Teo');
+  await expect(other.getByLabel('Surname')).toHaveValue('Admin');
+  const members = (await (await teo.api.get('/api/app/members')).json()) as { members: { status: string }[] };
+  expect(members.members.filter((m) => m.status === 'active')).toHaveLength(1);
+  await laptop.close();
+
+  // E1: the link worked once.
+  const third = await browser.newContext({ viewport: page.viewportSize() });
+  const late = await third.newPage();
+  await late.goto(deviceLink);
+  await expect(late.getByRole('heading', { name: 'This link does not work', level: 1 })).toBeVisible();
+  await expect(late.getByRole('alert')).toContainText('A device link works once, for 15 minutes');
+  await shot(late, info, 'a4-device-link-used');
+  await third.close();
+});
+
+test('UC-27, UC-18 A1, UC-02 A4: two teams on one device, the start page lists both, the switcher changes team, and a device forgets one', async ({ page }, info) => {
+  const payments = uniqueTeam('Payments');
+  const search = uniqueTeam('Search');
+  await createTeam(page, null, { team: payments });
+  await continueToHome(page);
+
+  // "Add a team" in the switcher leads to the start page, which lists the device's team.
+  let sheet = await openYourTeams(page);
+  await sheet.getByRole('link', { name: 'Add a team' }).click();
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole('heading', { name: 'Your teams', level: 1 })).toBeVisible();
+  await createTeam(page, null, { team: search, firstName: 'Teo', lastName: 'Lead' });
+  await continueToHome(page);
+
+  // UC-27 step 2: both, the one opened last first.
+  await page.goto('/start');
+  const list = page.getByRole('region', { name: 'Your teams on this device' });
+  await expect(list.getByRole('button')).toHaveCount(2);
+  await expect(list.getByRole('button').first()).toContainText(search);
+  await expect(list.getByRole('button').first()).toContainText('Teo Lead · open');
+  await expect(list.getByRole('button').nth(1)).toContainText(payments);
+  await shot(page, info, 'a5-your-teams');
+  await list.getByRole('button', { name: new RegExp(payments) }).click();
+  await expect(page).toHaveURL(/\/queue$/);
+  await page.goto('/team/setup');
+  await expect(page.getByRole('heading', { name: `Team setup · ${payments}` })).toBeVisible();
+
+  // UC-27 step 4: the switcher in the shell.
+  sheet = await openYourTeams(page);
+  await expect(sheet.getByRole('button', { name: new RegExp(payments) })).toHaveAttribute('aria-current', 'true');
+  await shot(page, info, 'a6-team-switcher');
+  await sheet.getByRole('button', { name: new RegExp(search) }).click();
+  await expect(sheet).toBeHidden();
+  await page.goto('/team/setup');
+  await expect(page.getByRole('heading', { name: `Team setup · ${search}` })).toBeVisible();
+
+  // UC-02 A4: forget this device for Search. The other team stays on the device.
+  sheet = await openYourTeams(page);
+  await sheet.getByRole('button', { name: 'Forget this device' }).click();
+  const forget = page.getByRole('dialog', { name: 'Forget this device?' });
+  await forget.getByRole('button', { name: 'Forget this device' }).click();
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByText(`This device no longer opens ${search}.`)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Your teams on this device' }).getByRole('button')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Your teams on this device' })).toContainText(payments);
+});
+
+test('UC-20 A5, A6, E1, UC-27 E2: an admin removes a member, a member leaves, and the last admin cannot leave while others are in', async ({ page, browser }, info) => {
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  const team = teo.granted.team.name;
+  const ana = await apiJoin(teo.joinLink, { firstName: 'Ana', lastName: 'Member' });
+  const ben = await apiJoin(teo.joinLink, { firstName: 'Ben', lastName: 'Member' });
+
+  // A6: Ana leaves from Settings. Her device returns to the start page.
+  const anaContext = await browser.newContext({ viewport: page.viewportSize() });
+  const anaPage = await anaContext.newPage();
+  await openAs(anaPage, ana, '/settings#leave');
+  await anaPage.getByRole('button', { name: 'Leave team…' }).click();
+  const leave = anaPage.getByRole('dialog', { name: `Leave ${team}?` });
+  await shot(anaPage, info, 's1-leave-team');
+  await leave.getByRole('button', { name: `Leave ${team}` }).click();
+  await expect(anaPage).toHaveURL(/\/start$/);
+  await expect(anaPage.getByText(`You left ${team}.`)).toBeVisible();
+  expect((await ana.api.get('/api/app/session')).status()).toBe(401);
+  await anaContext.close();
+
+  // A5: Teo removes Ben in Members. Ben's device finds out at its next call (UC-27 E2).
+  const benContext = await browser.newContext({ viewport: page.viewportSize() });
+  const benPage = await benContext.newPage();
+  await openAs(benPage, ben, '/queue');
+  await expect(benPage.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await openAs(page, teo, '/members');
+  await expect(page.getByRole('main').getByText('Ana Member')).toHaveCount(0);
+  await page.getByRole('listitem').filter({ hasText: 'Ben Member' }).getByRole('button', { name: 'Remove' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove Ben Member?' });
+  await shot(page, info, 't3-members-remove');
+  await remove.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByRole('main').getByText('Ben Member')).toHaveCount(0);
+  expect((await ben.api.get('/api/app/session')).status()).toBe(401);
+  await benPage.reload();
+  await expect(benPage).toHaveURL(/\/start$/);
+  await expect(benPage.getByText(`This device is no longer in ${team}.`, { exact: false })).toBeVisible();
+  await benContext.close();
+
+  // E1: with Cleo still in the team, the last admin cannot leave.
+  await apiJoin(teo.joinLink, { firstName: 'Cleo', lastName: 'Member' });
+  await page.goto('/settings#leave');
+  await page.getByRole('button', { name: 'Leave team…' }).click();
+  await page.getByRole('dialog', { name: `Leave ${team}?` }).getByRole('button', { name: `Leave ${team}` }).click();
+  await expect(page.getByRole('dialog', { name: `Leave ${team}?` }).getByRole('alert')).toContainText('Name another admin first');
+  const refused = await teo.api.post('/api/app/leave');
+  expect(refused.status()).toBe(409);
+  expect(((await refused.json()) as { error: string }).error).toBe('last_admin');
 });
 
 test('UC-23, UC-01, UC-21, UC-04: token, GitLab address, project, and observations appear on Home with holder and last seen', async ({ page, request }, info) => {
   const path = uniqueProject();
-  await createTeam(page, null, { email: unique('teo', uniqueDomain()) });
-  await page.getByRole('button', { name: 'Continue to team setup' }).click();
+  await createTeam(page, null, { team: uniqueTeam() });
+  await continueToHome(page);
 
   // Home explains what is missing before anything can appear.
   await goToAllMergeRequests(page);
@@ -239,17 +361,11 @@ test('UC-23, UC-01, UC-21, UC-04: token, GitLab address, project, and observatio
 
 test('UC-13: a 90-day history sent through the public API gives the baseline, with health checks beside speed', async ({ page, request }, info) => {
   const path = uniqueProject();
-  await createTeam(page, null, { email: unique('teo', uniqueDomain()) });
-  await page.getByRole('button', { name: 'Continue to team setup' }).click();
-  await page.getByLabel('GitLab address').fill(GITLAB);
-  await page.getByRole('button', { name: 'Save addresses' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-  await page.goto('/projects');
-  await page.getByLabel('Project address in GitLab').fill(`${GITLAB}/${path}`);
-  await page.getByRole('button', { name: 'Add project' }).click();
-  await expect(page.getByText(path)).toBeVisible();
-  const secret = await createToken(page);
-  await page.getByRole('button', { name: 'Done' }).click();
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  await setGitLab(teo);
+  await addProject(teo, path);
+  const secret = await apiToken(teo);
+  await openAs(page, teo, '/queue');
 
   await goTo(page, 'Insights');
   await expect(page.getByText('No merged merge requests yet')).toBeVisible();

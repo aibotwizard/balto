@@ -87,6 +87,13 @@ describe('S1 Settings: the team link', () => {
     expect(screen.queryByLabelText('Team link')).not.toBeInTheDocument();
   });
 
+  it('UC-19 A1: a device opened with a device link says it has no team link', async () => {
+    saveTeam(entry({ joinLink: null, joinLinkSavedAt: null }));
+    settings();
+    expect(await screen.findByText('This device has no team link. Copy it on another device, or ask a teammate.')).toBeInTheDocument();
+    expect(screen.queryByText('An admin changed the team link. Ask them for the new one.')).not.toBeInTheDocument();
+  });
+
   it('lets an admin make a new link after a confirmation, and keeps it on this device', async () => {
     saveTeam(entry());
     answers['GET /api/app/session'] = [200, session('admin')];

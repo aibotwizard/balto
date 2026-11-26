@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { GITLAB, createTeam, shot, unique, uniqueDomain, uniqueProject, goToAllMergeRequests } from './support';
+import { GITLAB, continueToHome, createTeam, goToAllMergeRequests, shot, uniqueProject, uniqueTeam } from './support';
 
-test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests need the sign-in outbox, which a deployed Balto does not have.');
+test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests create teams, which a running installation may not allow (--allow-create=false).');
 
 test('UC-26: without any extension or token, a member adds an MR by its link and records its steps', async ({ page }, info) => {
   const path = uniqueProject();
-  await createTeam(page, null, { email: unique('teo', uniqueDomain()) });
-  await page.getByRole('button', { name: 'Continue to team setup' }).click();
+  await createTeam(page, null, { team: uniqueTeam() });
+  await continueToHome(page);
+  await page.goto('/team/setup');
   await page.getByLabel('GitLab address').fill(GITLAB);
   await page.getByRole('button', { name: 'Save addresses' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();

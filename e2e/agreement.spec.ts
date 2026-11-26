@@ -1,21 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { GITLAB, createTeam, createToken, goTo, observation, send, shot, unique, uniqueDomain, uniqueProject, user } from './support';
+import { addProject, apiCreateTeam, apiToken, goTo, observation, openAs, send, setGitLab, shot, uniqueProject, uniqueTeam, user } from './support';
 
-test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests need the sign-in outbox, which a deployed Balto does not have.');
+test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests create teams, which a running installation may not allow (--allow-create=false).');
 
 test('UC-03: an admin previews the working agreement against history, publishes it, changes it and reads the history (E1, E2)', async ({ page, request }, info) => {
   const path = uniqueProject();
-  await createTeam(page, null, { email: unique('teo', uniqueDomain()) });
-  await page.getByRole('button', { name: 'Continue to team setup' }).click();
-  await page.getByLabel('GitLab address').fill(GITLAB);
-  await page.getByRole('button', { name: 'Save addresses' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-  await page.goto('/projects');
-  await page.getByLabel('Project address in GitLab').fill(`${GITLAB}/${path}`);
-  await page.getByRole('button', { name: 'Add project' }).click();
-  await expect(page.getByText(path)).toBeVisible();
-  const secret = await createToken(page);
-  await page.getByRole('button', { name: 'Done' }).click();
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  await setGitLab(teo);
+  await addProject(teo, path);
+  const secret = await apiToken(teo);
 
   // 28 reviews in the last four weeks, answered after one to five hours.
   const history = Array.from({ length: 28 }, (_, i) => {
@@ -35,12 +28,13 @@ test('UC-03: an admin previews the working agreement against history, publishes 
     });
   });
   await send(request, secret, history);
-  // On Firebase each observation is processed a moment after it is stored: the preview is read once all 28 are in.
+  // The preview is read once all 28 are in.
   await expect
-    .poll(async () => ((await (await page.request.get('/api/app/agreement')).json()) as { preview: { reviews: number } }).preview.reviews, { timeout: 30_000 })
+    .poll(async () => ((await (await teo.api.get('/api/app/agreement')).json()) as { preview: { reviews: number } }).preview.reviews, { timeout: 30_000 })
     .toBe(28);
 
   // UC-03 step 1 and 2: the defaults as a first draft, with the preview.
+  await openAs(page, teo, '/queue');
   await goTo(page, 'Team');
   await page.getByRole('link', { name: 'Agreement' }).click();
   await expect(page.getByRole('heading', { name: 'Working agreement', level: 1 })).toBeVisible();

@@ -1,13 +1,13 @@
 // T0.24, T0.26: the built extension, in Chromium, against this run's Balto and a fake GitLab that
 // answers /api/v4 from the answers recorded on gitlab.com (extension/test/fixtures/gitlab-latest).
 // The fake GitLab answers only requests that carry its session cookie, as a real one does.
-import { chromium, expect, request as playwrightRequest, test, type APIRequestContext, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { chromium, expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { proofFor, shot, unique, uniqueProject } from './support';
+import { addProject, apiCreateTeam, apiToken, publishAgreement, runWorker, setGitLab, setGitLabUsername, shot, teammate, uniqueProject, uniqueTeam, type Member } from './support';
 
 const ROOT = join(__dirname, '..');
 const FIXTURES = join(ROOT, 'extension', 'test', 'fixtures', 'gitlab-latest', 'api');
@@ -87,62 +87,37 @@ async function fakeGitLab(project: string, live?: LiveMr): Promise<FakeGitLab> {
   return { base, project, calls, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }
 
-/** A copy of extension/dist that talks to this run's Balto and is allowed on both addresses. */
+/**
+ * A copy of extension/dist that may call this run's Balto and the fake GitLab. Nothing in it names
+ * Balto's address (ROADMAP R13): the test gives it with the token, as the member types it in the popup.
+ */
 function extensionFor(baltoUrl: string, gitlab: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'balto-ext-'));
   cpSync(join(ROOT, 'extension', 'dist'), dir, { recursive: true });
-  const config = readFileSync(join(dir, 'config.js'), 'utf8');
-  expect(config).toContain('https://balto-review.web.app');
-  writeFileSync(join(dir, 'config.js'), config.replace('https://balto-review.web.app', baltoUrl));
-  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { host_permissions: string[] };
-  // Stands in for the member's click on "Allow" (UC-01 A2), which a test cannot give.
-  manifest.host_permissions.push(`${baltoUrl}/*`, `${gitlab}/*`);
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { host_permissions?: string[] };
+  // Stands in for the member's click on "Allow" (UC-01 A2, UC-23), which a test cannot give.
+  manifest.host_permissions = [...(manifest.host_permissions ?? []), `${baltoUrl}/*`, `${gitlab}/*`];
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
   return dir;
 }
 
-async function teamWithToken(request: APIRequestContext, gitlab: string, project: string): Promise<string> {
-  const headers = { 'X-Balto-Client': 'web' };
-  const email = unique('teo');
-  const ok = async (call: Promise<{ ok(): boolean; json(): Promise<unknown>; text(): Promise<string> }>) => {
-    const response = await call;
-    expect(response.ok(), await response.text()).toBe(true);
-    return response.json() as Promise<Record<string, unknown>>;
-  };
-  await ok(request.post('/api/app/auth/identity', { headers, data: { proof: proofFor(email), purpose: 'create_team', firstName: 'Teo', lastName: 'Admin' } }));
-  await ok(request.post('/api/app/teams', { headers, data: { name: 'Payments', allowedEmailDomains: ['company.com'] } }));
-  await ok(request.put('/api/app/team/addresses', { headers, data: { gitlabUrl: gitlab, acceptUnprotected: true } }));
-  await ok(request.post('/api/app/projects', { headers, data: { gitlabPath: project } }));
-  const token = await ok(request.post('/api/app/tokens', { headers, data: { name: 'Chrome', rights: ['sync', 'read'] } }));
-  return token.secret as string;
+/** Teo's team, with the fake GitLab's address and project, and an API token for the extension. */
+async function teamWithToken(gitlab: string, project: string): Promise<{ teo: Member; secret: string }> {
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  await setGitLab(teo, gitlab);
+  await addProject(teo, project);
+  return { teo, secret: await apiToken(teo) };
 }
 
-const AGREEMENT = { responseTargetMinutes: 240, escalationBufferMinutes: 120, dailyReminderCap: 3, sparringTicketLimit: 2, sparringHintLines: 400, openReviewLimit: 5, authorOpenMrLimit: null, digestTime: '09:00', preWeekendCheckTime: '14:00', projectResponseTargets: [] };
-
-/** T1.14: Teo's team with Ana in the project, both known by their GitLab usernames, and a published agreement. Returns Teo's token. */
-async function teamOfTwo(request: APIRequestContext, baseURL: string, gitlab: string, project: string): Promise<string> {
-  const headers = { 'X-Balto-Client': 'web' };
-  const json = async (call: Promise<{ ok(): boolean; json(): Promise<unknown>; text(): Promise<string> }>) => {
-    const response = await call;
-    expect(response.ok(), await response.text()).toBe(true);
-    return response.json() as Promise<Record<string, never>>;
-  };
-  await json(request.post('/api/app/auth/identity', { headers, data: { proof: proofFor(unique('teo')), purpose: 'create_team', firstName: 'Teo', lastName: 'Admin' } }));
-  const created = (await json(request.post('/api/app/teams', { headers, data: { name: 'Payments', allowedEmailDomains: ['company.com'] } }))) as unknown as { inviteLink: { url: string } };
-  await json(request.put('/api/app/team/addresses', { headers, data: { gitlabUrl: gitlab, acceptUnprotected: true } }));
-  await json(request.post('/api/app/projects', { headers, data: { gitlabPath: project } }));
-  const teo = (await json(request.get('/api/app/session', { headers }))) as unknown as { member: { id: string } };
-  await json(request.patch(`/api/app/members/${teo.member.id}`, { headers, data: { gitlabUsername: 'teo' } }));
-  await json(request.put('/api/app/agreement/draft', { headers, data: AGREEMENT }));
-  await json(request.post('/api/app/agreement/publish', { headers }));
-
-  const ana = await playwrightRequest.newContext({ baseURL });
-  await json(ana.post('/api/app/auth/identity', { headers, data: { proof: proofFor(unique('ana')), purpose: 'join', invite: created.inviteLink.url.split('/join/')[1] } }));
-  const joined = (await json(ana.post('/api/app/join', { headers, data: { firstName: 'Ana', lastName: 'Member' } }))) as unknown as { member: { id: string } };
-  await json(ana.patch(`/api/app/members/${joined.member.id}`, { headers, data: { gitlabUsername: 'ana' } }));
-  await ana.dispose();
-  const token = (await json(request.post('/api/app/tokens', { headers, data: { name: 'Chrome', rights: ['sync', 'read'] } }))) as unknown as { secret: string };
-  return token.secret;
+/** T1.14: Teo's team with Ana in the project, both known by their GitLab usernames, and a published agreement. */
+async function teamOfTwo(gitlab: string, project: string): Promise<{ teo: Member; secret: string }> {
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  await setGitLab(teo, gitlab);
+  await addProject(teo, project);
+  await setGitLabUsername(teo, 'teo');
+  await publishAgreement(teo);
+  await teammate(teo.joinLink, 'Ana', 'ana');
+  return { teo, secret: await apiToken(teo) };
 }
 
 /**
@@ -216,21 +191,20 @@ test.describe('the extension end to end', () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  test('UC-23, UC-24 A1, A8, UC-01 step 8: connect, read an MR through GitLab with the session, see it on Home, import history', async ({ request }) => {
-    const secret = await teamWithToken(request, gitlab.base, gitlab.project);
+  test('UC-23, UC-24 A1, A8, UC-01 step 8: connect, read an MR through GitLab with the session, see it on Home, import history', async ({ baseURL }) => {
+    const { teo, secret } = await teamWithToken(gitlab.base, gitlab.project);
     const { send } = await openPopup(context, worker);
 
-    // UC-23 steps 3 and 4: the pasted token is accepted, and the team's address and project come back.
-    const connected = await send({ type: 'connect', token: secret });
+    // UC-23 steps 3 and 4: Balto's address and the pasted token are accepted, and the team's address and project come back.
+    const connected = await send({ type: 'connect', server: baseURL as string, token: secret });
     expect(connected).toMatchObject({ ok: true, status: { connection: { gitlabUrl: gitlab.base, projectPaths: [gitlab.project] } } });
 
     // UC-24 A1: the member opens the MR in GitLab; the background reads it and Balto shows it.
     const tab = await context.newPage();
     await tab.goto(`${gitlab.base}/users/sign_in`);
     await tab.goto(`${gitlab.base}/${gitlab.project}/-/merge_requests/${IID}`);
-    const headers = { 'X-Balto-Client': 'web' };
-    await expect.poll(async () => ((await (await request.get('/api/app/home', { headers })).json()) as { open: { reference: string }[] }).open.map((m) => m.reference), { timeout: 15_000 }).toContain(`!${IID}`);
-    const home = (await (await request.get('/api/app/home', { headers })).json()) as { open: { reference: string; lastSeenBy: string; state: string }[] };
+    await expect.poll(async () => ((await (await teo.api.get('/api/app/home')).json()) as { open: { reference: string }[] }).open.map((m) => m.reference), { timeout: 15_000 }).toContain(`!${IID}`);
+    const home = (await (await teo.api.get('/api/app/home')).json()) as { open: { reference: string; lastSeenBy: string; state: string }[] };
     expect(home.open.find((m) => m.reference === `!${IID}`)).toMatchObject({ lastSeenBy: 'Teo Admin', state: 'waiting_for_review' });
 
     // Decision D28: only GET, only /api/v4, always with the member's session.
@@ -248,11 +222,11 @@ test.describe('the extension end to end', () => {
     // UC-01 step 8: the history import runs through and the baseline says it is complete.
     await send({ type: 'import_history', projectPath: gitlab.project });
     await expect.poll(async () => (await send({ type: 'status' })).history?.[0]?.done, { timeout: 15_000 }).toBe(true);
-    const baseline = (await (await request.get('/api/app/insights/baseline', { headers })).json()) as { historyImport: unknown };
+    const baseline = (await (await teo.api.get('/api/app/insights/baseline')).json()) as { historyImport: unknown };
     expect(baseline.historyImport).toEqual({ percent: 100, done: true });
   });
 
-  test('UC-25, UC-24 A2: the author chooses who reviews in the panel, marks the MR ready in GitLab, and sets the named reviewer in GitLab', async ({ request, baseURL }, info) => {
+  test('UC-25, UC-24 A2: the author chooses who reviews in the panel, marks the MR ready in GitLab, and sets the named reviewer in GitLab', async ({ baseURL }, info) => {
     test.setTimeout(120_000);
     await gitlab.close();
     const live: LiveMr = { draft: true, reviewers: [], people: [{ id: 1, username: 'teo', name: 'Teo Admin' }, { id: 501, username: 'ana', name: 'Ana Member' }] };
@@ -263,9 +237,9 @@ test.describe('the extension end to end', () => {
     context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true, viewport: { width: 1280, height: 800 }, args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`] });
     worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
 
-    const secret = await teamOfTwo(request, baseURL as string, gitlab.base, gitlab.project);
+    const { teo, secret } = await teamOfTwo(gitlab.base, gitlab.project);
     const { send } = await openPopup(context, worker);
-    expect(await send({ type: 'connect', token: secret })).toMatchObject({ ok: true });
+    expect(await send({ type: 'connect', server: baseURL as string, token: secret })).toMatchObject({ ok: true });
 
     // UC-25 steps 1 and 2: on the MR page the panel shows the holder and asks who reviews.
     const tab = await context.newPage();
@@ -292,8 +266,8 @@ test.describe('the extension end to end', () => {
     // Balto names Ana at the worker's next run, with no five-minute wait; the panel asks again when the page is opened.
     await expect
       .poll(async () => {
-        // In the emulator no scheduler starts the worker, so each look runs it once (as in assignment.spec.ts).
-        await request.post('/api/dev/worker');
+        // Each look runs the worker once, so the test does not wait for its next turn (as in assignment.spec.ts).
+        await runWorker(teo.api);
         await tab.reload();
         await tab.waitForTimeout(1500);
         return panel.has('button', 'Set Ana as reviewer in GitLab');
@@ -316,10 +290,10 @@ test.describe('the extension end to end', () => {
     expect(await panel.has('button', 'Merge')).toBe(false);
   });
 
-  test('UC-24 E1: signed out of GitLab, the extension says so and sends nothing', async ({ request }) => {
-    const secret = await teamWithToken(request, gitlab.base, gitlab.project);
+  test('UC-24 E1: signed out of GitLab, the extension says so and sends nothing', async ({ baseURL }) => {
+    const { teo, secret } = await teamWithToken(gitlab.base, gitlab.project);
     const { popup, send } = await openPopup(context, worker);
-    await send({ type: 'connect', token: secret });
+    expect(await send({ type: 'connect', server: baseURL as string, token: secret })).toMatchObject({ ok: true });
     // The page is answered without GitLab's session cookie: this browser is signed out.
     const tab = await context.newPage();
     await tab.route(`${gitlab.base}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>GitLab</title>' }));
@@ -327,7 +301,7 @@ test.describe('the extension end to end', () => {
     await expect.poll(async () => (await send({ type: 'status' })).gitlab, { timeout: 15_000 }).toEqual({ kind: 'not_signed_in' });
     await popup.reload();
     await expect(popup.getByText('You are not signed in to GitLab.')).toBeVisible();
-    const home = (await (await request.get('/api/app/home', { headers: { 'X-Balto-Client': 'web' } })).json()) as { open: unknown[] };
+    const home = (await (await teo.api.get('/api/app/home')).json()) as { open: unknown[] };
     expect(home.open).toEqual([]);
   });
 });

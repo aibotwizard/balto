@@ -19,7 +19,7 @@
 5. When a box is done, tick it here in the same change. Record anything you decided that this file did not settle in section 8 ("Decisions made while porting").
 6. The old TypeScript backend is kept read-only under `legacy/backend-ts/` (source and tests, no `node_modules`) as the reference for porting. Never edit it. It is deleted in phase R16.
 
-**Status on 26 November 2026 (evening):** R0–R13 are done and R15 mostly: the Go backend passes every ported legacy test (section 7), the web app joins teams by link, the extension takes Balto's address, the documents describe the self-hosted version. The execution plan with the decisions taken for O1–O12 is `docs/superpowers/plans/2026-11-26-go-port.md`. Still open: the end-to-end run (R14), the container checked on a clean machine (R15), the manual extension checks against a real GitLab (R7, R13), and cleanup (R16).
+**Status on 26 November 2026 (evening):** R0–R13 are done and R15 mostly: the Go backend passes every ported legacy test (section 7), the web app joins teams by link, the extension takes Balto's address, the documents describe the self-hosted version. The execution plan with the decisions taken for O1–O12 is `docs/superpowers/plans/2026-11-26-go-port.md`. R14 and R16 are done too: the end-to-end suite passes against the binary (desktop 24/24, phone 21 + 3 desktop-only), and `legacy/` is deleted. Still open: the container started on a clean machine (R15: the Dockerfile is written but the image build could not finish here because the disk filled up), the manual extension checks against a real GitLab (R7, R13), and use-case IDs without a test (R16, `npm run uc:coverage`).
 
 ---
 
@@ -377,11 +377,11 @@ One slice per package. Port `*.test.ts` to table-driven Go tests with the same n
 
 ### R14. End-to-end tests
 
-- [ ] Plan written
-- [ ] `e2e/playwright.config.ts` starts `bin/balto serve --dev` with a temporary data directory on `BALTO_E2E_PORT`
-- [ ] `e2e/support.ts`: create a project and join through the link instead of signing in; each test uses its own project
-- [ ] Port `smoke`, `phase0`, `agreement`, `assignment`, `author`, `by-hand`, `calendar`, `plans`, `queue`, `reviewer`, `extension` specs
-- [ ] `scripts/test-e2e.sh` without emulator branches
+- [x] Plan written
+- [x] `e2e/playwright.config.ts` starts `bin/balto serve --dev` with a temporary data directory on `BALTO_E2E_PORT`
+- [x] `e2e/support.ts`: create a project and join through the link instead of signing in; each test uses its own project
+- [x] Port `smoke`, `phase0`, `agreement`, `assignment`, `author`, `by-hand`, `calendar`, `plans`, `queue`, `reviewer`, `extension` specs
+- [x] `scripts/test-e2e.sh` without emulator branches
 - **Done when:** `npm run test:e2e` is green.
 
 ### R15. Packaging and self-hosting
@@ -395,9 +395,9 @@ One slice per package. Port `*.test.ts` to table-driven Go tests with the same n
 
 ### R16. Cleanup
 
-- [ ] Delete `legacy/backend-ts/` and any remaining Firebase mentions in code
+- [x] Delete `legacy/backend-ts/` and any remaining Firebase mentions in code
 - [ ] `npm run uc:coverage` shows every use-case ID with a test, or listed as not yet built (Phase 1 remainder, Phases 2 and 3)
-- [ ] `AGENTS.md` "Current state" updated: parity with the Firebase version as of 26 November 2026, and what comes next (T1.11 inbox and Web Push, the rest of Phase 1)
+- [x] `AGENTS.md` "Current state" updated: parity with the Firebase version as of 26 November 2026, and what comes next (T1.11 inbox and Web Push, the rest of Phase 1)
 - **Done when:** `npm run verify` is green with nothing from Firebase left.
 
 ## 7. Legacy test map

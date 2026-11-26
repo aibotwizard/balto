@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { shot } from './support';
 
-// Runs against the local server in the loop, and against the live address after a deploy.
-test('smoke: the API is up and the app opens on the sign-in screen', async ({ page, request }, info) => {
+// Runs against the local server in the loop, and against a running installation with BALTO_E2E_URL.
+test('smoke: the API is up and the app opens on the start page', async ({ page, request }, info) => {
   const health = await request.get('/api/health');
   expect(health.status()).toBe(200);
   const body = (await health.json()) as { status: string; version: string };
@@ -10,11 +10,13 @@ test('smoke: the API is up and the app opens on the sign-in screen', async ({ pa
   if (process.env.BALTO_EXPECT_VERSION) expect(body.version).toBe(process.env.BALTO_EXPECT_VERSION);
   expect(health.headers()['cache-control']).toContain('no-store');
 
+  // A browser with no team on it lands on the start page (UC-27, UC-18 step 1).
   await page.goto('/');
-  await expect(page).toHaveURL(/\/signin$/);
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await expect(page.getByLabel('Corporate email')).toBeVisible();
-  await shot(page, info, 'a1-sign-in');
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole('heading', { name: 'Welcome to Balto', level: 1 })).toBeVisible();
+  await expect(page.getByLabel('Team link')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Create a team' })).toBeVisible();
+  await shot(page, info, 'a1-start');
 });
 
 test('smoke: an unknown API route answers with a refusal, not with the app', async ({ request }) => {
@@ -23,8 +25,8 @@ test('smoke: an unknown API route answers with a refusal, not with the app', asy
   expect(((await response.json()) as { error: string }).error).toBe('not_found');
 });
 
-test('UC-23 A6: the sign-in page offers the extension, and Balto serves the archive itself', async ({ page, request }) => {
-  await page.goto('/signin');
+test('UC-23 A6: the start page offers the extension, and Balto serves the archive itself', async ({ page, request }) => {
+  await page.goto('/start');
   const link = page.getByRole('link', { name: 'Download the Balto extension for Chrome' });
   await expect(link).toHaveAttribute('href', '/downloads/balto-extension.zip');
   await expect(page.getByText(/^Version \d+\.\d+\.\d+ · \d+ KB$/)).toBeVisible();

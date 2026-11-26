@@ -1,54 +1,26 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
-import { GITLAB, proofFor, observation, send, shot, unique, uniqueDomain, uniqueProject, user } from './support';
+import { expect, test } from '@playwright/test';
+import { addProject, apiCreateTeam, apiToken, observation, ok, openAs, publishAgreement, runWorker, send, setGitLab, setGitLabUsername, shot, teammate, uniqueProject, uniqueTeam, user } from './support';
 
-test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests need the sign-in outbox, which a deployed Balto does not have.');
+test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests need the dev server (--dev): they run the worker on demand.');
 
-const headers = { 'X-Balto-Client': 'web' };
-const ok = async (response: Promise<import('@playwright/test').APIResponse>) => {
-  const r = await response;
-  expect(r.status(), await r.text()).toBe(200);
-  return r.json();
-};
-const AGREEMENT = {
-  responseTargetMinutes: 240, escalationBufferMinutes: 120, dailyReminderCap: 3, sparringTicketLimit: 2, sparringHintLines: 400,
-  openReviewLimit: 5, authorOpenMrLimit: null, digestTime: '09:00', preWeekendCheckTime: '14:00', projectResponseTargets: [],
-};
-// The run uses the real clock, so the partner works every day and all day: the test passes on a Sunday night too.
-const ALWAYS = { from: '00:00', to: '23:59' };
-const EVERY_DAY = { mon: ALWAYS, tue: ALWAYS, wed: ALWAYS, thu: ALWAYS, fri: ALWAYS, sat: ALWAYS, sun: ALWAYS };
-
-async function signUp(request: APIRequestContext, email: string, purpose: 'create_team' | 'join', invite?: string) {
-  await ok(request.post('/api/app/auth/identity', { headers, data: purpose === 'join' ? { proof: proofFor(email), purpose, invite } : { proof: proofFor(email), purpose, firstName: 'Teo', lastName: 'Admin' } }));
-}
-
-test('UC-22: the lead makes a Sparring plan, the partner accepts in a second session, and the next MR of the ticket goes to the partner; UC-22 A11: a general sparring partner is named and accepts', async ({ page, browser }, info) => {
+test('UC-22: the lead makes a Sparring plan, the partner accepts in a second session, and the next MR of the ticket goes to the partner; UC-22 A11: a general sparring partner is named and accepts', async ({ page, browser, request }, info) => {
   test.setTimeout(120_000);
-  const domain = uniqueDomain();
   const path = uniqueProject();
-  const teo = page.request;
 
   // Teo leads the ticket; Ana is the only other developer in the project.
-  await signUp(teo, unique('teo', domain), 'create_team');
-  const created = await ok(teo.post('/api/app/teams', { headers, data: { name: 'Payments', allowedEmailDomains: [domain] } }));
-  const invite = (created.inviteLink.url as string).split('/join/')[1] as string;
-  await ok(teo.put('/api/app/team/addresses', { headers, data: { gitlabUrl: GITLAB } }));
-  await ok(teo.post('/api/app/projects', { headers, data: { gitlabPath: path } }));
-  const token = await ok(teo.post('/api/app/tokens', { headers, data: { name: 'Chrome', rights: ['sync', 'read'] } }));
-  const teoId = (await ok(teo.get('/api/app/session'))).member.id as string;
-  await ok(teo.patch(`/api/app/members/${teoId}`, { headers, data: { gitlabUsername: 'teo' } }));
-  await ok(teo.put('/api/app/agreement/draft', { headers, data: AGREEMENT }));
-  await ok(teo.post('/api/app/agreement/publish', { headers }));
-
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  await setGitLab(teo);
+  await addProject(teo, path);
+  const token = await apiToken(teo);
+  await setGitLabUsername(teo, 'teo');
+  await publishAgreement(teo);
+  const ana = await teammate(teo.joinLink, 'Ana', 'ana');
+  const anaId = ana.id;
   const context = await browser.newContext({ viewport: page.viewportSize() });
   const anaPage = await context.newPage();
-  const ana = anaPage.request;
-  await signUp(ana, unique('ana', domain), 'join', invite);
-  const anaId = (await ok(ana.post('/api/app/join', { headers, data: { firstName: 'Ana', lastName: 'Member' } }))).member.id as string;
-  await ok(ana.patch(`/api/app/members/${anaId}`, { headers, data: { gitlabUsername: 'ana' } }));
-  await ok(ana.put('/api/app/calendar/me/schedule', { headers, data: { pattern: EVERY_DAY, reviewWindows: [] } }));
 
   // R6: no plan yet. Without one each MR goes to the next developer.
-  await page.goto('/plans');
+  await openAs(page, teo, '/plans');
   await expect(page.getByRole('heading', { name: 'Review plans', level: 1 })).toBeVisible();
   await expect(page.getByText('No review plans')).toBeVisible();
   await shot(page, info, 'r6-plans-empty');
@@ -86,8 +58,8 @@ test('UC-22: the lead makes a Sparring plan, the partner accepts in a second ses
   await expect(page.getByText('PAY-150 already has a review plan. Nothing was changed.')).toBeVisible();
   expect(page.url()).toBe(planUrl);
 
-  // UC-22 step 4: Ana is asked in her own session, and accepts.
-  await anaPage.goto('/plans');
+  // UC-22 step 4: Ana is asked in her own browser, and accepts.
+  await openAs(anaPage, ana, '/plans');
   const asked = anaPage.getByRole('region', { name: 'Asked of you' });
   await expect(asked.getByText('Teo asks you to spar on PAY-150')).toBeVisible();
   await shot(anaPage, info, 'r6-plans-asked-of-you');
@@ -98,14 +70,14 @@ test('UC-22: the lead makes a Sparring plan, the partner accepts in a second ses
 
   // The next MR of the ticket became ready ten minutes ago, so its grace period is over.
   const ready = new Date(Date.now() - 10 * 60_000).toISOString();
-  const sent = await send(teo, token.secret, [observation({ projectPath: path, iid: 150, title: 'PAY-150 Payout reconciliation', jiraKeys: ['PAY-150'], sourceBranch: 'pay-150', activity: [{ kind: 'marked_ready', actor: user('teo', 'Teo Admin'), at: ready }] })]);
+  const sent = await send(request, token, [observation({ projectPath: path, iid: 150, title: 'PAY-150 Payout reconciliation', jiraKeys: ['PAY-150'], sourceBranch: 'pay-150', activity: [{ kind: 'marked_ready', actor: user('teo', 'Teo Admin'), at: ready }] })]);
   const id = sent.results[0]?.mergeRequestId as string;
-  // Each look runs the worker once, as the emulator starts no scheduler (see assignment.spec.ts).
+  // Each look runs the worker once, so the test does not wait for its next turn (see assignment.spec.ts).
   const state = async (): Promise<string | null> => {
-    await teo.post('/api/dev/worker');
-    const response = await teo.get(`/api/app/merge-requests/${id}`);
+    await runWorker(teo.api);
+    const response = await teo.api.get(`/api/app/merge-requests/${id}`);
     if (response.status() === 404) return null;
-    return ((await ok(Promise.resolve(response))).summary as { state: string }).state;
+    return (await ok<{ summary: { state: string } }>(response)).summary.state;
   };
   await expect.poll(state, { timeout: 20_000 }).toBe('waiting_for_review');
 

@@ -1,70 +1,36 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
-import { GITLAB, proofFor, observation, send, shot, unique, uniqueDomain, uniqueProject, user } from './support';
+import { expect, test } from '@playwright/test';
+import { GITLAB, addProject, apiCreateTeam, apiToken, observation, ok, openAs, publishAgreement, send, setGitLab, setGitLabUsername, shot, teammate, uniqueProject, uniqueTeam, user } from './support';
 
-test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests need the sign-in outbox, which a deployed Balto does not have.');
+test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests create teams, which a running installation may not allow (--allow-create=false).');
 
-const headers = { 'X-Balto-Client': 'web' };
-const ok = async (response: Promise<import('@playwright/test').APIResponse>) => {
-  const r = await response;
-  expect(r.status(), await r.text()).toBe(200);
-  return r.json();
-};
-const AGREEMENT = {
-  responseTargetMinutes: 240, escalationBufferMinutes: 120, dailyReminderCap: 3, sparringTicketLimit: 2, sparringHintLines: 400,
-  openReviewLimit: 5, authorOpenMrLimit: null, digestTime: '09:00', preWeekendCheckTime: '14:00',
-};
-// The run uses the real clock, so the reviewers work every day and all day: the test passes on a Sunday night too.
-const ALWAYS = { from: '00:00', to: '23:59' };
-const EVERY_DAY = { mon: ALWAYS, tue: ALWAYS, wed: ALWAYS, thu: ALWAYS, fri: ALWAYS, sat: ALWAYS, sun: ALWAYS };
-
-async function signUp(request: APIRequestContext, email: string, purpose: 'create_team' | 'join', invite?: string) {
-  await ok(request.post('/api/app/auth/identity', { headers, data: purpose === 'join' ? { proof: proofFor(email), purpose, invite } : { proof: proofFor(email), purpose, firstName: 'Teo', lastName: 'Admin' } }));
-}
-
-async function join(request: APIRequestContext, invite: string, domain: string, first: string, username: string): Promise<string> {
-  await signUp(request, unique(username, domain), 'join', invite);
-  const id = (await ok(request.post('/api/app/join', { headers, data: { firstName: first, lastName: 'Member' } }))).member.id as string;
-  await ok(request.patch(`/api/app/members/${id}`, { headers, data: { gitlabUsername: username } }));
-  await ok(request.put('/api/app/calendar/me/schedule', { headers, data: { pattern: EVERY_DAY, reviewWindows: [] } }));
-  return id;
-}
-
-test('UC-06: the reviewer works the queue, says "I reviewed it", takes an MR that needs a reviewer and one whose reviewer missed the target; UC-06 E2: an open card says it was updated', async ({ page, browser, playwright, baseURL }, info) => {
+test('UC-06: the reviewer works the queue, says "I reviewed it", takes an MR that needs a reviewer and one whose reviewer missed the target; UC-06 E2: an open card says it was updated', async ({ page, browser, request }, info) => {
   test.setTimeout(300_000);
-  const domain = uniqueDomain();
   const path = uniqueProject();
   const urgentPath = uniqueProject();
-  const teo = page.request;
 
   // Teo writes the MRs. The second project promises a response within a minute, so its reviewer misses the target during the test.
-  await signUp(teo, unique('teo', domain), 'create_team');
-  const created = await ok(teo.post('/api/app/teams', { headers, data: { name: 'Payments', allowedEmailDomains: [domain] } }));
-  const invite = (created.inviteLink.url as string).split('/join/')[1] as string;
-  await ok(teo.put('/api/app/team/addresses', { headers, data: { gitlabUrl: GITLAB } }));
-  await ok(teo.post('/api/app/projects', { headers, data: { gitlabPath: path } }));
-  const urgent = await ok(teo.post('/api/app/projects', { headers, data: { gitlabPath: urgentPath } }));
-  const token = await ok(teo.post('/api/app/tokens', { headers, data: { name: 'Chrome', rights: ['sync', 'read'] } }));
-  const teoId = (await ok(teo.get('/api/app/session'))).member.id as string;
-  await ok(teo.patch(`/api/app/members/${teoId}`, { headers, data: { gitlabUsername: 'teo' } }));
-  await ok(teo.put('/api/app/agreement/draft', { headers, data: { ...AGREEMENT, projectResponseTargets: [{ projectId: urgent.id, responseTargetMinutes: 1 }] } }));
-  await ok(teo.post('/api/app/agreement/publish', { headers }));
+  const teo = await apiCreateTeam({ team: uniqueTeam() });
+  await setGitLab(teo);
+  await addProject(teo, path);
+  const urgent = await addProject(teo, urgentPath);
+  const token = await apiToken(teo);
+  await setGitLabUsername(teo, 'teo');
+  await publishAgreement(teo, { projectResponseTargets: [{ projectId: urgent, responseTargetMinutes: 1 }] });
 
+  const ana = await teammate(teo.joinLink, 'Ana', 'ana');
+  await teammate(teo.joinLink, 'Ben', 'ben');
   const context = await browser.newContext({ viewport: page.viewportSize() });
   const anaPage = await context.newPage();
-  const ana = anaPage.request;
-  await join(ana, invite, domain, 'Ana', 'ana');
-  const ben = await playwright.request.newContext({ ...(baseURL ? { baseURL } : {}) });
-  await join(ben, invite, domain, 'Ben', 'ben');
 
   let updated = Date.now() - 60_000;
   const see = async (overrides: Record<string, unknown>) => {
     updated += 1000;
     const at = new Date(updated).toISOString();
-    const sent = await send(teo, token.secret, [observation({ gitlabUpdatedAt: at, ...overrides })]);
+    const sent = await send(request, token, [observation({ gitlabUpdatedAt: at, ...overrides })]);
     const id = sent.results[0]?.mergeRequestId as string;
-    // Where a trigger processes observations, the MR is rebuilt a moment after the answer.
+    // The MR is read back until it shows this observation.
     const seenAt = async () => {
-      const response = await teo.get(`/api/app/merge-requests/${id}`);
+      const response = await teo.api.get(`/api/app/merge-requests/${id}`);
       return response.status() === 200 ? ((await response.json()) as { summary: { gitlabUpdatedAt: string } }).summary.gitlabUpdatedAt : null;
     };
     await expect.poll(seenAt, { timeout: 20_000 }).toBe(at);
@@ -77,7 +43,7 @@ test('UC-06: the reviewer works the queue, says "I reviewed it", takes an MR tha
   await see({ projectPath: path, iid: 201, title: 'PAY-201 Retry failed webhooks', jiraKeys: ['PAY-201'], sourceBranch: 'pay-201', changedLines: 96, reviewers: reviewer('ana') });
 
   // R1, UC-06 step 1: the queue is where a member lands. The row carries the time left and the way to GitLab.
-  await anaPage.goto('/');
+  await openAs(anaPage, ana, '/');
   await expect(anaPage).toHaveURL(/\/queue$/);
   await expect(anaPage.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
   const waiting = anaPage.getByRole('region', { name: 'Waiting on me' });
@@ -109,13 +75,13 @@ test('UC-06: the reviewer works the queue, says "I reviewed it", takes an MR tha
   await sheet.getByRole('button', { name: 'Take it' }).click();
   await expect(anaPage.getByText('You took !203. It is in your queue.')).toBeVisible();
   await expect(waiting.getByRole('link', { name: /!203 PAY-203 Bump the SDK/ })).toBeVisible();
-  expect(((await ok(teo.get(`/api/app/merge-requests/${needs}`))).summary as { reviewerReason: string }).reviewerReason).toBe('Ana took it.');
+  expect((await ok<{ summary: { reviewerReason: string } }>(teo.api.get(`/api/app/merge-requests/${needs}`))).summary.reviewerReason).toBe('Ana took it.');
 
   // UC-06 A5: "Take it" is offered only after the reviewer missed the target. The author is never offered it.
-  await page.goto(`/mr/${slow}`);
+  await openAs(page, teo, `/mr/${slow}`);
   await expect(page.getByRole('heading', { name: /!301 PAY-301 Fix the payout cut-off/, level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Take it' })).toHaveCount(0);
-  const pastTarget = async () => ((await ok(ana.get('/api/app/queue'))).pastTarget as { id: string }[]).map((r) => r.id);
+  const pastTarget = async () => (await ok<{ pastTarget: { id: string }[] }>(ana.api.get('/api/app/queue'))).pastTarget.map((r) => r.id);
   await expect.poll(pastTarget, { timeout: 180_000, intervals: [5_000] }).toEqual([slow]);
   await anaPage.reload();
   const past = anaPage.getByRole('region', { name: 'Past target in the team' });
@@ -140,5 +106,4 @@ test('UC-06: the reviewer works the queue, says "I reviewed it", takes an MR tha
   await expect(page.getByText('Ana took it.')).toBeVisible();
   await expect(page.getByText('Updated since you opened it')).toBeHidden();
   await context.close();
-  await ben.dispose();
 });

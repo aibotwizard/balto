@@ -1,4 +1,4 @@
-> **Port in progress.** Balto is being ported from Firebase to one Go binary with SQLite, where people join a team through its shared link. `ROADMAP.md` tracks the phases and checkboxes; `docs/superpowers/plans/2026-11-26-go-port.md` holds the decisions taken for it, which win where they differ from the roadmap. The old TypeScript backend is kept read-only under `legacy/backend-ts/` as the reference for porting.
+> **Ported on 26 November 2026.** Balto moved from Firebase to one Go binary with SQLite, where people join a team through its shared link. `ROADMAP.md` records the port (phases, the legacy test map, decisions) and `docs/superpowers/plans/2026-11-26-go-port.md` the decisions taken for it. The legacy TypeScript backend was deleted after every one of its use-case tests had a Go counterpart; it is in git history (commit "Copy of Balto before the Go port").
 
 # AGENTS.md
 
@@ -12,7 +12,7 @@ Balto runs as **one Go program, `balto`, with its data in one SQLite file**, on 
 
 **Balto's server does not connect to GitLab or Jira.** A Chrome extension reads MR metadata from the GitLab pages its user opens and sends it to Balto's public API with that user's token, at the Balto address the user set. Balto is also usable without the extension: members add an MR by its link and record its steps by hand in the app (UC-26). Read `docs/architecture/c2-containers.md` before assuming any integration.
 
-**Current state (26 November 2026): the port is in progress.** The Firebase version had Phase 0 nearly done and Phase 1 well started: the calendar, the working agreement, naming reviewers, review plans and their screens, the review queue, the reviewer's answers, the author's actions, most of escalation and dispatch (no channel yet: notifications are stored for the inbox and Web Push, T1.11), and the extension with its readers, sync, history import and the panel on GitLab MR pages. The Go port must reach parity with that behaviour; `docs/implementation-plan.md` keeps each task's acceptance criteria. In Go so far: the repository and toolchain, the SQLite document store, the HTTP skeleton, the contract validator, the harness, the pure clock and timeline, and parts of `internal/domain/core` and `internal/app`. Which use-case tests are ported is in ROADMAP section 7. The access screens, the extension's server address (ROADMAP R12, R13) and packaging (R15) are under way.
+**Current state (26 November 2026): parity with the Firebase version.** The Go backend passes every legacy use-case test that still applies (ROADMAP section 7) plus new tests for link access (UC-02, UC-18, UC-19, UC-20, UC-27); the web app creates and joins teams by link with a member token; the extension asks for Balto's address; the end-to-end suite runs against the binary. Built from the Firebase version: Phase 0 nearly done and Phase 1 well started (the calendar, the working agreement, naming reviewers, review plans and their screens, the review queue, the reviewer's answers, the author's actions, most of escalation and dispatch, the extension with its readers, sync, history import and the panel). **Next:** T1.11, the inbox and Web Push (notifications are stored and wait for a channel; the service worker will need the device's teams from IndexedDB, not localStorage), the daily digest and the list before the weekend, the rest of Phase 1; and two checks a person must make by hand: the extension against a signed-in GitLab (panel clicks, "Set as reviewer in GitLab") and the container on a clean server. `docs/implementation-plan.md` keeps each task's acceptance criteria.
 
 ## Read before you change anything
 
@@ -93,7 +93,7 @@ These come from the constitution. If a task seems to require breaking one, stop 
 - **Change the documents with the behaviour.** Behaviour changes update `docs/use-cases.md` in the same MR. Structural changes update the C4 documents and, when a decision changes, the decisions table in `docs/architecture/README.md`.
 - **Keep MRs small.** One use-case flow or one component at a time.
 - **Follow the dependency rules** in `docs/architecture/c4-code.md`, section 6. `internal/archtest` checks them in `go test ./...`.
-- **Port, do not reinvent.** While the port runs, a Go function or test mirrors its legacy original in `legacy/backend-ts/` with the same name and the same assertions. Never edit `legacy/`.
+- **Names follow the port.** Go files in `internal/app` and `internal/domain/core` keep the names of the legacy modules they came from (git history before the commit that deleted `legacy/`), so a rule can be traced to its origin.
 - **Ask before** adding a dependency (a Go module or an npm package), a new container or process, a new collection that is not in the C4 document, a migration that changes the `docs` table, or a new outside write.
 - **Do not weaken a check to get green.** Do not delete tests, loosen assertions or change CI configuration to make a pipeline pass. If a test is wrong, say so in the MR and let a person decide.
 - **Open decisions belong to people.** `docs/plan.md`, section 7, lists them. Do not settle one by implementing an assumption; ask.
@@ -139,7 +139,6 @@ extension/             Chrome extension in TypeScript: content (detect, readers,
 e2e/                   Playwright end-to-end tests against the built binary
 deploy/, Dockerfile    systemd units, Caddy and Nginx examples, the container image
 scripts/               build.sh, verify.sh, test-uc.sh, test-e2e.sh, generate-api.mjs, uc-coverage.mjs
-legacy/backend-ts/     the Firebase backend, read-only reference until ROADMAP R16
 docs/, reports/        documents and research
 ```
 

@@ -22,6 +22,5 @@ ignore (
 	./app
 	./extension
 	./e2e
-	./legacy
 	./docs
 )

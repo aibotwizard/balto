@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createTeam, shot, unique, uniqueDomain } from './support';
+import { apiCreateTeam, openAs, shot, uniqueTeam } from './support';
 
-test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests need the sign-in outbox, which a deployed Balto does not have.');
+test.skip(Boolean(process.env.BALTO_E2E_URL), 'These tests create teams, which a running installation may not allow (--allow-create=false).');
 
 /** A date some days from today, as the date fields take it. Far enough ahead that it is never in the past. */
 function daysAhead(n: number): string {
@@ -15,8 +15,7 @@ async function openAvailability(page: Page) {
 }
 
 test('UC-12: add time off and see what it affects, go away now, and read the team calendar', async ({ page }, info) => {
-  await createTeam(page, null, { email: unique('teo', uniqueDomain()) });
-  await page.goto('/calendar');
+  await openAs(page, await apiCreateTeam({ team: uniqueTeam() }), '/calendar');
   await expect(page.getByRole('heading', { name: 'Calendar', level: 1 })).toBeVisible();
   await expect(page.getByText('Mon to Fri · 9:00 to 17:00')).toBeVisible();
   await shot(page, info, 't1-my-calendar');

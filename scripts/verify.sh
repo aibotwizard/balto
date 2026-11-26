@@ -26,7 +26,7 @@ step "4/6 Build"
 npm run --silent build
 
 step "5/6 End-to-end tests (Playwright)"
-bash scripts/test-e2e.sh
+BALTO_E2E_NO_BUILD=1 bash scripts/test-e2e.sh  # step 4 built it
 
 step "6/6 Screenshots"
 echo "Look at e2e/screenshots/ and compare with the wireframes in docs/ux/."

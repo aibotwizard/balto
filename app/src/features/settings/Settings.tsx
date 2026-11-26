@@ -143,7 +143,10 @@ function TeamLink({ teamId, isAdmin }: { teamId: string; isAdmin: boolean }) {
         <p>Share this link in your team&apos;s chat. Whoever opens it joins the team.</p>
         {link ? (
           <LinkReveal label="Team link" url={link} />
-        ) : team.data || !entry?.joinLink ? (
+        ) : !entry?.joinLink ? (
+          // UC-19 A1: a device opened with a device link never had the join secret.
+          <Banner tone="info">This device has no team link. Copy it on another device, or ask a teammate.</Banner>
+        ) : team.data ? (
           <Banner tone="info">An admin changed the team link. Ask them for the new one.</Banner>
         ) : null}
         {isAdmin && (
