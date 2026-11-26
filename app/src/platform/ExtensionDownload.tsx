@@ -3,7 +3,7 @@
 // only from its Web Store, so the steps to load the unzipped folder stand beside the button.
 // This block is the install guide, one of the four places with an illustration (foundations, 10).
 import { useEffect, useState } from "react";
-import { ButtonAnchor, IconDownload } from "../design_system";
+import { Button, ButtonAnchor, IconDownload } from "../design_system";
 import styles from "./ExtensionDownload.module.css";
 
 export const EXTENSION_ARCHIVE = "/downloads/balto-extension.zip";
@@ -162,8 +162,29 @@ function Picture() {
   );
 }
 
+/** Copies this page's own address, the one the extension's popup asks for. */
+function CopyAddress({ address }: { address: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="quiet"
+      onClick={() =>
+        void navigator.clipboard
+          .writeText(address)
+          .then(() => setCopied(true), () => setCopied(false))
+      }
+    >
+      {copied ? "Copied" : "Copy"}
+    </Button>
+  );
+}
+
 export function ExtensionDownload() {
   const [facts, setFacts] = useState<Facts | null>(null);
+  // The extension talks to the Balto that served this page.
+  const origin = window.location.origin;
 
   useEffect(() => {
     const stop = new AbortController();
@@ -217,8 +238,13 @@ export function ExtensionDownload() {
               Choose &quot;Load unpacked&quot; and pick the unzipped folder.
             </li>
             <li>
-              Click the Balto icon in the toolbar and paste an API token. You
-              create one under Settings, API tokens.
+              Click the Balto icon in the toolbar. Under &quot;Balto&apos;s
+              address&quot;, type <code>{origin}</code>{" "}
+              <CopyAddress address={origin} />
+            </li>
+            <li>
+              Under &quot;API token&quot;, paste an API token. You create one
+              under Settings, API tokens.
             </li>
           </ol>
         </div>

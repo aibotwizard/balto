@@ -8,11 +8,15 @@ const member = { id: 'm1', firstName: 'Teo', lastName: 'Marin', role: 'member' }
 const admin = { ...member, role: 'admin' } as const;
 
 function renderShell(at: string, props: Partial<AppShellProps> = {}) {
-  const onSignOut = vi.fn();
+  const onForgetDevice = vi.fn(() => Promise.resolve());
+  const onSwitchTeam = vi.fn();
+  const teams = [{ teamId: 't1', teamName: 'Payments' }, { teamId: 't2', teamName: 'Search' }];
   const view = render(
     <MemoryRouter initialEntries={[at]}>
-      <AppShell member={member} teamName="Payments" onSignOut={onSignOut} {...props}>
+      <AppShell member={member} teamName="Payments" teams={teams} currentTeamId="t1" onSwitchTeam={onSwitchTeam} onForgetDevice={onForgetDevice} {...props}>
         <Routes>
+          <Route path="/start" element={<h1>Start</h1>} />
+          <Route path="/settings" element={<h1>Settings</h1>} />
           <Route path="/mine" element={<h1>Home</h1>} />
           <Route path="/members" element={<h1>Members</h1>} />
           <Route path="/team/setup" element={<h1>Team setup</h1>} />
@@ -21,7 +25,7 @@ function renderShell(at: string, props: Partial<AppShellProps> = {}) {
       </AppShell>
     </MemoryRouter>,
   );
-  return { ...view, onSignOut };
+  return { ...view, onForgetDevice, onSwitchTeam };
 }
 
 /* jsdom applies the stylesheet but does not evaluate container queries, so these tests see
@@ -108,19 +112,55 @@ describe('navigation 3: app shell', () => {
     expect(screen.getAllByText('Teo Marin').length).toBeGreaterThan(0);
   });
 
-  it('signs out through the callback, from the rail and the sidebar', async () => {
-    const { onSignOut } = renderShell('/mine');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out', hidden: true }));
-    expect(onSignOut).toHaveBeenCalledTimes(1);
+  it('the team name opens the team switcher, which opens another team of the device', async () => {
+    const { onSwitchTeam } = renderShell('/mine');
+    await userEvent.click(screen.getByRole('button', { name: /Payments\. Your teams/ }));
+    const list = screen.getByRole('navigation', { name: 'Your teams' });
+    expect(within(list).getByRole('button', { name: /Payments/ })).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(within(list).getByRole('button', { name: 'Search' }));
+    expect(onSwitchTeam).toHaveBeenCalledWith('t2');
+    expect(screen.queryByRole('navigation', { name: 'Your teams' })).not.toBeInTheDocument();
   });
 
-  it('signs out from the "More" sheet on a phone', async () => {
-    const { onSignOut } = renderShell('/mine');
-    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+  it('"Add a team" goes to the start, and "Leave team…" to Settings', async () => {
+    renderShell('/mine');
+    await userEvent.click(screen.getByRole('button', { name: /Payments\. Your teams/ }));
+    await userEvent.click(screen.getByRole('link', { name: 'Add a team' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Start' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Payments\. Your teams/ }));
+    await userEvent.click(screen.getByRole('link', { name: 'Leave team…' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+  });
+
+  it('"Forget this device" asks first, in the sheet, and only then calls back', async () => {
+    const { onForgetDevice } = renderShell('/mine');
+    await userEvent.click(screen.getByRole('button', { name: 'Your teams', hidden: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Forget this device' }));
+    expect(screen.getByRole('heading', { name: 'Forget this device?' })).toBeInTheDocument();
+    expect(onForgetDevice).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Forget this device' }));
+    expect(onForgetDevice).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refusal to forget the device is said in the sheet', async () => {
+    renderShell('/mine', { onForgetDevice: () => Promise.reject(new Error('You are offline, or Balto cannot be reached. Try again in a moment.')) });
+    await userEvent.click(screen.getByRole('button', { name: 'Your teams', hidden: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Forget this device' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Forget this device' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are offline');
+  });
+
+  it('reaches the teams from the "More" sheet on a phone', async () => {
+    renderShell('/mine');
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(onSignOut).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Your teams' }));
+    expect(screen.getByRole('navigation', { name: 'Your teams' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'More' })).not.toBeInTheDocument();
+  });
+
+  it("shows the member's picture where the avatar is, when they gave one", () => {
+    const { container } = renderShell('/mine', { member: { ...member, avatarUrl: '/avatars/a1' } });
+    expect(container.querySelector('img[src="/avatars/a1"]')).toBeInTheDocument();
   });
 
   it('renders the banner above the screen, outside the main landmark', () => {
@@ -151,8 +191,8 @@ describe('navigation 3: app shell', () => {
     expect(within(nav).getByRole('link', { name: /Team/, hidden: true })).toHaveTextContent(/^Team$/);
   });
 
-  it('"More" opens a sheet with the destinations that do not fit a phone, and sign out', async () => {
-    const { onSignOut } = renderShell('/mine');
+  it('"More" opens a sheet with the destinations that do not fit a phone, and the teams', async () => {
+    const { onForgetDevice } = renderShell('/mine');
     const more = screen.getByRole('button', { name: 'More' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(more);
@@ -164,7 +204,7 @@ describe('navigation 3: app shell', () => {
     await userEvent.click(within(moreNav).getByRole('link', { name: 'Team' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Team setup' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'More' })).not.toBeInTheDocument();
-    expect(onSignOut).not.toHaveBeenCalled();
+    expect(onForgetDevice).not.toHaveBeenCalled();
   });
 
   it('the bottom bar of a phone holds at most five entries: four destinations and "More"', () => {

@@ -63,7 +63,20 @@
   font: var(--type-body-dense);
   color: var(--color-text-muted);
 }
+button.teamName {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.teamLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me { flex: none; display: inline-flex; }
+.teamCurrent { margin-left: auto; color: var(--color-text-muted); font: var(--type-caption); }
 
 /* Bottom bar: translucent, content scrolls under it, above the safe area. */
 .nav {
@@ -224,7 +237,7 @@
     padding: var(--space-3) var(--space-2);
   }
   .foot .whoText { display: none; }
-  .signOut {
+  .footAction {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
@@ -239,7 +252,7 @@
     font: 550 .6875rem/.875rem var(--font);
     cursor: pointer;
   }
-  .signOut:hover { background: var(--color-fill); color: var(--color-text); }
+  .footAction:hover { background: var(--color-fill); color: var(--color-text); }
   .main { padding-top: var(--space-6); }
   .banner { padding-top: var(--space-3); }
 }
@@ -286,7 +299,7 @@
   .foot { align-items: stretch; padding: var(--space-3); }
   .who { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; padding: 0 10px; min-width: 0; }
   .foot .whoText { display: flex; }
-  .signOut {
+  .footAction {
     flex-direction: row;
     justify-content: flex-start;
     gap: var(--space-3);
@@ -335,7 +348,7 @@
       padding: var(--space-3) var(--space-2);
     }
     .foot .whoText { display: none; }
-    .signOut {
+    .footAction {
       display: inline-flex;
       flex-direction: column;
       align-items: center;
@@ -350,7 +363,7 @@
       font: 550 .6875rem/.875rem var(--font);
       cursor: pointer;
     }
-    .signOut:hover { background: var(--color-fill); color: var(--color-text); }
+    .footAction:hover { background: var(--color-fill); color: var(--color-text); }
     .main { padding-top: var(--space-6); }
     .banner { padding-top: var(--space-3); }
   }
@@ -392,7 +405,7 @@
     .foot { align-items: stretch; padding: var(--space-3); }
     .who { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; padding: 0 10px; min-width: 0; }
     .foot .whoText { display: flex; }
-    .signOut {
+    .footAction {
       flex-direction: row;
       justify-content: flex-start;
       gap: var(--space-3);

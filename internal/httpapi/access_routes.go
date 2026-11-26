@@ -1,4 +1,4 @@
 package httpapi
 
-// registerAccessRoutes is filled in by the port of the legacy routes (plan wave 2).
+// registerAccessRoutes: create, preview, join, device link, session, leave, join link, avatars, and the auth helpers member() and apiToken(). Filled in by wave 2 of the port.
 func (s *Server) registerAccessRoutes() {}

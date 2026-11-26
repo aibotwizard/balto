@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ExtensionDownload } from './ExtensionDownload';
 
 const answer = (body: unknown, ok = true) => vi.fn(async () => ({ ok, json: async () => body }) as Response);
@@ -17,7 +18,7 @@ describe('UC-23 A6: getting the extension from Balto\'s own page', () => {
     expect(fetchMock).toHaveBeenCalledWith('/downloads/extension.json', expect.anything());
   });
 
-  it('lists the steps: unzip, chrome://extensions, Developer mode, "Load unpacked", then connect with a token', () => {
+  it('lists the steps: unzip, chrome://extensions, Developer mode, "Load unpacked", then connect with this address and a token', () => {
     vi.stubGlobal('fetch', answer({}));
     render(<ExtensionDownload />);
     const steps = screen.getAllByRole('listitem').map((li) => li.textContent);
@@ -26,8 +27,20 @@ describe('UC-23 A6: getting the extension from Balto\'s own page', () => {
       'In Chrome, open chrome://extensions.',
       'Switch on "Developer mode", at the top right.',
       'Choose "Load unpacked" and pick the unzipped folder.',
-      'Click the Balto icon in the toolbar and paste an API token. You create one under Settings, API tokens.',
+      `Click the Balto icon in the toolbar. Under "Balto's address", type ${window.location.origin} Copy`,
+      'Under "API token", paste an API token. You create one under Settings, API tokens.',
     ]);
+  });
+
+  it("copies this page's own address for the extension's popup", async () => {
+    vi.stubGlobal('fetch', answer({}));
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    render(<ExtensionDownload />);
+    expect(screen.getByText(window.location.origin)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(window.location.origin);
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
   it('is one block with its heading, a picture that says nothing to a screen reader, and a button that reads "Download"', () => {

@@ -55,9 +55,13 @@ func New(d *app.Deps, opts Options) http.Handler {
 	s.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Config.Version})
 	})
+	// Wave 2 of the port (docs/superpowers/plans/2026-11-26-go-port.md): access, team, calendar,
+	// agreement, tokens and intake in one set of files; MRs, plans, actions and views in the other.
 	s.registerAccessRoutes()
-	s.registerAppRoutes()
-	s.registerPublicRoutes()
+	s.registerTeamRoutes()
+	s.registerIntakeRoutes()
+	s.registerReviewRoutes()
+	s.registerPublicReviewRoutes()
 	if d.Config.DevMode {
 		s.registerDevRoutes()
 	}
@@ -112,7 +116,7 @@ func parse[T any](w http.ResponseWriter, r *http.Request, schema string) (T, err
 }
 
 // network is the caller's network address for the limits per address.
-func (s *Server) network(r *http.Request) string { return app.NetworkOf(r, s.opts.TrustProxy) }
+func (s *Server) network(r *http.Request) string { return NetworkOf(r, s.opts.TrustProxy) }
 
 // bearer is the token of the Authorization header, or "".
 func bearer(r *http.Request) string {

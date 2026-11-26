@@ -6,7 +6,10 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Avatar,
+  Button,
   IconCalendar,
+  IconChevronDown,
+  IconPlus,
   IconFlag,
   IconHome,
   IconInsights,
@@ -29,14 +32,24 @@ export type ShellMember = {
   firstName: string;
   lastName: string;
   role: 'admin' | 'member';
+  /** The member's picture, when they gave one. */
+  avatarUrl?: string | null;
 };
+
+export type ShellTeam = { teamId: string; teamName: string };
 
 export type AppShellProps = {
   member: ShellMember;
   teamName: string;
+  /** The teams of this device, for the team switcher. */
+  teams?: readonly ShellTeam[];
+  /** The team open in this tab. */
+  currentTeamId?: string;
+  onSwitchTeam?(teamId: string): void;
+  /** Ends this device's access to the open team. A refusal is shown in the sheet. */
+  onForgetDevice(): Promise<void>;
   /** How many items need an admin. Shown on Team, and only to admins (navigation 3.3). */
   attentionCount?: number;
-  onSignOut(): void;
   /** One banner, under the top bar (foundations 7.9). */
   banner?: ReactNode;
   /** The member's availability in words, from the API: "Available", "Away until Wed 26 Nov". */
@@ -75,8 +88,29 @@ const DESTINATIONS: readonly Destination[] = [
   { to: '/settings', label: 'Settings', Icon: IconSettings, primary: false },
 ];
 
-export function AppShell({ member, teamName, attentionCount = 0, onSignOut, banner, availability, onAvailability, children }: AppShellProps) {
+export function AppShell({ member, teamName, teams = [], currentTeamId, onSwitchTeam, onForgetDevice, attentionCount = 0, banner, availability, onAvailability, children }: AppShellProps) {
   const [moreOpen, setMoreOpen] = useState(false);
+  // One sheet for the teams: the list, or the confirmation to forget this device in its place.
+  const [teamSheet, setTeamSheet] = useState<'closed' | 'teams' | 'forget'>('closed');
+  const [forgetting, setForgetting] = useState(false);
+  const [forgetError, setForgetError] = useState<string>();
+  const openTeamSheet = (step: 'teams' | 'forget') => {
+    setForgetError(undefined);
+    setTeamSheet(step);
+  };
+  const forget = async () => {
+    setForgetting(true);
+    setForgetError(undefined);
+    try {
+      await onForgetDevice();
+      setTeamSheet('closed');
+    } catch (caught) {
+      setForgetError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.');
+    } finally {
+      setForgetting(false);
+    }
+  };
+  const picture = member.avatarUrl ?? null;
   const fullName = `${member.firstName} ${member.lastName}`.trim();
   const teamCount = member.role === 'admin' && attentionCount > 0 ? attentionCount : 0;
   const secondary = DESTINATIONS.filter((destination) => !destination.primary);
@@ -96,15 +130,19 @@ export function AppShell({ member, teamName, attentionCount = 0, onSignOut, bann
           <img className={styles.logo} src="/balto-logo.svg" alt="" width="28" height="28" />
           <span className={styles.wordmark}>Balto</span>
         </Link>
-        <span className={styles.teamName}>{teamName}</span>
+        <button type="button" className={styles.teamName} aria-haspopup="dialog" onClick={() => openTeamSheet('teams')}>
+          <span className={styles.teamLabel}>{teamName}</span>
+          <IconChevronDown size={16} />
+          <VisuallyHidden>. Your teams</VisuallyHidden>
+        </button>
         {onAvailability ? (
           <button type="button" className={styles.me} onClick={onAvailability} aria-haspopup="dialog">
-            <Avatar name={fullName} id={member.id} size="md" />
+            <Avatar name={fullName} id={member.id} size="md" src={picture} />
             <VisuallyHidden>{`${fullName}${availability ? `, ${availability}` : ''}. Change your availability`}</VisuallyHidden>
           </button>
         ) : (
           <span className={styles.me}>
-            <Avatar name={fullName} id={member.id} size="md" />
+            <Avatar name={fullName} id={member.id} size="md" src={picture} />
             <VisuallyHidden>Signed in as {fullName}</VisuallyHidden>
           </span>
         )}
@@ -154,7 +192,7 @@ export function AppShell({ member, teamName, attentionCount = 0, onSignOut, bann
       <div className={styles.foot}>
         {onAvailability ? (
           <button type="button" className={`${styles.who} ${styles.whoButton}`} onClick={onAvailability} aria-haspopup="dialog">
-            <Avatar name={fullName} id={member.id} size="md" />
+            <Avatar name={fullName} id={member.id} size="md" src={picture} />
             <span className={styles.whoText}>
               <span className={styles.whoName}>{fullName}</span>
               <span className={styles.whoTeam}>{availability ?? teamName}</span>
@@ -163,16 +201,16 @@ export function AppShell({ member, teamName, attentionCount = 0, onSignOut, bann
           </button>
         ) : (
           <div className={styles.who}>
-            <Avatar name={fullName} id={member.id} size="md" />
+            <Avatar name={fullName} id={member.id} size="md" src={picture} />
             <span className={styles.whoText}>
               <span className={styles.whoName}>{fullName}</span>
               <span className={styles.whoTeam}>{teamName}</span>
             </span>
           </div>
         )}
-        <button type="button" className={styles.signOut} onClick={onSignOut}>
-          <IconSignOut size={20} />
-          <span className={styles.signOutLabel}>Sign out</span>
+        <button type="button" className={styles.footAction} aria-haspopup="dialog" onClick={() => openTeamSheet('teams')}>
+          <IconTeam size={20} />
+          <span>Your teams</span>
         </button>
       </div>
 
@@ -206,7 +244,7 @@ export function AppShell({ member, teamName, attentionCount = 0, onSignOut, bann
           </List>
         </nav>
         <List>
-          <ListItem leading={<Avatar name={fullName} id={member.id} size="md" />}>
+          <ListItem leading={<Avatar name={fullName} id={member.id} size="md" src={picture} />}>
             <span className={styles.whoText}>
               <span className={styles.whoName}>{fullName}</span>
               <span className={styles.whoTeam}>{teamName}</span>
@@ -218,14 +256,82 @@ export function AppShell({ member, teamName, attentionCount = 0, onSignOut, bann
               className={styles.moreItem}
               onClick={() => {
                 setMoreOpen(false);
-                onSignOut();
+                openTeamSheet('teams');
               }}
             >
-              <IconSignOut size={24} />
-              <span className={styles.moreLabel}>Sign out</span>
+              <IconTeam size={24} />
+              <span className={styles.moreLabel}>Your teams</span>
             </button>
           </li>
         </List>
+      </Sheet>
+
+      <Sheet
+        open={teamSheet !== 'closed'}
+        onClose={() => setTeamSheet('closed')}
+        title={teamSheet === 'forget' ? 'Forget this device?' : 'Your teams'}
+        {...(teamSheet === 'forget'
+          ? {
+              footer: (
+                <>
+                  <Button variant="quiet" onClick={() => setTeamSheet('teams')}>Cancel</Button>
+                  <Button variant="danger" busy={forgetting} onClick={() => void forget()}>Forget this device</Button>
+                </>
+              ),
+            }
+          : {})}
+      >
+        {teamSheet === 'forget' ? (
+          <>
+            <p>This device stops opening {teamName}. You stay in the team, and your other devices keep working.</p>
+            <p>To open {teamName} here again, use the team link, or Use on another device in Settings on a device that has it.</p>
+            {forgetError && <p role="alert">{forgetError}</p>}
+          </>
+        ) : (
+          <>
+            <nav aria-label="Your teams">
+              <List>
+                {teams.map((team) => (
+                  <li key={team.teamId}>
+                    <button
+                      type="button"
+                      className={styles.moreItem}
+                      aria-current={team.teamId === currentTeamId ? 'true' : undefined}
+                      onClick={() => {
+                        setTeamSheet('closed');
+                        if (team.teamId !== currentTeamId) onSwitchTeam?.(team.teamId);
+                      }}
+                    >
+                      <IconTeam size={24} />
+                      <span className={styles.moreLabel}>{team.teamName}</span>
+                      {team.teamId === currentTeamId && <span className={styles.teamCurrent}>Open</span>}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <Link to="/start" className={styles.moreItem} onClick={() => setTeamSheet('closed')}>
+                    <IconPlus size={24} />
+                    <span className={styles.moreLabel}>Add a team</span>
+                  </Link>
+                </li>
+              </List>
+            </nav>
+            <List>
+              <li>
+                <Link to="/settings#leave" className={styles.moreItem} onClick={() => setTeamSheet('closed')}>
+                  <IconSettings size={24} />
+                  <span className={styles.moreLabel}>Leave team…</span>
+                </Link>
+              </li>
+              <li>
+                <button type="button" className={styles.moreItem} onClick={() => openTeamSheet('forget')}>
+                  <IconSignOut size={24} />
+                  <span className={styles.moreLabel}>Forget this device</span>
+                </button>
+              </li>
+            </List>
+          </>
+        )}
       </Sheet>
     </div>
   );
