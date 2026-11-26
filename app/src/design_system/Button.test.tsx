@@ -15,10 +15,10 @@ describe('foundations 7.1 Button', () => {
     const onClick = vi.fn();
     render(
       <Button busy onClick={onClick}>
-        Send me the code
+        Create the team
       </Button>,
     );
-    const button = screen.getByRole('button', { name: /Send me the code/ });
+    const button = screen.getByRole('button', { name: /Create the team/ });
     expect(button).toHaveAttribute('aria-busy', 'true');
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).not.toBeDisabled();

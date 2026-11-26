@@ -9,12 +9,10 @@ FROM node:24-bookworm-slim AS web
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY app/package.json app/package-lock.json app/
-COPY extension/package.json extension/package-lock.json extension/
-RUN npm ci --ignore-scripts --no-audit --no-fund && npm --prefix app ci --no-audit --no-fund && npm --prefix extension ci --no-audit --no-fund
-COPY api api
+RUN npm ci --ignore-scripts --no-audit --no-fund && npm --prefix app ci --no-audit --no-fund
 COPY app app
 COPY extension extension
-RUN npm --prefix app run build && npm --prefix extension run build
+RUN npm --prefix app run build && node extension/build.mjs
 
 FROM golang:1.25-bookworm AS go
 WORKDIR /src

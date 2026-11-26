@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -51,18 +52,6 @@ func memberInP(members []core.MemberDoc, id *string) *core.MemberDoc {
 	}
 	return memberIn(members, *id)
 }
-
-func containsID(list []string, id string) bool {
-	for _, x := range list {
-		if x == id {
-			return true
-		}
-	}
-	return false
-}
-
-// compareText is JavaScript's a < b ? -1 : a > b ? 1 : 0.
-func compareText(a, b string) int { return strings.Compare(a, b) }
 
 // PlanPersonInput is a person the lead names.
 type PlanPersonInput struct {
@@ -168,7 +157,7 @@ func PartnerCandidates(data *PlanData, leadID, projectID string, skip []string) 
 	list := []PartnerCandidate{}
 	for i := range data.Members {
 		m := &data.Members[i]
-		if m.Status != core.MemberActive || m.ID == leadID || !containsID(m.ProjectIDs, projectID) {
+		if m.Status != core.MemberActive || m.ID == leadID || !slices.Contains(m.ProjectIDs, projectID) {
 			continue
 		}
 		var entry *core.TimeOffDoc
@@ -200,13 +189,13 @@ func PartnerCandidates(data *PlanData, leadID, projectID string, skip []string) 
 		if a.TicketCount != b.TicketCount {
 			return a.TicketCount < b.TicketCount
 		}
-		if c := compareText(a.Name, b.Name); c != 0 {
+		if c := strings.Compare(a.Name, b.Name); c != 0 {
 			return c < 0
 		}
-		return compareText(a.MemberID, b.MemberID) < 0
+		return strings.Compare(a.MemberID, b.MemberID) < 0
 	})
 	for i := range list {
-		if !list[i].AtLimit && list[i].Off == nil && !containsID(skip, list[i].MemberID) {
+		if !list[i].AtLimit && list[i].Off == nil && !slices.Contains(skip, list[i].MemberID) {
 			list[i].Proposed = true
 			break
 		}
@@ -460,13 +449,13 @@ func PlansOf(data *PlanData, viewer *core.MemberDoc) []PlanView {
 	}
 	sort.SliceStable(chosen, func(i, j int) bool {
 		a, b := chosen[i], chosen[j]
-		if c := compareText(string(a.Status), string(b.Status)); c != 0 {
+		if c := strings.Compare(string(a.Status), string(b.Status)); c != 0 {
 			return c < 0
 		}
-		if c := compareText(b.StartedAt, a.StartedAt); c != 0 {
+		if c := strings.Compare(b.StartedAt, a.StartedAt); c != 0 {
 			return c < 0
 		}
-		return compareText(a.ID, b.ID) < 0
+		return strings.Compare(a.ID, b.ID) < 0
 	})
 	out := []PlanView{}
 	for i := range chosen {
@@ -548,7 +537,7 @@ func MergeRequestsOfPlan(ctx context.Context, d *Deps, plan *core.ReviewPlanDoc,
 		}
 		return mr.GitlabUpdatedAt
 	}
-	sort.SliceStable(closed, func(i, j int) bool { return compareText(when(closed[j]), when(closed[i])) < 0 })
+	sort.SliceStable(closed, func(i, j int) bool { return strings.Compare(when(closed[j]), when(closed[i])) < 0 })
 	return open, closed, nil
 }
 
@@ -642,7 +631,7 @@ func checkedPeople(input PlanChange, c peopleContext) ([]core.PlanPerson, error)
 		if member == nil || member.Status != core.MemberActive {
 			return nil, refuse("unknown_member", "One of the people is not a member of this team.")
 		}
-		if !containsID(member.ProjectIDs, c.project.ID) {
+		if !slices.Contains(member.ProjectIDs, c.project.ID) {
 			return nil, refuse("not_in_project", fmt.Sprintf("%s is not allocated to %s.", memberName(member), c.project.Name))
 		}
 		standInFor := p.StandInFor
@@ -650,7 +639,7 @@ func checkedPeople(input PlanChange, c peopleContext) ([]core.PlanPerson, error)
 		if (standInFor == nil) != (standInUntil == nil) {
 			return nil, refuse("stand_in_incomplete", "A stand-in needs the partner they cover and the last day.")
 		}
-		if standInFor != nil && (input.Mode != core.ModeSparring || *standInFor == p.MemberID || !containsID(ids, *standInFor)) {
+		if standInFor != nil && (input.Mode != core.ModeSparring || *standInFor == p.MemberID || !slices.Contains(ids, *standInFor)) {
 			return nil, refuse("stand_in_for_unknown", "A stand-in covers a sparring partner of this plan.")
 		}
 		if standInUntil != nil && !planLocalDate.MatchString(*standInUntil) {
@@ -692,7 +681,7 @@ func CreatePlan(ctx context.Context, d *Deps, lead *core.MemberDoc, input PlanIn
 	if err != nil {
 		return false, "", err
 	}
-	if !containsID(lead.ProjectIDs, project.ID) {
+	if !slices.Contains(lead.ProjectIDs, project.ID) {
 		return false, "", core.Refuse(403, "not_in_project", fmt.Sprintf("You are not allocated to %s.", project.Name))
 	}
 	members, err := TeamMembers(ctx, d, lead.TeamID)
@@ -749,7 +738,7 @@ func CreatePlan(ctx context.Context, d *Deps, lead *core.MemberDoc, input PlanIn
 	// E5: with nobody else in the project there is nobody to name, and the next developer does not exist either.
 	someone := false
 	for _, m := range members {
-		if m.Status == core.MemberActive && m.ID != lead.ID && containsID(m.ProjectIDs, project.ID) {
+		if m.Status == core.MemberActive && m.ID != lead.ID && slices.Contains(m.ProjectIDs, project.ID) {
 			someone = true
 		}
 	}
@@ -1018,7 +1007,7 @@ func LeavePlansOutsideProjects(ctx context.Context, d *Deps, member *core.Member
 				in = true
 			}
 		}
-		if plan.Status != core.PlanActive || containsID(projectIDs, plan.ProjectID) || !in {
+		if plan.Status != core.PlanActive || slices.Contains(projectIDs, plan.ProjectID) || !in {
 			continue
 		}
 		affected++
@@ -1084,7 +1073,7 @@ type GeneralPartnerView struct {
 
 func sharesProject(a, b *core.MemberDoc) bool {
 	for _, id := range a.ProjectIDs {
-		if containsID(b.ProjectIDs, id) {
+		if slices.Contains(b.ProjectIDs, id) {
 			return true
 		}
 	}
@@ -1327,7 +1316,7 @@ func MakePanelPlanChoice(mr *core.MergeRequestDoc, applied *core.AppliedPlan, da
 		return nil
 	}
 	nameable := func(m *core.MemberDoc) bool {
-		return m != nil && m.Status == core.MemberActive && containsID(m.ProjectIDs, mr.ProjectID) && m.GitlabUsername != nil && *m.GitlabUsername != ""
+		return m != nil && m.Status == core.MemberActive && slices.Contains(m.ProjectIDs, mr.ProjectID) && m.GitlabUsername != nil && *m.GitlabUsername != ""
 	}
 	chosen := applied != nil && !applied.General
 	general := viewer.GeneralPartner

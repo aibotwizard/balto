@@ -8,6 +8,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,10 +96,6 @@ func inFilter(ids []string, filtered bool, id string) bool {
 		}
 	}
 	return false
-}
-
-func (s *Server) openMergeRequests(ctx context.Context, teamID string) ([]core.MergeRequestDoc, error) {
-	return app.TeamOpenMergeRequests(ctx, s.d, teamID)
 }
 
 func (s *Server) teamVersion(ctx context.Context, teamID string) (int, *core.TeamDoc, error) {
@@ -252,7 +249,7 @@ func (s *Server) registerReviewRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		mrs, err := s.openMergeRequests(ctx, member.TeamID)
+		mrs, err := app.TeamOpenMergeRequests(ctx, s.d, member.TeamID)
 		if err != nil {
 			return nil, err
 		}
@@ -311,7 +308,7 @@ func (s *Server) registerReviewRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		mrs, err := s.openMergeRequests(ctx, member.TeamID)
+		mrs, err := app.TeamOpenMergeRequests(ctx, s.d, member.TeamID)
 		if err != nil {
 			return nil, err
 		}
@@ -356,7 +353,7 @@ func (s *Server) registerReviewRoutes() {
 				answer.Snoozed = append(answer.Snoozed, x.row)
 			}
 			// A4: no named reviewer, in the member's projects, longest unowned first.
-			if stateIs(x.mr, timeline.StateNeedsReviewer) && vc.Viewer != nil && containsString(vc.Viewer.ProjectIDs, x.mr.ProjectID) {
+			if stateIs(x.mr, timeline.StateNeedsReviewer) && vc.Viewer != nil && slices.Contains(vc.Viewer.ProjectIDs, x.mr.ProjectID) {
 				answer.NeedsReviewer = append(answer.NeedsReviewer, x.row)
 			}
 			// A5: the reviewer missed the target, oldest first.
@@ -384,7 +381,7 @@ func (s *Server) registerReviewRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		mrs, err := s.openMergeRequests(ctx, member.TeamID)
+		mrs, err := app.TeamOpenMergeRequests(ctx, s.d, member.TeamID)
 		if err != nil {
 			return nil, err
 		}
@@ -586,7 +583,7 @@ func (s *Server) registerReviewRoutes() {
 			return err
 		}
 		allowed := before.Summary.AllowedActions
-		if !containsString(allowed, "i_reviewed_it") && !containsString(allowed, "check_now") {
+		if !slices.Contains(allowed, "i_reviewed_it") && !slices.Contains(allowed, "check_now") {
 			return core.Refuse(http.StatusConflict, "not_allowed", "Balto saw this merge request less than 30 minutes ago, and you are not its reviewer.")
 		}
 		mr, err := app.GetMergeRequest(ctx, d, id)
@@ -634,7 +631,7 @@ func (s *Server) registerReviewRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		open, err := s.openMergeRequests(ctx, member.TeamID)
+		open, err := app.TeamOpenMergeRequests(ctx, s.d, member.TeamID)
 		if err != nil {
 			return nil, err
 		}
@@ -928,15 +925,6 @@ func (s *Server) registerReviewRoutes() {
 // parseRaw validates an already read body against the named schema of the contract.
 func parseRaw[T any](schema string, body []byte) (T, error) {
 	return contract.Parse[T](schema, body)
-}
-
-func containsString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func nowISO(vc *app.ViewContext) string { return platform.ISO(vc.Now) }

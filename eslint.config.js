@@ -4,7 +4,7 @@ const tseslint = require('typescript-eslint');
 
 
 module.exports = tseslint.config(
-  { ignores: ['**/node_modules/**', '**/dist/**', 'app/src/api/api.ts', 'extension/src/api/api.ts', 'extension/src/api/schemas.ts', 'docs/**', 'e2e/test-results/**', 'e2e/report/**', '.tools/**'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', 'app/src/api/api.ts', 'extension/src/api/api.ts', 'extension/src/api/schemas.ts', 'e2e/test-results/**', 'e2e/report/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {

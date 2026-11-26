@@ -7,7 +7,7 @@ import { Banner } from './Banner';
 import { Button, ButtonLink } from './Button';
 import { Chip } from './Chip';
 import { ClockChip } from './ClockChip';
-import { Checkbox, CodeField, Form, Select, TextField } from './fields';
+import { Checkbox, Form, Select, TextField } from './fields';
 import { HolderChip } from './HolderChip';
 import { IconCheck, IconExternal, IconLock, IconPlus } from './icons';
 import { LastSeen } from './LastSeen';
@@ -39,7 +39,6 @@ const NOW = new Date('2026-11-20T15:00:00Z');
 const minutesAgo = (mins: number) => new Date(NOW.getTime() - mins * 60_000).toISOString();
 
 export function Gallery() {
-  const [code, setCode] = useState('1234');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [theme, setThemeState] = useState<Theme>('system');
 
@@ -88,17 +87,15 @@ export function Gallery() {
         </Inline>
         <div className={styles.narrow}>
           <Button variant="primary" fullWidth>
-            Send me the code
+            Create the team
           </Button>
         </div>
       </Section>
 
       <Section title="Fields">
         <Form onSubmit={(event) => event.preventDefault()}>
-          <TextField label="Corporate email" type="email" placeholder="teo@company.com" hint="We email you a six-digit code. Balto has no passwords." />
+          <TextField label="Your name" placeholder="Teo" hint="Your teammates see this name. Balto has no passwords." />
           <TextField label="Team name" defaultValue="" error="Enter a name for the team." />
-          <CodeField label="Sign-in code" value={code} onChange={setCode} hint="The code expires after 15 minutes." />
-          <CodeField label="Sign-in code, wrong" value="123456" onChange={() => undefined} error="That code is not right. Check the email and try again." />
           <Select label="Role" hint="Admins can change the team setup." defaultValue="member">
             <option value="member">Member</option>
             <option value="admin">Admin</option>
@@ -283,7 +280,7 @@ export function Gallery() {
             </>
           }
         >
-          <p>Ben will be told by email. His open reviews go back to "Needs reviewer".</p>
+          <p>Ben's open reviews go back to "Needs reviewer".</p>
         </Sheet>
       </Section>
 

@@ -1,4 +1,4 @@
-/* The layout of the flows before Home: sign in, create a team, join (docs/ux/screens-access.md).
+/* The layout of the flows before Home: start, create a team, join (docs/ux/screens-access.md).
    No bottom bar and no sidebar: one centred column of 480 px with the logo above it. */
 import type { ReactNode } from 'react';
 import styles from './AuthLayout.module.css';

@@ -51,22 +51,14 @@ export const IconChevronDown = icon('M6 9l6 6 6-6');
 export const IconClose = icon('M6 6l12 12M18 6L6 18');
 export const IconCheck = icon('M5 12.5l4.5 4.5L19 7.5');
 export const IconExternal = icon('M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4');
-export const IconPipeline = icon(
-  'M6 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 8.5V14a4 4 0 0 0 4 4h5.5',
-);
 export const IconProgress = icon('M12 4a8 8 0 1 0 8 8');
-export const IconPerson = icon('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c0-3.3 3-5.5 7-5.5s7 2.2 7 5.5');
 export const IconSignOut = icon('M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9');
 export const IconInfo = icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.6v.2');
 export const IconWarning = icon('M12 4 2.8 19.5h18.4zM12 10v4.5M12 17v.2');
 export const IconError = icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5v5.5M12 16.2v.2');
 export const IconOk = icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.3l2.8 2.8L16 9.5');
 export const IconLock = icon('M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3');
-export const IconSearch = icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4');
-export const IconFilter = icon('M4 6.5h16M7 12h10M10 17.5h4');
 export const IconFlag = icon('M6 21V4M6 4.5h11l-2.3 3.5L17 11.5H6');
-export const IconPause = icon('M9 5.5v13M15 5.5v13', 2);
-export const IconCopy = icon('M9 9h10v11H9zM5 15V4h10');
 export const IconPlus = icon('M12 5v14M5 12h14');
 export const IconCalendar = icon('M5 6.5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM5 10h14M9 3.5v4M15 3.5v4');
 

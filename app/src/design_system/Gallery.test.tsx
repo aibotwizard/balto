@@ -51,7 +51,7 @@ describe('T0.14 gallery', () => {
 describe('design system index', () => {
   it('exports the agreed names', () => {
     for (const name of [
-      'Button', 'ButtonLink', 'TextField', 'CodeField', 'Select', 'Checkbox', 'Chip', 'ClockChip', 'HolderChip',
+      'Button', 'ButtonLink', 'TextField', 'Select', 'Checkbox', 'Chip', 'ClockChip', 'HolderChip',
       'LastSeen', 'Avatar', 'MrRow', 'Timeline', 'Sheet', 'Banner', 'Card', 'CardHeader', 'List', 'ListItem',
       'PageHeader', 'EmptyState', 'Skeleton', 'Spinner', 'Stack', 'Inline', 'Tabs', 'StatTile', 'Form',
       'formatWorkingMinutes', 'formatRelative', 'stateLabel', 'Gallery',

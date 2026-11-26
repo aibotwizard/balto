@@ -5,6 +5,7 @@ package core
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"balto/internal/domain/clock"
@@ -120,7 +121,7 @@ func TakeRefusalFor(mr *MergeRequestDoc, taker Taker, input ClockInput) TakeRefu
 			return TakeAlreadyReviewer
 		}
 	}
-	if !containsString(taker.ProjectIDs, mr.ProjectID) {
+	if !slices.Contains(taker.ProjectIDs, mr.ProjectID) {
 		return TakeNotInProject
 	}
 	if taker.Off {

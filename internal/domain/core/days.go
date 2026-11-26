@@ -6,6 +6,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"balto/internal/domain/clock"
@@ -113,13 +114,13 @@ func patternSpan(hours clock.WorkingHours, day clock.LocalDate) *patternSpanT {
 
 // IsScheduledDay is a day the member's pattern works that is not a team holiday. Time off is not considered.
 func IsScheduledDay(hours clock.WorkingHours, day clock.LocalDate) bool {
-	return !containsString(hours.TeamHolidays, day) && patternSpan(hours, day) != nil
+	return !slices.Contains(hours.TeamHolidays, day) && patternSpan(hours, day) != nil
 }
 
 // DayCellOf is what one day is for a member: working with its hours, partly or wholly off, a team
 // holiday, or not worked. (Legacy dayCell; renamed because DayCell is the type.)
 func DayCellOf(hours clock.WorkingHours, day clock.LocalDate) DayCell {
-	if containsString(hours.TeamHolidays, day) {
+	if slices.Contains(hours.TeamHolidays, day) {
 		return DayCell{Kind: DayHoliday}
 	}
 	span := patternSpan(hours, day)
@@ -230,7 +231,7 @@ func WorkingDaysCovered(hours clock.WorkingHours, r Range) int {
 	// A pattern past midnight belongs to the day before, so start one day early.
 	last := LocalDateOfInstant(r.EndsAt)
 	for day := NextDay(LocalDateOfInstant(r.StartsAt), -1); day <= last; day = NextDay(day, 1) {
-		if containsString(hours.TeamHolidays, day) {
+		if slices.Contains(hours.TeamHolidays, day) {
 			continue
 		}
 		if span := patternSpan(hours, day); span != nil && span.start < end && span.end > start {

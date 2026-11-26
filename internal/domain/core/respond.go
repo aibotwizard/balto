@@ -5,6 +5,7 @@ package core
 // Pure: the calendar and the current time are handed in.
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -110,7 +111,7 @@ func ExcludedFrom(mr *MergeRequestDoc) []string {
 	out := []string{}
 	for _, h := range mr.HandOffs {
 		if (h.Reason != nil && *h.Reason == timeline.HandOffWrongPerson) || h.To == nil {
-			if !containsString(out, h.From) {
+			if !slices.Contains(out, h.From) {
 				out = append(out, h.From)
 			}
 		}

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"balto/internal/domain/clock"
@@ -86,7 +87,7 @@ func CandidatesFor(mr *core.MergeRequestDoc, team *TeamData, now time.Time) []co
 	out := []core.Candidate{}
 	for i := range team.Members {
 		m := &team.Members[i]
-		if m.Status != core.MemberActive || !containsID(m.ProjectIDs, mr.ProjectID) {
+		if m.Status != core.MemberActive || !slices.Contains(m.ProjectIDs, mr.ProjectID) {
 			continue
 		}
 		calendar := ReviewAvailabilityOf(m, team.Calendar, now)
@@ -240,7 +241,7 @@ func nameReviewer(ctx context.Context, d *Deps, mr *core.MergeRequestDoc, team *
 	event := core.RawEventDoc{TeamID: mr.TeamID, MergeRequestID: mr.ID, ReportedBy: "balto", ReceivedAt: at, Source: core.SourceBaltoAction, Action: &action}
 	assigned := []core.AssignedReviewer{}
 	for _, a := range mr.Assigned {
-		if !containsID(choice.Reviewers, a.MemberID) {
+		if !slices.Contains(choice.Reviewers, a.MemberID) {
 			assigned = append(assigned, a)
 		}
 	}
@@ -344,7 +345,7 @@ func NameDueReviewers(ctx context.Context, d *Deps) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if did && !containsID(changed, mr.TeamID) {
+		if did && !slices.Contains(changed, mr.TeamID) {
 			changed = append(changed, mr.TeamID)
 		}
 	}

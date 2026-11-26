@@ -5,17 +5,17 @@ import './base.css';
 
 export { Button, ButtonAnchor, ButtonLink } from './Button';
 export type { ButtonProps, ButtonAnchorProps, ButtonLinkProps, ButtonVariant, ButtonSize } from './Button';
-export { TextField, CodeField, Select, Checkbox, RadioGroup, Form } from './fields';
-export type { TextFieldProps, CodeFieldProps, SelectProps, CheckboxProps, RadioGroupProps, RadioOption, FormProps } from './fields';
+export { TextField, Select, Checkbox, RadioGroup, Form } from './fields';
+export type { TextFieldProps, SelectProps, CheckboxProps, RadioGroupProps, RadioOption, FormProps } from './fields';
 export { Chip } from './Chip';
 export type { ChipProps, ChipTone } from './Chip';
 export { ClockChip } from './ClockChip';
 export type { ClockChipProps, ClockState } from './ClockChip';
 export { HolderChip } from './HolderChip';
 export type { HolderChipProps, Holder } from './HolderChip';
-export { LastSeen, lastSeenAge, STALE_AFTER_MINUTES } from './LastSeen';
+export { LastSeen } from './LastSeen';
 export type { LastSeenProps, LastSeenAge } from './LastSeen';
-export { Avatar, HolderMark, avatarTint, initials } from './Avatar';
+export { Avatar } from './Avatar';
 export type { AvatarProps, HolderMarkProps } from './Avatar';
 export { MrRow } from './MrRow';
 export type { MrRowProps } from './MrRow';
@@ -57,7 +57,6 @@ export type {
 } from './layout';
 export {
   formatWorkingMinutes,
-  formatWorkingMinutesSpoken,
   formatRelative,
   formatMoment,
   formatDay,
@@ -65,9 +64,7 @@ export {
   formatClockTime,
   BALTO_TIME_ZONE,
   formatChangedLines,
-  ageInMinutes,
   stateLabel,
-  DEFAULT_WORKING_DAY_MINUTES,
 } from './format';
 export * from './icons';
 export { Gallery } from './Gallery';

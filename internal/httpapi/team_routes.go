@@ -226,7 +226,7 @@ func (s *Server) registerTeamRoutes() {
 		if err := s.applied(ctx, member, changed.RecomputeFrom); err != nil {
 			return nil, err
 		}
-		fresh, err := app.MemberAsStored(ctx, s.d, member)
+		fresh, err := app.CurrentMember(ctx, s.d, member)
 		if err != nil {
 			return nil, err
 		}

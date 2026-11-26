@@ -4,6 +4,7 @@ package core
 // it: the extension does, in the author's browser, after the author's click.
 
 import (
+	"slices"
 	"strings"
 
 	"balto/internal/domain/timeline"
@@ -26,7 +27,7 @@ func ReviewerToSetInGitLab(mr *MergeRequestDoc, viewerID string) *ReviewerToSet 
 		shown = append(shown, strings.ToLower(username))
 	}
 	for _, p := range mr.Holder.People {
-		if p.MemberID != nil && p.GitlabUsername != "" && !containsString(shown, strings.ToLower(p.GitlabUsername)) {
+		if p.MemberID != nil && p.GitlabUsername != "" && !slices.Contains(shown, strings.ToLower(p.GitlabUsername)) {
 			return &ReviewerToSet{MemberID: *p.MemberID, Username: p.GitlabUsername}
 		}
 	}

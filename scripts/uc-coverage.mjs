@@ -25,7 +25,7 @@ for (const line of spec.split('\n')) {
 function files(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (name === 'node_modules' || name === 'lib' || name === 'dist') return [];
+    if (name === 'node_modules' || name === 'dist') return [];
     return statSync(path).isDirectory() ? files(path) : /\.(test|spec)\.(ts|tsx)$|_test\.go$/.test(name) ? [path] : [];
   });
 }

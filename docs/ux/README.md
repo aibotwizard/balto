@@ -12,8 +12,8 @@ These decisions were taken for this specification on 22 November 2026. They chan
 | Decision | Before | Now |
 |---|---|---|
 | **One web application** | A Flutter app for web, iOS and Android (D1) | One single-page application that runs in the browser on phones and computers, installable as a progressive web app. No native app. |
-| **Browser push** | Native push through Firebase, with action buttons (D8) | Web Push in Chrome, Edge, Firefox and Safari. On an iPhone it needs Balto on the Home Screen. Safari shows no buttons on a notification. |
-| **TypeScript** | Dart for the client | TypeScript, like the backend and the extension. The framework is React. |
+| **Browser push** | Native push in the Flutter apps, with action buttons (D8) | Web Push in Chrome, Edge, Firefox and Safari. On an iPhone it needs Balto on the Home Screen. Safari shows no buttons on a notification. |
+| **TypeScript** | Dart for the client | TypeScript, like the extension. The framework is React. The backend has been Go since 26 November 2026. |
 | **The same on a phone and on a computer** | The use-case catalogue marked several screens view only on a phone | Every screen and every action works on both. Only the layout differs. The extension stays in Chrome on a computer. |
 
 What the decision costs, and how the design answers it, is in [notifications](notifications.md).
@@ -29,7 +29,6 @@ What the decision costs, and how the design answers it, is in [notifications](no
 | [Screens: review](screens-review.md) | Home, MR card, action sheets, review session, review plans, verification |
 | [Screens: team](screens-team.md) | Calendar, members, projects, Insights, settings, API tokens, team setup, working agreement, lanes, attention |
 | [Extension](extension.md) | The popup, address setup and the Balto panel on GitLab's MR page |
-| [Prototype](prototype/index.html) | A clickable HTML prototype of every screen, with made-up data |
 
 ### How a screen is specified
 
@@ -46,31 +45,6 @@ Every screen has the same parts:
 | Never | What the screen must not show, where a constitution rule applies |
 
 The wireframes show structure and wording, not final pixels. Names in the wireframes are examples: Teo is the viewer, and Ana, Ben, Sam and Mia are teammates.
-
-### The prototype
-
-Open [prototype/index.html](prototype/index.html) in a browser. It is plain HTML, CSS and JavaScript in one folder, with no build step and no server. The folder also holds the Inter font file with its licence (SIL Open Font License), so the type shows without a network.
-
-The dark bar at the top belongs to the prototype, not to the product. On a narrow window it folds behind "Controls".
-
-| Control | What it does |
-|---|---|
-| Screen | Jumps to any screen by its ID from section 3 |
-| Layout | "Phone" and "Tablet" show those layouts inside a desktop window. "Window" follows the window, so resizing it also works. |
-| Theme | System, light or dark |
-| Role | Member or admin |
-| Data | Normal, empty, old (no browser has reported) or offline |
-| Push in | Chrome shows buttons on a notification; Safari shows none |
-| Notify | Sends a mock notification. Tapping it opens the action screen. |
-| Reset | Puts the made-up data back |
-
-- Actions work on the made-up data: commit, hand off, nudge, reassign, hand back, take, snooze, a review session, a review plan, away, tokens.
-- Keys work as in [navigation](navigation.md#62-keys): `j`, `k`, `Enter`, `Esc`, `?`, and `Ctrl K` or `⌘ K`.
-- To try it on a phone, serve the folder (for example `python3 -m http.server` inside it) and open the computer's address from the phone.
-- Its rules are faked in `data.js` and `ui.js`. It is a design aid, to be thrown away when the app is built. It is not the start of `app/`.
-- Home starts with the [Home overview](screens-review.md#home-overview): the day timeline and the two summary tiles. Its events are made up in `data.js`.
-- Not built in the prototype: the top bar hiding on scroll, menus as popovers on desktop, and a row growing into its MR card.
-- Where the prototype and a screen document differ, the document is right.
 
 ## 3. Screens
 
@@ -184,9 +158,9 @@ The decisions in section 1 contradict parts of the other documents. The changes 
 
 | Document | Change |
 |---|---|
-| [Architecture decisions](../architecture/README.md) | D1: one web application in TypeScript, installable. D8: Web Push in place of Firebase. D10: both clients generated in TypeScript. The options table is reordered. |
+| [Architecture decisions](../architecture/README.md) | D1: one web application in TypeScript, installable. D8: Web Push in place of native push. D10: both clients generated in TypeScript. The options table is reordered. |
 | [C1](../architecture/c1-system-context.md), [C2](../architecture/c2-containers.md), [C3](../architecture/c3-components.md), [C4](../architecture/c4-code.md) | One web app container in place of web and mobile. A Web Push adapter. A service worker in the client's platform layer. The `app/` folder in TypeScript. A device is a browser registration. |
-| [Use cases](../use-cases.md) | UC-06 step 2 no longer says the MR card shows the description, which contradicted constitution article 12. The push services actor. UC-02: push in the browser, installing on a phone, the sign-in link on a phone, a test notification (A5 and A6). UC-19 A5. Section 5: actions one tap away, and what "cleared on all devices" means on the web. Section 6 and the catalogue: one application at two sizes, with no screen that is view only on a phone. |
+| [Use cases](../use-cases.md) | UC-06 step 2 no longer says the MR card shows the description, which contradicted constitution article 12. The push services actor. UC-02: push in the browser, installing on a phone, a test notification (A5 and A6). UC-19 A5. Section 5: actions one tap away, and what "cleared on all devices" means on the web. Section 6 and the catalogue: one application at two sizes, with no screen that is view only on a phone. |
 | [Plan](../plan.md) | Phase 1 and packages P0.7 and P1.8. Section 4. The distribution risk becomes an installation risk. Assumptions 2 and 7. Open decisions 4 and 5. |
 | [Mission](../mission.md), [docs README](../README.md), [AGENTS.md](../../AGENTS.md) | Where they name Flutter, iOS and Android. |
 | [Use cases](../use-cases.md) and the app API | **Not changed. Proposed** for the [Home overview](screens-review.md#home-overview). UC-06 and UC-08 say which MRs the two lists hold, not that the day's events are shown on a timeline. Proposed text for UC-06, step 1: "Balto also shows today's events of these MRs on the member's working hours: when a response target falls due, when a snooze ends, when a commitment is due." The app API would return today's working hours, the current moment, and each event with its MR and its moment. The client cannot work these out, because only the server knows working hours, time off and holidays. |
@@ -205,5 +179,5 @@ The decisions in section 1 contradict parts of the other documents. The changes 
 | 6 | May the app be installed from a public address on personal phones, or only on managed devices? | Any device that can reach Balto's address and has opened the team link, or a device link from another of the member's devices. Since 26 November 2026 Balto runs on the company's own server, so which devices can reach it is the operator's choice. |
 | 7 | UC-01 A6 says what happens when a changed GitLab address is the same installation. What happens when the admin answers that it is a different one? | Not specified. The sheet in [extension](extension.md), X2, cannot be finished until the use case says. |
 | 8 | The device table in [C4](../architecture/c4-code.md) was added with this change. Are its columns right? | Label, push endpoint, push keys, push state, last used. |
-| 9 | Is the Home overview wanted, with the addition to the API it needs? | Yes. It is in the prototype and specified in [screens-review](screens-review.md#home-overview), marked proposed. |
+| 9 | Is the Home overview wanted, with the addition to the API it needs? | Yes. It is specified in [screens-review](screens-review.md#home-overview), marked proposed. |
 | 10 | Avatars now have one of five tints per member instead of a neutral one. Is that acceptable? | Yes. No tint is red and none carries a meaning ([foundations](foundations.md#10-illustration-and-icons)). |

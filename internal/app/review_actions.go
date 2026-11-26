@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -156,7 +157,7 @@ func ReviewerChoicesFor(mr *core.MergeRequestDoc, team *TeamData, now time.Time)
 			out.Proposed = &v
 			continue
 		}
-		if containsID(current, c.Member) {
+		if slices.Contains(current, c.Member) {
 			continue
 		}
 		reason := core.IneligibleBecause(c, assignable, rules)
@@ -181,7 +182,7 @@ func handOffChoices(mr *core.MergeRequestDoc, team *TeamData, member *core.Membe
 	choices := ReviewerChoicesFor(mr, team, now)
 	applied := choices.Applied
 	var sparringOn *string
-	if applied != nil && !applied.General && applied.Rule != nil && applied.Rule.Mode == core.ModeSparring && containsID(applied.Partners, member.ID) {
+	if applied != nil && !applied.General && applied.Rule != nil && applied.Rule.Mode == core.ModeSparring && slices.Contains(applied.Partners, member.ID) {
 		sparringOn = applied.Label
 	}
 	if core.ReassigningStopped(mr) {

@@ -3,7 +3,6 @@
 !internal/web/dist/.gitkeep
 bin
 data
-legacy
 e2e
 docs
 reports

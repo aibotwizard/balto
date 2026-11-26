@@ -233,18 +233,18 @@ describe('navigation 3: app shell', () => {
 describe('screens-access: auth layout', () => {
   it('shows the logo, one h1, the subtitle, the content in the main landmark, and the footer', () => {
     const { container } = render(
-      <AuthLayout title="Sign in" subtitle="We email you a six-digit code." footer={<a href="/create-team">Create a team</a>}>
-        <form aria-label="Sign in">
-          <button>Send me the code</button>
+      <AuthLayout title="Join Platform" subtitle="Give the name your teammates know you by." footer={<a href="/create-team">Create a team</a>}>
+        <form aria-label="Join">
+          <button>Join the team</button>
         </form>
       </AuthLayout>,
     );
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main');
-    expect(within(main).getByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(within(main).getByRole('heading', { level: 1, name: 'Join Platform' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading')).toHaveLength(1);
-    expect(screen.getByText('We email you a six-digit code.')).toBeInTheDocument();
-    expect(within(main).getByRole('button', { name: 'Send me the code' })).toBeInTheDocument();
+    expect(screen.getByText('Give the name your teammates know you by.')).toBeInTheDocument();
+    expect(within(main).getByRole('button', { name: 'Join the team' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Create a team' })).toBeInTheDocument();
     expect(container.querySelector('img[src="/balto-logo.svg"]')).toBeInTheDocument();
     expect(screen.getByText('Balto')).toBeInTheDocument();

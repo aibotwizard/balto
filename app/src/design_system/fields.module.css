@@ -70,15 +70,6 @@
   pointer-events: none;
 }
 
-.code {
-  min-height: 56px;
-  border-radius: 14px;
-  font: 600 1.5rem/2rem var(--mono);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .3em;
-  text-align: center;
-}
-
 .checkbox {
   display: flex;
   align-items: center;

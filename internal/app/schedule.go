@@ -81,7 +81,7 @@ func RescheduleTeam(ctx context.Context, d *Deps, teamID string) error {
 	if err != nil {
 		return err
 	}
-	open, err := openMergeRequests(ctx, d, teamID)
+	open, err := TeamOpenMergeRequests(ctx, d, teamID)
 	if err != nil {
 		return err
 	}

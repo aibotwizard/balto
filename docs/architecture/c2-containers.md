@@ -67,7 +67,7 @@ The API and the worker share the same application code, in one process, and meet
 
 ### Why the data is JSON documents
 
-The Firebase version kept documents in Firestore behind a small `Store` port (get, query with filters, create, set, update, delete, transaction), used in about 60 places. The Go version keeps that port and implements it over one SQLite table, so the code was ported line by line without changing behaviour (go-port plan, decision P1). The team's id is a generated column with an index, so every team's data is found and checked by one index. Typed tables can replace the documents later behind the same port.
+The Firebase version kept documents in Firestore behind a small `Store` port (get, query with filters, create, set, update, delete, transaction), used in about 60 places. The Go version keeps that port and implements it over one SQLite table, so the code was ported line by line without changing behaviour (decision D34). The team's id is a generated column with an index, so every team's data is found and checked by one index. Typed tables can replace the documents later behind the same port.
 
 ### Why a browser extension instead of a server connection
 

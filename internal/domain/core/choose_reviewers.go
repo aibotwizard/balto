@@ -5,7 +5,9 @@ package core
 // recommender and nothing in it is random (decision D15): the same input gives the same person.
 
 import (
+	"slices"
 	"sort"
+	"strings"
 
 	"balto/internal/domain/clock"
 	"balto/internal/domain/timeline"
@@ -118,16 +120,6 @@ type BackAt struct {
 	At     clock.Instant `json:"at"`
 }
 
-func compareText(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
 func parseMs(instant string) (int64, bool) { return clock.ParseInstantMs(instant) }
 
 // compareLastAssigned: someone never assigned comes first, then whoever was assigned longest ago.
@@ -158,15 +150,6 @@ func compareLastAssigned(a, b Candidate) int {
 	return 0
 }
 
-func containsString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // barred: conditions that hold whatever the moment: the person could never review this MR as it stands.
 func barred(c Candidate, mr AssignableMr) Ineligible {
 	if !c.GitlabUsernameKnown {
@@ -178,7 +161,7 @@ func barred(c Candidate, mr AssignableMr) Ineligible {
 	if mr.AccountableHuman != nil && mr.AccountableHuman.MemberID != nil && *mr.AccountableHuman.MemberID == c.Member {
 		return IneligibleAuthor
 	}
-	if containsString(mr.Excluded, c.Member) {
+	if slices.Contains(mr.Excluded, c.Member) {
 		return IneligibleExcluded
 	}
 	return ""
@@ -235,7 +218,7 @@ func NextDeveloper(candidates []Candidate, mr AssignableMr, rules AssignmentRule
 		if c := compareLastAssigned(a, b); c != 0 {
 			return c < 0
 		}
-		return compareText(a.Member, b.Member) < 0
+		return strings.Compare(a.Member, b.Member) < 0
 	})
 	if len(eligible) == 0 {
 		return nil
@@ -312,12 +295,12 @@ func ChooseReviewers(mr AssignableMr, plan *ReviewPlan, candidates []Candidate, 
 			if c := compareLastAssigned(a, b); c != 0 {
 				return c < 0
 			}
-			return compareText(a.Member, b.Member) < 0
+			return strings.Compare(a.Member, b.Member) < 0
 		})
 		// 2. Every partner reviews.
 		if plan.EveryPartnerReviews && len(available) > 0 {
 			everyone := append([]Candidate{}, available...)
-			sort.SliceStable(everyone, func(i, j int) bool { return compareText(everyone[i].Member, everyone[j].Member) < 0 })
+			sort.SliceStable(everyone, func(i, j int) bool { return strings.Compare(everyone[i].Member, everyone[j].Member) < 0 })
 			return chosen(RouteSparringPartner, everyone)
 		}
 		// 3. One partner: the fewest open reviews on this ticket, then the one assigned longest ago.
@@ -374,7 +357,7 @@ func BackFirst(candidates []Candidate, mr AssignableMr) *BackAt {
 		if list[i].ms != list[j].ms {
 			return list[i].ms < list[j].ms
 		}
-		return compareText(list[i].c.Member, list[j].c.Member) < 0
+		return strings.Compare(list[i].c.Member, list[j].c.Member) < 0
 	})
 	if len(list) == 0 {
 		return nil

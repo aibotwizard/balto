@@ -1,14 +1,13 @@
-import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Checkbox, CodeField, Form, Select, TextField } from './fields';
+import { Checkbox, Form, Select, TextField } from './fields';
 
 describe('foundations 7.1 Field', () => {
   it('TextField: the label is visible and names the input', () => {
-    render(<TextField label="Corporate email" type="email" />);
-    const input = screen.getByLabelText('Corporate email');
-    expect(input).toHaveAttribute('type', 'email');
-    expect(screen.getByText('Corporate email')).toBeVisible();
+    render(<TextField label="GitLab address" type="url" />);
+    const input = screen.getByLabelText('GitLab address');
+    expect(input).toHaveAttribute('type', 'url');
+    expect(screen.getByText('GitLab address')).toBeVisible();
     expect(input).not.toHaveAttribute('aria-invalid');
     expect(input).not.toHaveAttribute('aria-describedby');
   });
@@ -24,8 +23,8 @@ describe('foundations 7.1 Field', () => {
   });
 
   it('TextField: the hint describes the input when there is no error', () => {
-    render(<TextField label="Corporate email" hint="We email you a six-digit code." />);
-    expect(screen.getByLabelText('Corporate email')).toHaveAccessibleDescription('We email you a six-digit code.');
+    render(<TextField label="GitLab address" hint="The address your team opens GitLab at." />);
+    expect(screen.getByLabelText('GitLab address')).toHaveAccessibleDescription('The address your team opens GitLab at.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -35,56 +34,6 @@ describe('foundations 7.1 Field', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'Teo');
     expect(onChange).toHaveBeenCalledTimes(3);
     expect(screen.getByLabelText('Name')).toHaveValue('Teo');
-  });
-
-  function Code({ onComplete, length }: { onComplete?: (code: string) => void; length?: number }) {
-    const [value, setValue] = useState('');
-    return <CodeField label="Sign-in code" value={value} onChange={setValue} onComplete={onComplete} length={length} />;
-  }
-
-  it('CodeField: one numeric field that the phone can fill from the message', () => {
-    render(<Code />);
-    const input = screen.getByLabelText('Sign-in code');
-    expect(input).toHaveAttribute('inputmode', 'numeric');
-    expect(input).toHaveAttribute('autocomplete', 'one-time-code');
-    expect(screen.getAllByRole('textbox')).toHaveLength(1);
-  });
-
-  it('CodeField: keeps digits only', async () => {
-    render(<Code />);
-    const input = screen.getByLabelText('Sign-in code');
-    await userEvent.type(input, '1a2-b3');
-    expect(input).toHaveValue('123');
-  });
-
-  it('CodeField: accepts a paste with spaces and stops at six digits', async () => {
-    const onComplete = vi.fn();
-    render(<Code onComplete={onComplete} />);
-    const input = screen.getByLabelText('Sign-in code');
-    await userEvent.click(input);
-    await userEvent.paste(' 123 456 789');
-    expect(input).toHaveValue('123456');
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith('123456');
-  });
-
-  it('CodeField: reports the full code once, when the last digit is typed', async () => {
-    const onComplete = vi.fn();
-    render(<Code onComplete={onComplete} length={4} />);
-    const input = screen.getByLabelText('Sign-in code');
-    await userEvent.type(input, '123');
-    expect(onComplete).not.toHaveBeenCalled();
-    await userEvent.type(input, '45');
-    expect(input).toHaveValue('1234');
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith('1234');
-  });
-
-  it('CodeField: the error is tied to the input and announced', () => {
-    render(<CodeField label="Sign-in code" value="123456" onChange={() => undefined} error="That code is not right." />);
-    expect(screen.getByRole('alert')).toHaveTextContent('That code is not right.');
-    expect(screen.getByLabelText('Sign-in code')).toHaveAccessibleDescription('That code is not right.');
-    expect(screen.getByLabelText('Sign-in code')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('Select: label, hint, error and choice', async () => {
@@ -117,13 +66,13 @@ describe('foundations 7.1 Field', () => {
   it('Form: submits its fields', async () => {
     const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
     render(
-      <Form onSubmit={onSubmit} aria-label="Sign in">
-        <TextField label="Email" />
+      <Form onSubmit={onSubmit} aria-label="Join">
+        <TextField label="Name" />
         <button type="submit">Send</button>
       </Form>,
     );
-    expect(screen.getByRole('form', { name: 'Sign in' })).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('Email'), 'a@b.co{Enter}');
+    expect(screen.getByRole('form', { name: 'Join' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Name'), 'Ana{Enter}');
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });

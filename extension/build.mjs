@@ -34,7 +34,7 @@ if (bare.length > 0) {
 console.log('Built extension/dist');
 
 // UC-23 A6: the extension is downloaded from Balto's own page. The archive goes into the web
-// app's build, which Firebase Hosting serves, with a small file that states its version. The
+// app's build, which the binary embeds and serves, with a small file that states its version. The
 // root build runs the web app's build first; built alone, the extension leaves the download out.
 const site = join(here, '..', 'app', 'dist');
 if (existsSync(join(site, 'index.html'))) {

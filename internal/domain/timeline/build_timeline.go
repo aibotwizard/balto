@@ -39,16 +39,6 @@ var outsideTeamHours = clock.WorkingHours{
 // observation brought them.
 var rank = map[mutationType]int{mutContext: 0, mutReviewers: 1, mutStatus: 2, mutActivity: 3, mutApproval: 4, mutReviewerState: 5, mutAction: 6}
 
-func compareText(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
 func cmpInt64(a, b int64) int {
 	switch {
 	case a < b:
@@ -92,10 +82,10 @@ func activityOf(o *MrObservation) []activity {
 		if c := cmpInt64(a.at, b.at); c != 0 {
 			return c < 0
 		}
-		if c := compareText(string(a.kind), string(b.kind)); c != 0 {
+		if c := strings.Compare(string(a.kind), string(b.kind)); c != 0 {
 			return c < 0
 		}
-		return compareText(userKey(a.actor.Username), userKey(b.actor.Username)) < 0
+		return strings.Compare(userKey(a.actor.Username), userKey(b.actor.Username)) < 0
 	})
 	return list
 }
@@ -165,7 +155,7 @@ func appliedObservations(events []TimelineEvent) []appliedObservation {
 				return c < 0
 			}
 		}
-		return compareText(a.event.ID, b.event.ID) < 0
+		return strings.Compare(a.event.ID, b.event.ID) < 0
 	})
 	applied := []appliedObservation{}
 	var newest int64 = math.MinInt64
@@ -330,7 +320,7 @@ func BuildTimeline(input ReplayInput) ReplayResult {
 			if a.rank != b.rank {
 				return a.rank < b.rank
 			}
-			if c := compareText(a.key, b.key); c != 0 {
+			if c := strings.Compare(a.key, b.key); c != 0 {
 				return c < 0
 			}
 			return a.seq < b.seq
@@ -347,10 +337,10 @@ func BuildTimeline(input ReplayInput) ReplayResult {
 
 	actions := append([]TimelineEvent{}, actionEvents...)
 	sort.SliceStable(actions, func(i, j int) bool {
-		if c := compareText(actions[i].At, actions[j].At); c != 0 {
+		if c := strings.Compare(actions[i].At, actions[j].At); c != 0 {
 			return c < 0
 		}
-		return compareText(actions[i].ID, actions[j].ID) < 0
+		return strings.Compare(actions[i].ID, actions[j].ID) < 0
 	})
 	for _, action := range actions {
 		if at, ok := clock.ParseInstantMs(action.At); ok {

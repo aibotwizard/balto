@@ -109,7 +109,7 @@ func hasChosenPlan(ctx context.Context, d *Deps, mr *core.MergeRequestDoc) (bool
 	if !anyPlan {
 		return false, nil
 	}
-	open, err := openMergeRequests(ctx, d, mr.TeamID)
+	open, err := TeamOpenMergeRequests(ctx, d, mr.TeamID)
 	if err != nil {
 		return false, err
 	}

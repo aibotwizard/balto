@@ -1,7 +1,7 @@
 # Evidence from Google and Meta on code review
 
 **Status:** research summary · 22 November 2026
-**Sources:** the [research report](../reports/Code%20review%20latency%20in%20agentic%20teams.md) and the [agent-era research notes](../research_notes/Big%20tech%20review%20research%20in%20agent%20era/big_tech_agent_era.md). Figures marked *secondary* were not read in the original publication.
+**Sources:** the [research report](../reports/Code%20review%20latency%20in%20agentic%20teams.md) and the agent-era research notes, which are kept outside the repository. Figures marked *secondary* were not read in the original publication.
 
 ## The short version
 

@@ -3,7 +3,10 @@ package core
 // Which review plan applies to an MR, and what it asks of the reviewer rule (UC-22, UC-05 step 1).
 // Pure: it is given the plans, the MRs and the members, and reads nothing else.
 
-import "regexp"
+import (
+	"regexp"
+	"slices"
+)
 
 // JiraKey is a Jira key as GitLab's own Jira integration reads it: upper case only.
 var JiraKey = regexp.MustCompile(`^[A-Z][A-Z0-9_]+-[1-9][0-9]*$`)
@@ -81,7 +84,7 @@ func isAccepted(acceptedAt, declinedAt *string) bool {
 func PeopleInForce(plan *ReviewPlanDoc, members []MemberDoc, today string) []PlanPerson {
 	allocated := map[string]bool{}
 	for _, m := range members {
-		if m.Status == MemberActive && containsString(m.ProjectIDs, plan.ProjectID) {
+		if m.Status == MemberActive && slices.Contains(m.ProjectIDs, plan.ProjectID) {
 			allocated[m.ID] = true
 		}
 	}
@@ -188,7 +191,7 @@ func AppliedPlanOf(mr *MergeRequestDoc, plans []ReviewPlanDoc, open []MergeReque
 			break
 		}
 	}
-	if partner == nil || partner.Status != MemberActive || !containsString(partner.ProjectIDs, mr.ProjectID) {
+	if partner == nil || partner.Status != MemberActive || !slices.Contains(partner.ProjectIDs, mr.ProjectID) {
 		return nil
 	}
 	rule := &ReviewPlan{Mode: ModeSparring, EveryPartnerReviews: false, Members: []PlanMember{{Member: partner.ID, Accepted: true}}}

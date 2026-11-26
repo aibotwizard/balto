@@ -3,7 +3,6 @@
    aria-describedby and is announced when it appears. */
 import { useId } from 'react';
 import type {
-  ChangeEvent,
   FormHTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
@@ -81,66 +80,6 @@ export function TextField({ label, hint, error, suffix, id, className, ...rest }
       ) : (
         input
       )}
-    </FieldFrame>
-  );
-}
-
-export type CodeFieldProps = {
-  label: string;
-  value: string;
-  /** Called with the digits only, at most `length` of them. */
-  onChange(value: string): void;
-  error?: string;
-  hint?: string;
-  /** Number of digits. Six for the sign-in code. */
-  length?: number;
-  /** Called once the code has all its digits, so the screen can submit by itself. */
-  onComplete?(code: string): void;
-  disabled?: boolean;
-  autoFocus?: boolean;
-  name?: string;
-  id?: string;
-  ref?: Ref<HTMLInputElement>;
-};
-
-/** The sign-in code: one field, numeric keyboard, filled from the message, accepts a paste with spaces. */
-export function CodeField({
-  label,
-  value,
-  onChange,
-  error,
-  hint,
-  length = 6,
-  onComplete,
-  id,
-  ...rest
-}: CodeFieldProps) {
-  const generated = useId();
-  const fieldId = id ?? generated;
-
-  function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const digits = event.target.value.replace(/\D/g, '').slice(0, length);
-    if (digits === value) return;
-    onChange(digits);
-    if (digits.length === length) onComplete?.(digits);
-  }
-
-  return (
-    <FieldFrame id={fieldId} label={label} hint={hint} error={error}>
-      <input
-        {...rest}
-        id={fieldId}
-        className={cx(styles.input, styles.code)}
-        type="text"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        pattern="[0-9]*"
-        spellCheck={false}
-        value={value}
-        onChange={handleChange}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(fieldId, hint, error)}
-      />
     </FieldFrame>
   );
 }

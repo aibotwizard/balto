@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"balto/internal/domain/core"
@@ -109,7 +110,7 @@ func FreshLooksFor(ctx context.Context, d *Deps, member *core.MemberDoc) ([]Fres
 	}
 	out := []FreshLookView{}
 	for _, l := range looks {
-		if contains(member.ProjectIDs, l.ProjectID) {
+		if slices.Contains(member.ProjectIDs, l.ProjectID) {
 			out = append(out, FreshLookView{WebURL: l.WebURL, ProjectPath: l.ProjectPath, Iid: l.Iid, Reason: l.Reason})
 		}
 	}

@@ -499,7 +499,7 @@ func RecomputeClocks(ctx context.Context, d *Deps, teamID string, since *string)
 
 // ReprocessOpenMergeRequests rebuilds the open MRs of a team, after something changed that the timelines depend on.
 func ReprocessOpenMergeRequests(ctx context.Context, d *Deps, teamID string) error {
-	open, err := openMergeRequests(ctx, d, teamID)
+	open, err := TeamOpenMergeRequests(ctx, d, teamID)
 	if err != nil {
 		return err
 	}

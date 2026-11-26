@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,7 +112,7 @@ func eligibleIn(project *core.ProjectDoc, data CalendarData) []*core.MemberDoc {
 	out := []*core.MemberDoc{}
 	for i := range data.Members {
 		m := &data.Members[i]
-		if m.Status == core.MemberActive && m.GitlabUsername != nil && contains(m.ProjectIDs, project.ID) {
+		if m.Status == core.MemberActive && m.GitlabUsername != nil && slices.Contains(m.ProjectIDs, project.ID) {
 			out = append(out, m)
 		}
 	}
@@ -603,7 +604,7 @@ func saveRange(ctx context.Context, d *Deps, member *core.MemberDoc, data Calend
 	merged, absorbedIDs := core.MergeTimeOff(entries, r)
 	absorbed := []core.TimeOffDoc{}
 	for _, t := range others {
-		if contains(absorbedIDs, t.ID) {
+		if slices.Contains(absorbedIDs, t.ID) {
 			absorbed = append(absorbed, t)
 		}
 	}
@@ -897,7 +898,7 @@ func PreviewTimeOff(ctx context.Context, d *Deps, member *core.MemberDoc, input 
 	if err != nil {
 		return TimeOffEffect{}, err
 	}
-	open, err := openMergeRequests(ctx, d, member.TeamID)
+	open, err := TeamOpenMergeRequests(ctx, d, member.TeamID)
 	if err != nil {
 		return TimeOffEffect{}, err
 	}
@@ -931,7 +932,7 @@ func PreviewTimeOff(ctx context.Context, d *Deps, member *core.MemberDoc, input 
 	}
 	for i := range projects {
 		project := &projects[i]
-		if project.ArchivedAt != nil || !contains(member.ProjectIDs, project.ID) {
+		if project.ArchivedAt != nil || !slices.Contains(member.ProjectIDs, project.ID) {
 			continue
 		}
 		for _, day := range touched {
@@ -1020,7 +1021,7 @@ func TeamCalendar(ctx context.Context, d *Deps, viewer *core.MemberDoc, from, da
 	}
 	projects := []core.ProjectDoc{}
 	for _, p := range allProjects {
-		if p.ArchivedAt == nil && (projectIDs == nil || contains(projectIDs, p.ID)) {
+		if p.ArchivedAt == nil && (projectIDs == nil || slices.Contains(projectIDs, p.ID)) {
 			projects = append(projects, p)
 		}
 	}
@@ -1033,7 +1034,7 @@ func TeamCalendar(ctx context.Context, d *Deps, viewer *core.MemberDoc, from, da
 		}
 		in := projectIDs == nil
 		for _, id := range m.ProjectIDs {
-			in = in || contains(projectIDs, id)
+			in = in || slices.Contains(projectIDs, id)
 		}
 		if in {
 			people = append(people, m)

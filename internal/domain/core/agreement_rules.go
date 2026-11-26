@@ -7,6 +7,7 @@ package core
 import (
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -375,7 +376,7 @@ func previewWindow(now time.Time, holidays []string) (string, int) {
 	for back := 1; back <= PreviewDays; back++ {
 		day := clock.AddDays(today, -back)
 		weekday := clock.WeekdayOf(day)
-		if weekday != clock.Sat && weekday != clock.Sun && !containsString(holidays, clock.FormatLocalDate(day)) {
+		if weekday != clock.Sat && weekday != clock.Sun && !slices.Contains(holidays, clock.FormatLocalDate(day)) {
 			workingDays++
 		}
 	}

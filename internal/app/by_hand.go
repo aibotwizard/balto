@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -363,7 +364,7 @@ func RecordStep(ctx context.Context, d *Deps, member *core.MemberDoc, mergeReque
 	case StepRequestReview:
 		ids := []string{}
 		for _, id := range input.ReviewerIDs {
-			if !contains(ids, id) {
+			if !slices.Contains(ids, id) {
 				ids = append(ids, id)
 			}
 		}

@@ -23,7 +23,7 @@ function Example({ onClose }: { onClose?: () => void }) {
           </>
         }
       >
-        <p>Ben will be told by email.</p>
+        <p>Ben leaves the team today.</p>
       </Sheet>
     </>
   );
@@ -32,7 +32,7 @@ function Example({ onClose }: { onClose?: () => void }) {
 describe('foundations 7.8 Sheet', () => {
   it('is closed at first: no content, and the dialog is not open', () => {
     const { container } = render(<Example />);
-    expect(screen.queryByText('Ben will be told by email.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ben leaves the team today.')).not.toBeInTheDocument();
     expect(container.querySelector('dialog')).not.toHaveAttribute('open');
   });
 
@@ -43,7 +43,7 @@ describe('foundations 7.8 Sheet', () => {
     expect(dialog).toHaveAttribute('open');
     expect(dialog).toHaveAccessibleName('Remove Ben from the team?');
     expect(screen.getByRole('heading', { name: 'Remove Ben from the team?' })).toBeInTheDocument();
-    expect(screen.getByText('Ben will be told by email.')).toBeInTheDocument();
+    expect(screen.getByText('Ben leaves the team today.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
@@ -85,7 +85,7 @@ describe('foundations 7.8 Sheet', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(container.querySelector('dialog')).not.toHaveAttribute('open');
-    expect(screen.queryByText('Ben will be told by email.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ben leaves the team today.')).not.toBeInTheDocument();
   });
 
   it("the browser's own cancel asks to close and does not close behind the parent's back", async () => {
@@ -105,7 +105,7 @@ describe('foundations 7.8 Sheet', () => {
     const onClose = vi.fn();
     const { container } = render(<Example onClose={onClose} />);
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
-    await userEvent.click(screen.getByText('Ben will be told by email.'));
+    await userEvent.click(screen.getByText('Ben leaves the team today.'));
     expect(onClose).not.toHaveBeenCalled();
     await userEvent.click(container.querySelector('dialog') as HTMLDialogElement);
     expect(onClose).toHaveBeenCalledTimes(1);

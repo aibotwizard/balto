@@ -363,12 +363,3 @@ func CurrentTeam(ctx context.Context, d *Deps, member *core.MemberDoc) (TeamView
 	}
 	return MakeTeamView(team, members), nil
 }
-
-// MemberAsStored is the member as stored now, or the given one when it is gone.
-func MemberAsStored(ctx context.Context, d *Deps, member *core.MemberDoc) (*core.MemberDoc, error) {
-	fresh, err := store.Get[core.MemberDoc](ctx, d.Store, core.CMembers, member.ID)
-	if err != nil || fresh == nil {
-		return member, err
-	}
-	return fresh, nil
-}

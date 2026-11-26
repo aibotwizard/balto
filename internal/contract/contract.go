@@ -213,9 +213,6 @@ func Validate(name string, value any) *Error {
 	return validate(s, value, "")
 }
 
-// ValidateSchema checks a value against a schema.
-func ValidateSchema(s *Schema, value any) *Error { return validate(s, value, "") }
-
 // Parse validates a request body against the named schema and decodes it into T. A refusal reads
 // as the legacy parseBody's: unknown_field or invalid_request, status 400.
 func Parse[T any](name string, body []byte) (T, error) {

@@ -629,7 +629,7 @@ Each collection holds documents of one Go type in `internal/domain/core/model.go
 |---|---|---|---|
 | `teams` | `TeamDoc` | random | Name, GitLab and Jira base addresses, AI reviewer account, who may add projects, address proposal, `version` (raised on every change open screens should pick up), `joinSecretHash`, `joinLinkChangedAt` |
 | `members` | `MemberDoc` | random | First and last name, role, status `active` or `removed`, GitLab username, project IDs, `avatarId`, working pattern and earlier patterns, review windows, At capacity, general sparring partner, extension's last report |
-| `memberTokens` | `MemberTokenDoc` | hash of the `bm_` token | `teamId`, `memberId`, created, last used, revoked |
+| `memberTokens` | `MemberTokenDoc` | hash of the `bm_` token | `teamId`, `memberId`, created, revoked |
 | `deviceLinks` | `DeviceLinkDoc` | hash of the link's secret | `teamId`, `memberId`, created, `expiresAt` (15 minutes), `usedAt` |
 | `avatars` | `AvatarDoc` | random, unguessable | `teamId`, `memberId`, `mime`, `data` (base64), `sha256`, created |
 | `apiTokens` | `ApiTokenDoc` | hash of the `balto_` token | Name, rights, expiry, last used, revoked |
@@ -641,7 +641,6 @@ Each collection holds documents of one Go type in `internal/domain/core/model.go
 | `freshLooks` | `FreshLookDoc` | random | MRs Balto wants seen again |
 | `readerReports` | `ReaderReportDoc` | random | "Reader out of date" reports |
 | `auditEntries` | `AuditDoc` | random | Append-only |
-| `connectRequests` | | random | One-step connection of the extension |
 | `timeOff` | `TimeOffDoc` | random | With the private reason |
 | `teamHolidays` | `TeamHolidayDoc` | team and day | One holiday per day |
 | `agreementVersions` | `AgreementVersionDoc` | team and version; the draft is team and `draft` | |
@@ -813,7 +812,6 @@ balto/
 ├── test/
 │   └── usecases/              black-box use-case tests through HTTP: ucNN_*_test.go, named by ID
 ├── scripts/                   build.sh, verify.sh, test-uc.sh, test-e2e.sh, generate-api.mjs, uc-coverage.mjs
-├── legacy/backend-ts/         the earlier TypeScript backend, read-only, until the port is done
 ├── extension/                 Chrome extension, TypeScript
 │   ├── src/
 │   │   ├── content/

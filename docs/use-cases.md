@@ -33,7 +33,7 @@ Every person is both author and reviewer. The roles describe which side of an MR
 | **Member** | A developer in a team, with a first name and a last name that are unique in the team, and an optional picture. Balto keeps no contact details of a member. |
 | **Project** | A GitLab project the team tracks. A team has several. Members are allocated to projects, and only allocated members review there. |
 | **Base address** | The address under which the company's GitLab, or Jira, is installed, for example `https://gitlab.company.com` or `https://dev.company.com/jira`. Set once per team. The extension works only there. |
-| **API token** | A secret a member creates in their settings so that an application, such as the browser extension, can call Balto's API as that member. |
+| **API token** | A secret a member creates in their settings so that an application, such as the browser extension, can call Balto's API as that member. It starts with `balto_`, has rights and an expiry, and can never do more than its member. |
 | **Observation** | What an extension saw of an MR at one moment: state, people, pipeline, and the times GitLab recorded for each step. Balto stores every observation unchanged and derives the timeline from them. |
 | **Last seen** | When an MR was last observed. A reminder needs an observation younger than 30 minutes. |
 | **Join link** | The team's link, for example `https://balto.company.com/join/<team>#<secret>`. Whoever opens it can join the team. The secret is after the `#`, so it never reaches a server log. Any member copies it from Settings; an admin can rotate it, and the old one stops working (UC-19). |
@@ -46,6 +46,7 @@ Every person is both author and reviewer. The roles describe which side of an MR
 | **Working hours** | Each person's own schedule, in Bern time: the days they work for this team and the hours on those days. Clocks pause outside the holder's working hours. |
 | **Time off** | Days or part of a day a member is not working: holiday, sick leave, other. No reviews are assigned and clocks pause. |
 | **Ticket** | A Jira issue and the MRs that carry its key. |
+| **Lead** | The developer who registered a ticket and opens its MRs. The lead chooses the ticket's review plan (UC-22). |
 | **Review plan** | The lead's choice of who reviews a ticket's MRs. It has one of three modes: Sparring, Pool or Anyone. |
 | **Sparring partner** | A teammate the lead names to review every MR of a ticket, so the context is built once. A ticket can have one or several. |
 | **Pool** | A set of people the lead names for a ticket. Balto picks one of them for each MR. |
@@ -55,6 +56,7 @@ Every person is both author and reviewer. The roles describe which side of an MR
 | **Response** | A submitted review, an approval, a request for changes, a commitment ("I'll review by 15:00"), or a hand-off. Opening the MR is not a response. |
 | **Time in review** | Total time a reviewer held the MR, summed over all rounds. Hand-offs and commitments do not reset it. |
 | **Round** | One pass of review. A new round starts when the author hands the MR back after changes. |
+| **Accountable human** | The person directing an agent that wrote an MR. For an MR opened by a bot or service account, the MR's assignee. |
 | **Working agreement** | The team's own settings: response target, review plan rules, reminder timing, caps. |
 | **Availability** | Available, At capacity, or Away. Away comes from the calendar: time off or a non-working day. Assignment and reminders respect it. |
 | **Stack** | A chain of MRs where each targets the branch of the one below. The bottom MR blocks the rest. |

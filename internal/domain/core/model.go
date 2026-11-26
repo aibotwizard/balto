@@ -24,7 +24,6 @@ const (
 	CFreshLooks          = "freshLooks"
 	CReaderReports       = "readerReports"
 	CAudit               = "auditEntries"
-	CConnectRequests     = "connectRequests"
 	CTimeOff             = "timeOff"
 	CTeamHolidays        = "teamHolidays"        // id is the team and the day: one holiday per day
 	CAgreementVersions   = "agreementVersions"   // id is the team and the version; the one draft is the team and "draft"
@@ -133,12 +132,11 @@ type GeneralPartner struct {
 
 // MemberTokenDoc is a device's access as a member. The id is the hash of the token; the token itself is never stored.
 type MemberTokenDoc struct {
-	ID         string  `json:"id"`
-	TeamID     string  `json:"teamId"`
-	MemberID   string  `json:"memberId"`
-	CreatedAt  string  `json:"createdAt"`
-	LastUsedAt *string `json:"lastUsedAt"`
-	RevokedAt  *string `json:"revokedAt"`
+	ID        string  `json:"id"`
+	TeamID    string  `json:"teamId"`
+	MemberID  string  `json:"memberId"`
+	CreatedAt string  `json:"createdAt"`
+	RevokedAt *string `json:"revokedAt"`
 }
 
 // DeviceLinkDoc is a one-time link that gives the same member a new member token. The id is the hash of its secret.

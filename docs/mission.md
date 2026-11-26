@@ -38,7 +38,7 @@ The full findings are in the [research report](../reports/Code%20review%20latenc
 
 ### How current is this evidence?
 
-We checked what Microsoft, Google and Meta have published since AI agents began writing code. The Google and Meta findings are written up in [evidence from Google and Meta](evidence-google-meta.md), and the full notes are in [research_notes](../research_notes/Big%20tech%20review%20research%20in%20agent%20era/big_tech_agent_era.md).
+We checked what Microsoft, Google and Meta have published since AI agents began writing code. The Google and Meta findings are written up in [evidence from Google and Meta](evidence-google-meta.md). The raw research notes are kept outside the repository.
 
 **None of the three has re-tested the ownership and reminder fixes on agent-written code.** The 11.6%, 60% and 17% results above are from 2020–2023, before agents. They are still the best controlled evidence on review waiting time, and nothing published since contradicts them, but they are not proven for agentic work.
 
@@ -64,7 +64,7 @@ Because the controlled evidence predates agents, Balto tags agent-written MRs an
 3. **Helps the blocked person get unblocked**: a response target, one targeted reminder to whoever holds the MR, and one-tap reassignment when the target is missed.
 4. **Shows the team its slow tail**: how many MRs wait too long, where the time goes, and whether the team's own agreement holds.
 
-It runs as one web application on computers and phones, installable from the browser, with a browser extension for Chrome. The extension reads MR metadata from the GitLab pages developers open and sends it to Balto, so Balto's servers need no connection to GitLab or Jira. It runs on the company's own server as one small program. Developers join their team by opening its shared link, with no account and no password, and can work in several projects.
+It runs as one web application on computers and phones, installable from the browser, with a browser extension for Chrome. The extension reads MR metadata from the GitLab pages developers open and sends it to Balto, so Balto's servers need no connection to GitLab or Jira. Balto is also usable without the extension: members add an MR by its link and record its steps by hand (UC-26). It runs on the company's own server as one small program: one Go binary with its data in one SQLite file, behind Caddy or Nginx, with the web app embedded and the worker inside the same process. Developers join their team by opening its shared link, with no account and no password, and can work in several projects.
 
 ## Who it is for
 

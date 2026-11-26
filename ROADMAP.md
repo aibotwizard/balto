@@ -1,6 +1,6 @@
 # Balto self-hosted: roadmap
 
-> **For agentic workers:** this file is the resumable roadmap for porting Balto from Firebase (TypeScript Cloud Functions, Firestore, Firebase Authentication) to **one Go binary with SQLite**, keeping the React web app and the Chrome extension. Each phase below gets its own detailed TDD plan in `docs/superpowers/plans/` when it starts (use superpowers:writing-plans, then superpowers:subagent-driven-development or superpowers:executing-plans). Tick a box only when its "done when" is true and `npm run verify` is green.
+> **For agentic workers:** this file is the resumable roadmap for porting Balto from Firebase (TypeScript Cloud Functions, Firestore, Firebase Authentication) to **one Go binary with SQLite**, keeping the React web app and the Chrome extension. The port was done on 26 November 2026; the boxes that are still open are listed in section 0. Tick a box only when its "done when" is true and `npm run verify` is green.
 
 **Goal:** Balto runs as one self-contained executable on an internal Linux VM or a small container, behind Caddy or Nginx, with all data in one SQLite file, and people join a project by opening its shared link. No email, no identity provider, no cloud.
 
@@ -14,12 +14,13 @@
 
 1. Read this file top to bottom, then `AGENTS.md`.
 2. Find the first unticked box in section 6. Everything above it is done; verify that with `npm run verify` before starting.
-3. If the phase has no detailed plan in `docs/superpowers/plans/` yet, write it first (superpowers:writing-plans), then tick "plan written".
-4. Inside a phase, work one slice at a time: **port the tests first (they must compile and fail), then implement, then green, then docs.**
-5. When a box is done, tick it here in the same change. Record anything you decided that this file did not settle in section 8 ("Decisions made while porting").
-6. The old TypeScript backend is kept read-only under `legacy/backend-ts/` (source and tests, no `node_modules`) as the reference for porting. Never edit it. It is deleted in phase R16.
+3. Inside a phase, work one slice at a time: **port the tests first (they must compile and fail), then implement, then green, then docs.**
+4. When a box is done, tick it here in the same change. Record anything you decided that this file did not settle in section 8 ("Decisions made while porting").
+5. The old TypeScript backend was deleted in phase R16. It is in git history (commit "Copy of Balto before the Go port").
 
-**Status on 26 November 2026 (evening):** R0–R13 are done and R15 mostly: the Go backend passes every ported legacy test (section 7), the web app joins teams by link, the extension takes Balto's address, the documents describe the self-hosted version. The execution plan with the decisions taken for O1–O12 is `docs/superpowers/plans/2026-11-26-go-port.md`. R14 and R16 are done too: the end-to-end suite passes against the binary (desktop 24/24, phone 21 + 3 desktop-only), and `legacy/` is deleted. Still open: the container started on a clean machine (R15: the Dockerfile is written but the image build could not finish here because the disk filled up), the manual extension checks against a real GitLab (R7, R13), and use-case IDs without a test (R16, `npm run uc:coverage`).
+**Status on 26 November 2026 (evening):** R0–R13 are done and R15 mostly: the Go backend passes every ported legacy test (section 7), the web app joins teams by link, the extension takes Balto's address, the documents describe the self-hosted version. The decisions taken for O1–O12 are in section 8. R14 and R16 are done too: the end-to-end suite passes against the binary (desktop 24/24, phone 21 + 3 desktop-only), and `legacy/` is deleted. Still open: the container started on a clean machine (R15: the Dockerfile is written but the image build could not finish here because the disk filled up), the manual extension checks against a real GitLab (R7, R13), and use-case IDs without a test (R16, `npm run uc:coverage`).
+
+**What comes next (26 November 2026).** T1.11, the inbox and Web Push: notifications are stored and wait for a channel; the service worker will need the device's teams from IndexedDB, not localStorage. Then the daily digest and the list before the weekend, and the rest of Phase 1. Two checks a person must make by hand: the extension against a signed-in GitLab (panel clicks, "Set as reviewer in GitLab", T1.14) and the container on a clean server. Replay fixtures are not written yet. [docs/implementation-plan.md](docs/implementation-plan.md) keeps each task's acceptance criteria.
 
 ---
 
@@ -176,7 +177,7 @@ A goroutine started by `balto serve`, ticking every minute and also woken right 
 | Web app and extension unit tests | unchanged (Vitest) | — |
 | End to end | `e2e/` (Playwright) against the Go binary | `e2e/*.spec.ts` |
 
-**The harness** (`internal/testkit`) mirrors `legacy/backend-ts/test/support/harness.ts`: a fresh SQLite database per test, a settable clock starting Monday 23 November 2026 09:00 UTC, the real HTTP handler through `httptest`, the worker as a function, and helpers named like the TypeScript ones so tests port line by line:
+**The harness** (`internal/testkit`) mirrors the legacy `test/support/harness.ts` (in git history): a fresh SQLite database per test, a settable clock starting Monday 23 November 2026 09:00 UTC, the real HTTP handler through `httptest`, the worker as a function, and helpers named like the TypeScript ones so tests port line by line:
 `h := testkit.New(t)`, `h.SetNow`, `h.Advance(minutes)`, `h.RunWorker()`, `h.CreateProject(opts) Project` (returns the admin client, member token, API token, join secret), `h.Join(project, "Ana")`, `h.ProjectWithRepository()`, `h.Send(apiToken, observations...)`, `testkit.Observation(overrides)`, `testkit.User(username, name)`. A client is `c.Get(path)`, `c.Post(path, body)`, `c.Patch`, `c.Put`, each returning a response with `.Status(t, 200)` and `.JSON(t, &v)`.
 
 **Port rule:** a TypeScript test is ported with the same ID and the same assertions. If the behaviour changes because of the new access model, the test is rewritten from the changed use-case text in `docs/use-cases.md` and the old one is listed in section 7 as dropped with its reason. Never loosen an assertion to make a port pass.
@@ -187,7 +188,7 @@ A goroutine started by `balto serve`, ticking every minute and also woken right 
 
 | To | Command |
 |---|---|
-| Install everything | `npm run setup` (npm for app, extension, e2e; `go mod download`) |
+| Install everything | `npm run setup` (npm for the root and app; `go mod download`; Playwright's Chromium) |
 | Whole verification loop | `npm run verify`: `gofmt -l`, `go vet ./...`, `go test ./...`, typecheck, lint, app and extension tests, build, end to end |
 | Go tests only | `go test ./...`; one use case: `go test ./test/usecases -run 'UC-06'` |
 | Run locally | `npm run dev` → builds the app, `go run ./cmd/balto serve --dev`, opens `http://127.0.0.1:5005` |
@@ -240,7 +241,7 @@ Each phase lists its slices. Each slice: **tests ported (compile, fail) → impl
 - [x] Copy the project into `../self-hosted-code-review` (docs, api, app, extension, e2e, reports, research notes, scripts, root config; legacy backend under `legacy/backend-ts/`)
 - [x] `git init`, first commit of the copy as it is (owner's go-ahead needed to commit)
 - [x] `go mod init balto`, `go.mod` at Go 1.25; `cmd/balto/main.go` that prints its version; `.gitignore` adds `bin/`, `data/`, `*.db*`
-- [x] Root `package.json`: remove Firebase scripts (`emulators`, `deploy`, `deploy:fast`) and `backend` from `setup`, `typecheck`, `test:unit`, `build`; add `go:test`, `go:vet`, `go:build`
+- [x] Root `package.json`: remove Firebase scripts (`emulators`, `deploy`, `deploy:fast`) and `backend` from `setup`, `typecheck`, `test:unit`, `build`; add `go:build` (Go is tested and vetted with `go test ./...` and `go vet ./...` directly)
 - [x] `scripts/verify.sh`: replace backend and emulator steps with `gofmt -l .` (must be empty), `go vet ./...`, `go test ./...`; drop the Java 21 and emulator branches; delete `scripts/java21.sh`, `scripts/test-uc.sh` becomes `go test ./test/usecases/...`
 - [x] `eslint.config.js`: remove the backend block
 - **Done when:** `npm run verify` is green with the Go steps running on an empty module, and app and extension tests pass unchanged.
@@ -271,7 +272,7 @@ Each phase lists its slices. Each slice: **tests ported (compile, fail) → impl
 
 One slice per package. Port `*.test.ts` to table-driven Go tests with the same names, see them fail, then port the code.
 
-- [x] Plan written (`docs/superpowers/plans/…-r3-domain.md`)
+- [x] Plan written
 - [x] `domain/model` (types only, no tests of its own)
 - [x] `domain/clock`: 29 tests from `core/clock/clock.test.ts` (both daylight-saving changes, part-time days, time off, holidays, review windows)
 - [x] `domain/calendar`: 9 tests from `core/calendar/days.test.ts`
@@ -397,7 +398,7 @@ One slice per package. Port `*.test.ts` to table-driven Go tests with the same n
 
 - [x] Delete `legacy/backend-ts/` and any remaining Firebase mentions in code
 - [ ] `npm run uc:coverage` shows every use-case ID with a test, or listed as not yet built (Phase 1 remainder, Phases 2 and 3)
-- [x] `AGENTS.md` "Current state" updated: parity with the Firebase version as of 26 November 2026, and what comes next (T1.11 inbox and Web Push, the rest of Phase 1)
+- [x] Current state recorded (since moved from `AGENTS.md` to section 0 of this file): parity with the Firebase version as of 26 November 2026, and what comes next (T1.11 inbox and Web Push, the rest of Phase 1)
 - **Done when:** `npm run verify` is green with nothing from Firebase left.
 
 ## 7. Legacy test map
@@ -441,8 +442,8 @@ Record here anything a phase decided that this file did not settle, with the dat
 
 | Date | Phase | Decision | Why |
 |---|---|---|---|
-| 2026-11-26 | R0 | The legacy TypeScript backend is copied to `legacy/backend-ts/` instead of read from `../code-review-app`, so the new repository is self-contained | The source folder may move |
-| 2026-11-26 | all | O1–O12 answered by the plan `docs/superpowers/plans/2026-11-26-go-port.md` (the owner asked not to be asked). Most important: **O1 keeps "team" and "project"**, because the owner asked that the frontend stay the same apart from access | Fewer changes to screens, extension and contract |
+| 2026-11-26 | R0 | The legacy TypeScript backend was copied to `legacy/backend-ts/` instead of read from `../code-review-app`, so the new repository was self-contained. Deleted in R16; it is in git history | The source folder may move |
+| 2026-11-26 | all | O1–O12 answered without asking (the owner asked not to be asked). **O1 keeps "team" and "project"**, because the owner asked that the frontend stay the same apart from access. O2: the creator names the team; each person who joins gives a first and last name (unique in the team, case-insensitive) and may add a picture. O6: no GitLab connector. O7: no OIDC. O3–O5 and O8–O12 as the defaults in section 5 | Fewer changes to screens, extension and contract |
 | 2026-11-26 | R4 | **Storage is a JSON document store over SQLite** (`docs` table, `json_extract` filters), behind the legacy `Store` port, not typed tables | The legacy code queries a generic store in ~60 places; keeping the port made the port mechanical and kept behaviour identical. Typed tables can replace it behind the same port |
 | 2026-11-26 | R3, R6–R11 | **One application package `internal/app`** (one file per legacy module) and one pure package `internal/domain/core` beside `clock` and `timeline` | The legacy modules call each other densely; separate Go packages would have needed cycle surgery |
 | 2026-11-26 | R5 | Request bodies are validated at run time against `internal/contract/schemas.json` (generated), with Ajv's refusal codes and messages; the harness checks every answer against `internal/contract/routes.json` | One source of truth, same refusals as before |

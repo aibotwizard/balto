@@ -7,6 +7,7 @@ package app
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -103,7 +104,7 @@ func ComputeBaseline(all []core.MergeRequestDoc, projectNames map[string]string,
 	since := iso(now.Add(-baselineDays * 24 * time.Hour))
 	inScope := []core.MergeRequestDoc{}
 	for _, mr := range all {
-		if filter.ProjectIDs != nil && !contains(filter.ProjectIDs, mr.ProjectID) {
+		if filter.ProjectIDs != nil && !slices.Contains(filter.ProjectIDs, mr.ProjectID) {
 			continue
 		}
 		if filter.Authored != "" && filter.Authored != "all" && mr.AgentAuthored != (filter.Authored == "agent") {
@@ -243,7 +244,7 @@ func BaselineFor(ctx context.Context, d *Deps, member *core.MemberDoc, projects 
 	imports := []core.HistoryImport{}
 	for _, p := range projects {
 		names[p.ID] = p.Name
-		if p.ArchivedAt == nil && (projectIDs == nil || contains(projectIDs, p.ID)) && p.HistoryImport != nil {
+		if p.ArchivedAt == nil && (projectIDs == nil || slices.Contains(projectIDs, p.ID)) && p.HistoryImport != nil {
 			imports = append(imports, *p.HistoryImport)
 		}
 	}

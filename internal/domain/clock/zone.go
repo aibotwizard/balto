@@ -145,12 +145,3 @@ func InstantOfMs(ms int64) Instant {
 func ToInstant(t time.Time) Instant {
 	return InstantOfMs(t.UnixMilli())
 }
-
-// ParseInstant reads an ISO 8601 instant as a time, to the millisecond.
-func ParseInstant(instant string) (time.Time, bool) {
-	ms, ok := ParseInstantMs(instant)
-	if !ok {
-		return time.Time{}, false
-	}
-	return time.UnixMilli(ms).UTC(), true
-}

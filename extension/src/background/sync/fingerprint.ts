@@ -1,5 +1,5 @@
 // The fingerprint of an observation, for "still the same" (UC-24 A8). It must equal the one the
-// backend computes in backend/src/intake/intake.ts: the same canonical text, the same hash.
+// backend computes in internal/app/intake.go: the same canonical text, the same hash.
 // api/fixtures/fingerprint-vector.json holds one observation and its value; both sides test it.
 import type { MrObservation } from '../guard/guard.js';
 

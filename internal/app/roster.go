@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -256,19 +257,10 @@ type ProjectView struct {
 	Warnings    []string `json:"warnings"`
 }
 
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
 func projectView(project *core.ProjectDoc, members []core.MemberDoc, openMrCount int) ProjectView {
 	memberIDs := []string{}
 	for _, m := range members {
-		if m.Status == core.MemberActive && contains(m.ProjectIDs, project.ID) {
+		if m.Status == core.MemberActive && slices.Contains(m.ProjectIDs, project.ID) {
 			memberIDs = append(memberIDs, m.ID)
 		}
 	}
@@ -290,10 +282,6 @@ func TeamProjects(ctx context.Context, d *Deps, teamID string) ([]core.ProjectDo
 	return projects, nil
 }
 
-func openMergeRequests(ctx context.Context, d *Deps, teamID string) ([]core.MergeRequestDoc, error) {
-	return store.Query[core.MergeRequestDoc](ctx, d.Store, core.CMergeRequests, []store.Filter{store.F("teamId", store.Eq, teamID), store.F("open", store.Eq, true)})
-}
-
 // ListProjects is GET /projects.
 func ListProjects(ctx context.Context, d *Deps, viewer *core.MemberDoc) ([]ProjectView, error) {
 	projects, err := TeamProjects(ctx, d, viewer.TeamID)
@@ -304,7 +292,7 @@ func ListProjects(ctx context.Context, d *Deps, viewer *core.MemberDoc) ([]Proje
 	if err != nil {
 		return nil, err
 	}
-	open, err := openMergeRequests(ctx, d, viewer.TeamID)
+	open, err := TeamOpenMergeRequests(ctx, d, viewer.TeamID)
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +488,7 @@ func PatchProject(ctx context.Context, d *Deps, admin *core.MemberDoc, projectID
 		}
 		if wanted != nil {
 			for _, m := range members {
-				has := contains(m.ProjectIDs, projectID)
+				has := slices.Contains(m.ProjectIDs, projectID)
 				if wanted[m.ID] && !has {
 					if err := tx.Update(ctx, core.CMembers, m.ID, map[string]any{"projectIds": append(append([]string{}, m.ProjectIDs...), projectID)}); err != nil {
 						return err
@@ -539,7 +527,7 @@ func PatchProject(ctx context.Context, d *Deps, admin *core.MemberDoc, projectID
 		allocated = make([]core.MemberDoc, len(members))
 		for i, m := range members {
 			if wanted[m.ID] {
-				if !contains(m.ProjectIDs, projectID) {
+				if !slices.Contains(m.ProjectIDs, projectID) {
 					m.ProjectIDs = append(append([]string{}, m.ProjectIDs...), projectID)
 				}
 			} else {
@@ -548,7 +536,7 @@ func PatchProject(ctx context.Context, d *Deps, admin *core.MemberDoc, projectID
 			allocated[i] = m
 		}
 	}
-	open, err := openMergeRequests(ctx, d, admin.TeamID)
+	open, err := TeamOpenMergeRequests(ctx, d, admin.TeamID)
 	if err != nil {
 		return ProjectView{}, err
 	}

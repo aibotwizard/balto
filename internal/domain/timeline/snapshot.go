@@ -7,6 +7,7 @@ package timeline
 // observation was received. Applying the steps in time order gives the MR at any moment.
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -382,7 +383,7 @@ func applyAction(m *model, e *env, at int64, action BaltoAction) {
 			}
 		}
 		next := others
-		if action.To != nil && !contains(others, *action.To) {
+		if action.To != nil && !slices.Contains(others, *action.To) {
 			next = append(append([]string{}, others...), *action.To)
 		}
 		m.baltoReviewers = next
@@ -395,15 +396,6 @@ func applyAction(m *model, e *env, at int64, action BaltoAction) {
 		m.handOffs = append(m.handOffs, HandOff{From: action.From, To: action.To, Reason: reason, At: when})
 	case ActionSnooze, ActionNudge:
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func toSnapshot(m *model, e *env) MrSnapshot {

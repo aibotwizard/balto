@@ -35,9 +35,6 @@ func MustISO(s string) time.Time {
 	return t
 }
 
-// Millis is the time in milliseconds since the epoch (JavaScript's getTime).
-func Millis(t time.Time) int64 { return t.UnixMilli() }
-
 // HashSecret is HMAC-SHA-256 with the installation's pepper. The inputs are random, so no slow
 // hash is needed (constitution article 15).
 func HashSecret(pepper, kind, value string) string {
