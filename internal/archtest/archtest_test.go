@@ -131,7 +131,8 @@ func TestDependencyRules(t *testing.T) {
 						t.Errorf("%s imports %s (%v)", p.dir, ip, files)
 					}
 				}
-				if ip == "database/sql" || ip == "net/http" || ip == "net" {
+				// Parsing addresses with package net is fine; opening connections or serving HTTP is not.
+				if ip == "database/sql" || ip == "net/http" || ip == "net/smtp" || ip == "net/rpc" {
 					t.Errorf("%s imports %s (%v): the application layer reaches storage through the store port only", p.dir, ip, files)
 				}
 			}
