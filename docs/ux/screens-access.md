@@ -85,40 +85,54 @@ Compact
 │ Chrome                               │
 └──────────────────────────────────────┘
 
-Compact, no team on this device
+Compact, no team on this device: the welcome page
 ┌──────────────────────────────────────┐
+│ ◖ Balto                              │
 │                                      │
-│                  ◖                   │
-│                Balto                 │
+│ CODE REVIEW FOR GITLAB TEAMS         │
+│ Never wonder whose move it is        │
+│ Balto names one person for every     │
+│ merge request: the reviewer while it │
+│ waits for a review, the author when  │
+│ it is back with them. …              │
+│ ┌──────────────┐                     │
+│ │ Create a team│ Runs on your own    │
+│ └──────────────┘ server. No sign-up. │
+│ Got a link from a teammate? Just     │
+│ open it: it takes you straight into  │
+│ the team. Paste a team link          │
 │                                      │
-│ Welcome to Balto                     │
-│ Balto makes sure every merge request │
-│ has one person whose move it is.     │
+│ How it works                         │
+│ ┌ 1 Create your team ──────────────┐ │
+│ ┌ 2 Share its link ────────────────┐ │
+│ ┌ 3 Add the extension ─────────────┐ │
 │                                      │
-│ To join your team, open the link a   │
-│ teammate shared, or paste it here.   │
+│ CHROME EXTENSION                     │
+│ Balto in GitLab, with the Chrome     │
+│ extension                            │
+│ ✓ See whose move it is on the MR     │
+│ ✓ Take a review, or answer one       │
+│ ✓ Set the reviewer with one click    │
+│ ✓ Reads metadata only                │
 │ ┌──────────────────────────────────┐ │
-│ │ Paste a team link                │ │
+│ │ ✓ Works with your own Balto: in  │ │
+│ │ its popup, type this server's    │ │
+│ │ address, https://balto.company…  │ │
 │ └──────────────────────────────────┘ │
-│              Open link               │
+│ [the install guide: Download, steps] │
 │                                      │
-│ ┌──────────────────────────────────┐ │
-│ │          Create a team           │ │
-│ └──────────────────────────────────┘ │
-│                                      │
-│ Already in a team on another device? │
-│ Open Settings there and choose "Use  │
-│ on another device".                  │
+│ Balto keeps its data on this server. │
+│ Create your team                     │
 └──────────────────────────────────────┘
 ```
 
 **Content**
 
 - **The list.** One row per team in the device list, most recently opened first: the member's picture or initials, the team's name, and "as" the member's first and last name. The list is read from the browser, never from the server (UC-27 rules).
-- **"Create a team"**, the one filled button. With teams on the device it comes after the list; without, after the link field, because joining is the more common reason to arrive.
-- **"Paste a team link".** One Field for a join link or a device link, and the text button "Open link". It accepts a paste with spaces around it.
-- **The extension.** "Download the Balto extension for Chrome" downloads `balto-extension.zip` from Balto's own address, with its version, and opens the steps to load it (UC-23 A6). Shown on a computer; on a phone it is replaced by nothing.
-- **Without a team,** one line for a member whose other device holds the team: a device link from there brings it here (UC-27 A1).
+- **"Create a team"**, the one filled button. With teams on the device it comes after the list, as "Create another team".
+- **"Paste a team link".** Opening a team link is enough to join, so the field is not shown at first: a text button "Paste a team link" (with `aria-expanded`) opens one Field for a join link or a device link, and the button "Open the link". In the installed app the field is open from the start, because a link opened from chat lands in the browser there ([notifications](notifications.md), section 3.4). It accepts a paste with spaces around it.
+- **Without a team, the welcome page.** A page wider than the access column: what Balto does, "Create a team", the paste button, "How it works" in three steps (create, share the link, add the extension), and the extension told as a reason to install it: what it adds in GitLab, that it reads metadata only, and that it works with the team's own Balto, whose address (this page's origin) it shows to type in the extension's popup. The install guide follows (UC-23 A6).
+- **The extension.** "Download the Balto extension for Chrome" downloads `balto-extension.zip` from Balto's own address, with its version, and the steps to load it (UC-23 A6). With teams on the device it stands under the column.
 
 **Actions**
 

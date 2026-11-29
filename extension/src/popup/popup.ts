@@ -45,6 +45,7 @@ if (root) {
     requestAccess: (base) => chrome.permissions.request({ origins: [pattern(base)] }),
     openGitLab: (base) => void chrome.tabs.create({ url: base }),
     setBackgroundRefresh: async (on) => (await chrome.runtime.sendMessage({ type: 'set_background_refresh', on })) as Status,
+    disconnect: async () => (await chrome.runtime.sendMessage({ type: 'disconnect' })) as Status,
     importHistory: async (projectPath) => (await chrome.runtime.sendMessage({ type: 'import_history', projectPath })) as Status,
     setAddress: async (kind, base, acceptUnprotected) =>
       (await chrome.runtime.sendMessage({ type: 'set_address', kind, base, acceptUnprotected })) as AddressAnswer,

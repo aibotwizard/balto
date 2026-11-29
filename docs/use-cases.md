@@ -1238,7 +1238,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 **Main flow**
 
 1. The member opens Balto's address. With one team on the device, Balto opens it. With several, it opens the one used last in this tab, or the start page.
-2. The start page, "Your teams on this device", lists the device's teams, most recently opened first, each with the team's name and the member's name and picture. Below are "Create a team" (UC-18) and "Paste a team link" (UC-02).
+2. The start page, "Your teams on this device", lists the device's teams, most recently opened first, each with the team's name and the member's name and picture. Below are "Create another team" (UC-18) and the text button "Paste a team link" (A3). A device without a team sees a welcome page instead: what Balto does, "Create a team", how it works, and the Chrome extension with this Balto's address to type in its popup (UC-23 A6).
 3. The member picks a team. Balto checks the member token and opens Home for that team.
 4. Inside the app, the team switcher in the header lists the same teams and "All my teams", which returns to the start page.
 
@@ -1246,7 +1246,7 @@ Balto writes nothing to Jira. It sets no flag and adds no comment, because it ha
 
 - **A1 Use on another device.** In Settings the member chooses "Use on another device". Balto shows a device link, `https://<Balto's address>/device/<team>#<secret>`, as text to copy and as a QR code, with the time it stops working. The member opens it on the other device within 15 minutes. That device gets its own member token for the same member, and adds the team to its list without a join link (UC-19 A1). The link works once. Balto stores only its hash.
 - **A2 Two tabs, two teams.** Each browser tab keeps the team it shows, so a member can have two teams open side by side.
-- **A3 Paste a link.** On the start page the member pastes a join link or a device link they received, instead of opening it.
+- **A3 Paste a link.** On the start page the member chooses "Paste a team link" and pastes a join link or a device link they received, instead of opening it. Opening the link is the usual way, so the field waits behind that button, except in the installed app, where it is open from the start.
 
 **Errors**
 

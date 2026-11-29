@@ -94,7 +94,7 @@ Needs attention: one block replaces the status
 **Content**
 
 - **Header.** The Balto mark, a gear that opens the options page (X2), and "Open", which opens the Balto app.
-- **Balto's address**, while not connected. The extension holds no built-in address: Balto runs on the company's own server, at an address only the member knows. The field is normalised like the GitLab address (scheme, host, optional port and sub-path, no trailing slash). The first time, Chrome asks to allow the extension on it (UC-23 step 3). Once connected, the address shows in the options page (X2).
+- **Balto's address**, while not connected. The extension holds no built-in address: Balto runs on the company's own server, at an address only the member knows. The field is normalised like the GitLab address (scheme, host, optional port and sub-path, no trailing slash). The first time, Chrome asks to allow the extension on it (UC-23 step 3). Once connected, the address shows under "Connected as", with "Change server" to connect this browser to another Balto. The field says where the address comes from: "The address you open Balto at in your browser."
 - **Status block.** Who the browser is connected as, the team, and the GitLab user the extension found signed in (UC-23 step 4, UC-02 step 7).
 - **Sync block.** The last sync in words, then one line per tracked project with its number of open MRs (UC-24 step 5). Then the reader's state and the GitLab version it read.
 - **This page.** Shown only when the current tab has something to offer: an untracked project on the team's GitLab, a page where an address could be taken (X2), or a project whose history can be imported.
@@ -113,7 +113,7 @@ Needs attention: one block replaces the status
 | Import history | Reads the MRs merged in the last 90 days through this browser, in portions, while Chrome runs; no GitLab tab needs to stay open. Offered for each tracked project once Chrome allows Balto on the GitLab address. A project the member cannot see in GitLab says so and is not imported. | UC-01 step 8, A5, E7, E8 |
 | Refresh in the background, on or off | Turns the ten-minute re-read on or off for this browser | UC-24 A5 |
 | Allow Balto on this address | Chrome's own permission question for the team's GitLab or Jira address | UC-01 A2 |
-| Disconnect, in the options page | Clears the token and Balto's address from the extension. The popup returns to "Not connected". | UC-23, C3 token store |
+| Change server, under "Connected as" | Clears the token. The popup returns to "This browser is not connected", with Balto's address still in its field to change, and a new token for the new server. | UC-23, C3 token store |
 
 **States**
 

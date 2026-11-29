@@ -42,7 +42,8 @@ export async function createTeam(page: Page, info: TestInfo | null, options: { t
   await page.goto('/start');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   if (info) await shot(page, info, 'a1-start');
-  await page.getByRole('link', { name: 'Create a team' }).click();
+  // A device with a team already offers "Create another team".
+  await page.getByRole('link', { name: /^Create (a|another) team$/ }).click();
   await expect(page.getByRole('heading', { name: 'Create a team', level: 1 })).toBeVisible();
   await page.getByLabel('Team name').fill(team);
   await page.getByLabel('Name', { exact: true }).fill(options.firstName ?? 'Teo');

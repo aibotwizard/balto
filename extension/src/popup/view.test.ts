@@ -15,7 +15,7 @@ type Context = Parameters<typeof renderPopup>[2];
 
 type Actions = Parameters<typeof renderPopup>[3];
 
-function render(status: Status, connect = vi.fn(), context: Partial<Context> = {}, over: Partial<Pick<Actions, 'requestAccess' | 'setAddress'>> = {}) {
+function render(status: Status, connect = vi.fn(), context: Partial<Context> = {}, over: Partial<Pick<Actions, 'requestAccess' | 'setAddress' | 'disconnect'>> = {}) {
   const root = document.createElement('main');
   document.body.replaceChildren(root);
   const openBalto = vi.fn();
@@ -24,8 +24,9 @@ function render(status: Status, connect = vi.fn(), context: Partial<Context> = {
   const openGitLab = vi.fn();
   const setBackgroundRefresh = vi.fn<Actions['setBackgroundRefresh']>().mockImplementation(async (on) => ({ ...status, backgroundRefresh: on }));
   const importHistory = vi.fn<Actions['importHistory']>().mockImplementation(async (projectPath) => ({ ...status, history: [{ projectPath, read: 0, total: null, done: false, stopped: null }] }));
-  renderPopup(root, status, { now, page: null, access: { gitlab: true, jira: null }, ...context }, { connect, openBalto, requestAccess, setAddress, openGitLab, setBackgroundRefresh, importHistory });
-  return { root, openBalto, connect, requestAccess, setAddress, openGitLab, setBackgroundRefresh, importHistory };
+  const disconnect = over.disconnect ?? vi.fn<Actions['disconnect']>().mockResolvedValue({ connection: null, problem: null, lastSync: null, ...(status.baltoUrl ? { baltoUrl: status.baltoUrl } : {}) });
+  renderPopup(root, status, { now, page: null, access: { gitlab: true, jira: null }, ...context }, { connect, openBalto, requestAccess, setAddress, openGitLab, setBackgroundRefresh, importHistory, disconnect });
+  return { root, openBalto, connect, requestAccess, setAddress, openGitLab, setBackgroundRefresh, importHistory, disconnect };
 }
 
 const click = (root: HTMLElement, label: string) => {
@@ -295,5 +296,19 @@ describe('ROADMAP R13: Balto\'s address in the popup', () => {
     click(root, 'Allow');
     expect(requestAccess).toHaveBeenCalledWith('https://balto.test');
     await vi.waitFor(() => expect(root.textContent).not.toContain('Allow Balto on https://balto.test?'));
+  });
+
+  it('UC-23: a connected browser can change its Balto server; the address it used is offered again', async () => {
+    const { root, disconnect } = render(connected);
+    click(root, 'Change server');
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(root.textContent).toContain('This browser is not connected'));
+    expect(serverField(root).value).toBe('https://balto.test');
+    expect(tokenField(root).value).toBe('');
+  });
+
+  it('the setup says where Balto\'s address comes from', () => {
+    const { root } = render(notConnected);
+    expect(root.textContent).toContain('The address you open Balto at in your browser.');
   });
 });
