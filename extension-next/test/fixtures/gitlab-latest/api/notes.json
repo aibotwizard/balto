@@ -1,0 +1,9 @@
+[
+ {"id": 1, "body": "marked this merge request as **ready**", "system": true, "created_at": "2026-11-22T07:16:00.000Z", "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz"}},
+ {"id": 2, "body": "requested review from @GitLabDuo", "system": true, "created_at": "2026-11-22T07:20:47.251Z", "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz"}},
+ {"id": 3, "body": "SECRET review comment text that must never leave the browser", "system": false, "created_at": "2026-11-22T07:30:00.000Z", "author": {"id": 21826781, "username": "GitLabDuo", "name": "GitLab Duo"}},
+ {"id": 4, "body": "approved this merge request", "system": true, "created_at": "2026-11-22T07:38:44.305Z", "author": {"id": 21826781, "username": "GitLabDuo", "name": "GitLab Duo"}},
+ {"id": 5, "body": "added 1 commit\n\n<ul><li>d07b6490 - fix: retry</li></ul>", "system": true, "created_at": "2026-11-22T07:34:05.000Z", "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz"}},
+ {"id": 6, "body": "requested review from @lachie-gitlab", "system": true, "created_at": "2026-11-22T08:10:37.000Z", "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz"}},
+ {"id": 7, "body": "changed the description", "system": true, "created_at": "2026-11-22T08:11:00.000Z", "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz"}}
+]

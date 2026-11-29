@@ -4,7 +4,7 @@ const tseslint = require('typescript-eslint');
 
 
 module.exports = tseslint.config(
-  { ignores: ['**/node_modules/**', '**/dist/**', 'app/src/api/api.ts', 'extension/src/api/api.ts', 'extension/src/api/schemas.ts', 'e2e/test-results/**', 'e2e/report/**'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', 'app/src/api/api.ts', 'extension/src/api/api.ts', 'extension/src/api/schemas.ts', 'e2e/test-results/**', 'e2e/report/**', 'extension-next/dist-e2e/**', 'extension-next/e2e/test-results/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {
@@ -22,6 +22,16 @@ module.exports = tseslint.config(
     files: ['extension/src/**/*.ts'],
     ignores: ['extension/src/background/**'],
     rules: { 'no-restricted-imports': ['error', { patterns: [{ group: ['**/token', '**/token/**'], message: 'Only background/ holds the token.' }] }] },
+  },
+  // Extension-next (plan, section 1): core/ is pure; only src/gitlab/ knows GitLab's REST interface.
+  {
+    files: ['extension-next/src/core/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [{ regex: '^\\.\\./\\.\\./', message: 'core/ imports only core/.' }, { group: ['**/engine/**', '**/gitlab/**', '**/ui/**', '**/content/**', '**/teamspace/**'], message: 'core/ imports only core/.' }] }] },
+  },
+  {
+    files: ['extension-next/src/**/*.ts'],
+    ignores: ['extension-next/src/gitlab/**', 'extension-next/src/**/*.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', { selector: "Literal[value=/^\\/api\\/v4/]", message: 'Only src/gitlab/ holds a GitLab path.' }, { selector: "TemplateElement[value.raw=/^\\/api\\/v4/]", message: 'Only src/gitlab/ holds a GitLab path.' }] },
   },
   {
     files: ['app/src/design_system/**/*.{ts,tsx}'],

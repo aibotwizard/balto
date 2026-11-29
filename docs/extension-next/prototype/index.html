@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balto extension-next · UX prototype</title>
+<link rel="icon" href="data:,">
+<!--
+  UX prototype of extension-next (docs/extension-next/ux.md). One file, no network, no build.
+  It simulates a Chrome window on a GitLab merge request and the extension's surfaces:
+  toolbar icon, popup, side panel, panel on the page, notification and full view.
+  Nothing here is product code. The data is invented.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
+  --radius-control: 10px; --radius-card: 16px; --radius-full: 999px;
+  --color-bg: #F6F4EF; --color-surface: #FFFFFF; --color-surface-sunken: #EFECE5;
+  --color-fill: #ECE9E1; --color-fill-hover: #E3DFD5; --color-border: #E6E2D9; --color-border-strong: #8C877C;
+  --color-text: #1A1A17; --color-text-muted: #5C584F;
+  --color-primary: #4F46E5; --color-primary-hover: #4338CA; --color-on-primary: #FFFFFF;
+  --color-primary-soft: #ECEBFF; --color-primary-soft-text: #4338CA;
+  --color-warn-bg: #FFF1CF; --color-warn-text: #7A4E00;
+  --color-late-bg: #FDE9E6; --color-late-text: #A8221B; --color-late-fill: #C8352C;
+  --color-ok-bg: #E3F4E8; --color-ok-text: #1B6436; --color-brand: #F2A53A;
+  --av1-bg: #E4E2FF; --av1-fg: #3730A3; --av2-bg: #D5F0EE; --av2-fg: #0F5E59; --av3-bg: #F6E7C3; --av3-fg: #6B4A00;
+  --av4-bg: #F3DDF0; --av4-fg: #7A2E72; --av5-bg: #DDE6F0; --av5-fg: #2F4A66;
+  --shadow-1: 0 1px 2px rgba(26,26,23,.05), 0 1px 1px rgba(26,26,23,.03);
+  --shadow-2: 0 8px 24px -6px rgba(26,26,23,.14), 0 2px 6px -2px rgba(26,26,23,.06);
+  --shadow-3: 0 28px 64px -16px rgba(26,26,23,.30), 0 8px 20px -8px rgba(26,26,23,.12);
+  --scrim: rgba(26,26,23,.4);
+  --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* The mock of GitLab and of Chrome: neutral greys, on purpose not Balto's colours. */
+  --gl-bg: #FFFFFF; --gl-rail: #F0F0F3; --gl-line: #DCDCE1; --gl-text: #28272D; --gl-muted: #737278; --gl-bar: #E4E4E9;
+  --chrome-bg: #DEE1E6; --chrome-tab: #FFFFFF; --chrome-pill: #F1F3F4; --chrome-text: #3C4043;
+  --stage: #E7E3DA;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-bg: #11110F; --color-surface: #1B1B18; --color-surface-sunken: #141412;
+    --color-fill: #2A2A26; --color-fill-hover: #34342F; --color-border: #302F2B; --color-border-strong: #7D796F;
+    --color-text: #F2F0EA; --color-text-muted: #B5B1A6;
+    --color-primary: #A9A4FF; --color-primary-hover: #BDB9FF; --color-on-primary: #15142B;
+    --color-primary-soft: #28264D; --color-primary-soft-text: #C7C4FF;
+    --color-warn-bg: #3A2E12; --color-warn-text: #F2C46B;
+    --color-late-bg: #3D1C18; --color-late-text: #FF9E8F; --color-late-fill: #E0574B;
+    --color-ok-bg: #17301F; --color-ok-text: #8FD3A5;
+    --av1-bg: #2D2A5C; --av1-fg: #C7C4FF; --av2-bg: #123B38; --av2-fg: #8ADAD3; --av3-bg: #3D3010; --av3-fg: #EBC873;
+    --av4-bg: #40213C; --av4-fg: #EBB5E4; --av5-bg: #23323F; --av5-fg: #B5CCE2;
+    --scrim: rgba(0,0,0,.6);
+    --gl-bg: #1F1E24; --gl-rail: #18171D; --gl-line: #3A383F; --gl-text: #ECECEF; --gl-muted: #A4A3A8; --gl-bar: #2B2A31;
+    --chrome-bg: #202124; --chrome-tab: #35363A; --chrome-pill: #202124; --chrome-text: #E8EAED;
+    --stage: #0A0A09;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #11110F; --color-surface: #1B1B18; --color-surface-sunken: #141412;
+  --color-fill: #2A2A26; --color-fill-hover: #34342F; --color-border: #302F2B; --color-border-strong: #7D796F;
+  --color-text: #F2F0EA; --color-text-muted: #B5B1A6;
+  --color-primary: #A9A4FF; --color-primary-hover: #BDB9FF; --color-on-primary: #15142B;
+  --color-primary-soft: #28264D; --color-primary-soft-text: #C7C4FF;
+  --color-warn-bg: #3A2E12; --color-warn-text: #F2C46B;
+  --color-late-bg: #3D1C18; --color-late-text: #FF9E8F; --color-late-fill: #E0574B;
+  --color-ok-bg: #17301F; --color-ok-text: #8FD3A5;
+  --av1-bg: #2D2A5C; --av1-fg: #C7C4FF; --av2-bg: #123B38; --av2-fg: #8ADAD3; --av3-bg: #3D3010; --av3-fg: #EBC873;
+  --av4-bg: #40213C; --av4-fg: #EBB5E4; --av5-bg: #23323F; --av5-fg: #B5CCE2;
+  --scrim: rgba(0,0,0,.6);
+  --gl-bg: #1F1E24; --gl-rail: #18171D; --gl-line: #3A383F; --gl-text: #ECECEF; --gl-muted: #A4A3A8; --gl-bar: #2B2A31;
+  --chrome-bg: #202124; --chrome-tab: #35363A; --chrome-pill: #202124; --chrome-text: #E8EAED;
+  --stage: #0A0A09;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--stage); color: var(--color-text); font: 400 .875rem/1.25rem var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+h1, h2, h3, p { margin: 0; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- the prototype's own bar */
+.protobar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.protobar h1 { font: 650 1rem/1.5rem var(--font); letter-spacing: -.01em; }
+.protobar .sub { color: var(--color-text-muted); font-size: .8125rem; }
+.scenes { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 3px; border-radius: var(--radius-control); background: var(--color-fill); }
+.scenes button { padding: 5px 12px; border: 0; border-radius: 8px; background: none; font-weight: 600; font-size: .8125rem; color: var(--color-text-muted); }
+.scenes button[aria-pressed="true"] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); }
+.protobar .spacer { flex: 1; }
+.ghost { padding: 5px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); font-weight: 600; font-size: .8125rem; }
+
+.stage { position: relative; padding: var(--space-6) var(--space-4) var(--space-8); overflow-x: auto; }
+.caption { max-width: 1180px; margin: 0 auto var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--color-primary-soft); color: var(--color-primary-soft-text); font-size: .875rem; }
+.caption b { font-weight: 650; }
+
+/* ---------------------------------------------------------------- the mock of Chrome */
+.browser { position: relative; width: 1180px; height: 720px; margin: 0 auto; border-radius: 12px; overflow: hidden; background: var(--chrome-bg); box-shadow: var(--shadow-3); color: var(--chrome-text); }
+.tabs { display: flex; align-items: flex-end; gap: 6px; height: 38px; padding: 0 12px; }
+.dots { display: flex; gap: 7px; align-self: center; margin-right: 10px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--color-border-strong); opacity: .5; }
+.tab { display: flex; align-items: center; gap: 8px; height: 30px; max-width: 260px; padding: 0 12px; border-radius: 9px 9px 0 0; background: var(--chrome-tab); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab .fav { width: 14px; height: 14px; border-radius: 4px; background: var(--gl-muted); flex: none; }
+.tab .fav.balto { background: var(--color-primary); }
+.bar { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; background: var(--chrome-tab); border-bottom: 1px solid var(--gl-line); }
+.nav { display: flex; gap: 12px; color: var(--gl-muted); font-size: 1rem; }
+.address { flex: 1; height: 28px; padding: 0 14px; border-radius: 14px; background: var(--chrome-pill); font-size: .8125rem; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ext { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; }
+.ext:hover, .ext[aria-expanded="true"] { background: var(--chrome-pill); }
+.mark { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--color-primary); }
+.mark::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--color-brand); }
+.mark.dim { opacity: .45; }
+.badge { position: absolute; right: -1px; bottom: 0; min-width: 15px; height: 14px; padding: 0 3px; border-radius: 4px; background: var(--color-primary); color: var(--color-on-primary); font: 700 .625rem/14px var(--font); text-align: center; }
+.badge.late { background: var(--color-late-fill); color: #fff; }
+.badge.todo { background: var(--color-border-strong); color: #fff; }
+.viewport { display: flex; height: calc(100% - 80px); }
+.pagewrap { position: relative; flex: 1; min-width: 0; }
+.page { height: 100%; overflow: auto; }
+
+/* ---------------------------------------------------------------- the mock of GitLab */
+.gl { display: flex; min-height: 100%; background: var(--gl-bg); color: var(--gl-text); }
+.gl-rail { width: 52px; flex: none; background: var(--gl-rail); border-right: 1px solid var(--gl-line); padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.gl-rail i { width: 22px; height: 22px; border-radius: 6px; background: var(--gl-bar); }
+.gl-main { flex: 1; min-width: 0; padding: 18px 24px 120px; }
+.gl-crumb { color: var(--gl-muted); font-size: .75rem; margin-bottom: 10px; }
+.gl-title { font: 600 1.375rem/1.75rem var(--font); margin-bottom: 8px; }
+.gl-state { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--gl-bar); font-size: .75rem; font-weight: 600; margin-right: 8px; }
+.gl-meta { color: var(--gl-muted); font-size: .8125rem; margin-bottom: 14px; }
+.gl-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--gl-line); margin-bottom: 18px; font-size: .8125rem; color: var(--gl-muted); }
+.gl-tabs span { padding: 8px 0; }
+.gl-tabs span:first-child { color: var(--gl-text); border-bottom: 2px solid var(--gl-text); font-weight: 600; }
+.gl-cols { display: flex; gap: 28px; }
+.gl-body { flex: 1; min-width: 0; }
+.gl-line { height: 10px; border-radius: 5px; background: var(--gl-bar); margin-bottom: 10px; }
+.gl-box { border: 1px solid var(--gl-line); border-radius: 8px; padding: 14px; margin: 18px 0; }
+.gl-side { width: 190px; flex: none; font-size: .8125rem; }
+.gl-side h4 { margin: 0 0 6px; font: 600 .75rem/1rem var(--font); color: var(--gl-muted); text-transform: uppercase; letter-spacing: .04em; }
+.gl-side div { margin-bottom: 18px; }
+.gl-side .who { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }
+.gl-side .none { color: var(--gl-muted); }
+.gl-flash { animation: flash 1.6s ease-out; border-radius: 6px; }
+@keyframes flash { from { background: var(--color-primary-soft); } to { background: transparent; } }
+.gl-note { position: absolute; left: 76px; bottom: 12px; font-size: .6875rem; color: var(--gl-muted); }
+
+/* ---------------------------------------------------------------- Balto's shared pieces */
+.balto { color: var(--color-text); font: 400 .875rem/1.25rem var(--font); }
+.av { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; font: 650 .75rem/1 var(--font); }
+.av.sm { width: 20px; height: 20px; font-size: .625rem; }
+.av.lg { width: 40px; height: 40px; font-size: 1rem; }
+.av1 { background: var(--av1-bg); color: var(--av1-fg); } .av2 { background: var(--av2-bg); color: var(--av2-fg); }
+.av3 { background: var(--av3-bg); color: var(--av3-fg); } .av4 { background: var(--av4-bg); color: var(--av4-fg); }
+.av5 { background: var(--av5-bg); color: var(--av5-fg); }
+.av.nobody { background: var(--color-warn-bg); color: var(--color-warn-text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: var(--radius-full); font: 600 .75rem/1.125rem var(--font); white-space: nowrap; }
+.chip::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+.chip.ok { color: var(--color-text-muted); padding-left: 0; }
+.chip.half { background: var(--color-warn-bg); color: var(--color-warn-text); }
+.chip.half::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.chip.late { background: var(--color-late-bg); color: var(--color-late-text); }
+.chip.late::before { background: currentColor; }
+.chip.warn { background: var(--color-warn-bg); color: var(--color-warn-text); }
+.chip.warn::before { border-radius: 2px; transform: rotate(45deg); width: 7px; height: 7px; }
+.chip.committed { background: var(--color-primary-soft); color: var(--color-primary-soft-text); }
+.chip.committed::before { border-radius: 1px; border-width: 0 0 0 2px; height: 10px; width: 6px; background: linear-gradient(currentColor, currentColor) top left / 6px 5px no-repeat; }
+.chip.none { color: var(--color-text-muted); padding-left: 0; }
+.chip.none::before { display: none; }
+.pipe { font-size: .75rem; color: var(--color-ok-text); white-space: nowrap; }
+.flag { padding: 0 6px; border-radius: 6px; background: var(--color-fill); font: 600 .6875rem/1.125rem var(--font); color: var(--color-text-muted); font-style: normal; }
+.muted { color: var(--color-text-muted); }
+.small { font-size: .75rem; line-height: 1rem; }
+.card { border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-1); overflow: hidden; }
+.card > * + * { border-top: 1px solid var(--color-border); }
+.row { display: flex; gap: var(--space-3); width: 100%; padding: var(--space-3); border: 0; background: none; text-align: left; align-items: flex-start; }
+button.row:hover { background: color-mix(in srgb, var(--color-text) 3.5%, transparent); }
+.rowtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rowtitle { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rowtitle b { font-weight: 600; color: var(--color-text-muted); }
+.rowfoot { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: 2px; }
+.rowact { margin-top: 6px; }
+.sect { display: flex; align-items: baseline; justify-content: space-between; margin: var(--space-4) 0 var(--space-2); }
+.sect:first-child { margin-top: 0; }
+.sect h2, .sect h3 { font: 650 .9375rem/1.375rem var(--font); letter-spacing: -.01em; }
+.count { font: 600 .75rem/1.125rem var(--font); color: var(--color-text-muted); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 14px; border: 0; border-radius: var(--radius-control); background: var(--color-fill); font-weight: 600; font-size: .8125rem; text-align: center; }
+.btn:hover { background: var(--color-fill-hover); }
+.btn.primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn.primary:hover { background: var(--color-primary-hover); }
+.btn.full { display: flex; width: 100%; }
+.btn.sm { min-height: 28px; padding: 3px 10px; font-size: .75rem; }
+.btn[disabled] { opacity: .55; cursor: not-allowed; }
+.btnrow { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.btnrow .btn { flex: 1; }
+.link { padding: 0; border: 0; background: none; color: var(--color-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.gitlab-mark::after { content: " ↗"; }
+.icon { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--color-text-muted); font-size: 1rem; }
+.icon:hover { background: var(--color-fill); color: var(--color-text); }
+.head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.head .name { font-weight: 650; letter-spacing: -.01em; }
+.head .team { color: var(--color-text-muted); font-weight: 600; }
+.head .grow { flex: 1; }
+.toast { position: sticky; bottom: var(--space-3); margin: var(--space-3) auto 0; width: fit-content; max-width: calc(100% - 24px); padding: 8px 14px; border-radius: var(--radius-full); background: var(--color-text); color: var(--color-bg); font: 600 .8125rem/1.125rem var(--font); box-shadow: var(--shadow-2); text-align: center; }
+.banner { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-fill); font-size: .8125rem; }
+.banner.late { background: var(--color-late-bg); color: var(--color-late-text); }
+.seg { display: flex; padding: 3px; gap: 2px; border-radius: var(--radius-control); background: var(--color-fill); }
+.seg button { flex: 1; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font-weight: 600; font-size: .8125rem; color: var(--color-text-muted); }
+.seg button[aria-selected="true"] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); }
+select.status { border: 0; border-radius: 8px; padding: 4px 6px; background: var(--color-fill); color: var(--color-text); font: 600 .8125rem/1.25rem var(--font); }
+
+/* ---------------------------------------------------------------- X1 popup */
+.popup { position: absolute; top: 84px; right: 10px; z-index: 30; display: flex; flex-direction: column; width: 380px; max-height: 600px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg); box-shadow: var(--shadow-3); }
+.popup .body { flex: 1; overflow: auto; padding: var(--space-3); }
+.popup .foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--color-border); background: var(--color-surface); }
+.setup { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.setup h2 { font: 650 1.125rem/1.5rem var(--font); letter-spacing: -.012em; }
+.choice { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); text-align: left; }
+.choice:hover { border-color: var(--color-primary); }
+.choice .grow { flex: 1; }
+.choice b { display: block; font-weight: 650; }
+.perm { position: absolute; top: 88px; left: 120px; z-index: 40; width: 340px; padding: var(--space-4); border-radius: 10px; background: var(--chrome-tab); color: var(--chrome-text); box-shadow: var(--shadow-3); font-size: .8125rem; }
+.perm h3 { font: 600 .9375rem/1.375rem var(--font); margin-bottom: 6px; }
+.perm .btnrow { justify-content: flex-end; margin-top: var(--space-3); }
+.perm .btnrow .btn { flex: none; }
+
+/* ---------------------------------------------------------------- X2 side panel */
+.sidepanel { position: relative; width: 384px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--gl-line); background: var(--color-bg); }
+.sp-scroll { position: relative; flex: 1; overflow: auto; padding: var(--space-3); }
+.sp-nav { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--color-border); background: var(--color-surface); }
+.sp-nav button { position: relative; padding: 8px 0 7px; border: 0; background: none; font: 600 .6875rem/1rem var(--font); color: var(--color-text-muted); }
+.sp-nav button span { display: block; font-size: 1rem; line-height: 1.25rem; }
+.sp-nav button[aria-current="page"] { color: var(--color-primary); }
+.sp-nav .dot { position: absolute; top: 7px; left: calc(50% + 8px); width: 7px; height: 7px; border-radius: 50%; background: var(--color-late-fill); }
+.mrcard h2 { font: 650 1.125rem/1.5rem var(--font); letter-spacing: -.012em; }
+.mrcard h2 b { color: var(--color-text-muted); font-weight: 650; }
+.holder { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: var(--color-surface); border: 1px solid var(--color-border); }
+.holder .grow { flex: 1; min-width: 0; }
+.holder b { font-weight: 650; display: block; }
+.stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.timeline { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--color-fill); }
+.timeline i { display: block; height: 100%; }
+.tl-author { background: var(--color-border-strong); opacity: .55; } .tl-checks { background: var(--color-fill-hover); } .tl-rev { background: var(--color-primary); }
+.sheet-scrim { position: absolute; inset: 0; z-index: 5; background: var(--scrim); display: flex; align-items: flex-end; }
+.sheet { width: 100%; padding: var(--space-4); border-radius: 20px 20px 0 0; background: var(--color-surface); box-shadow: var(--shadow-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.sheet h3 { font: 650 1.0625rem/1.5rem var(--font); }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); text-align: left; font-weight: 600; }
+.opt:hover { border-color: var(--color-primary); }
+.opt span { color: var(--color-text-muted); font-weight: 400; }
+.radio { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.radio label { padding: 4px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-full); font-size: .8125rem; cursor: pointer; }
+.radio input { position: absolute; opacity: 0; }
+.radio input:checked + span { color: var(--color-primary); font-weight: 650; }
+.radio label:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.list { display: flex; flex-direction: column; }
+.list .item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); width: 100%; border: 0; background: none; text-align: left; }
+button.item:hover { background: color-mix(in srgb, var(--color-text) 3.5%, transparent); }
+.item .grow { flex: 1; min-width: 0; }
+.item b { font-weight: 600; display: block; }
+.days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.days div { padding: 8px 4px; border-radius: 8px; background: var(--color-fill); text-align: center; font-size: .75rem; }
+.days b { display: block; font-size: .8125rem; }
+
+/* ---------------------------------------------------------------- X3 panel on the page */
+.onpage { position: absolute; right: 18px; bottom: 18px; z-index: 10; }
+.pill { display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px 9px; border: 1px solid var(--color-border); border-radius: var(--radius-full); background: var(--color-surface); box-shadow: var(--shadow-2); font-weight: 600; font-size: .8125rem; }
+.pill.late { border-color: var(--color-late-text); }
+.opcard { width: 320px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg); box-shadow: var(--shadow-3); overflow: hidden; }
+.opcard .body { padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* ---------------------------------------------------------------- X4 notification */
+.osnote { position: absolute; top: 176px; right: max(16px, calc(50% - 590px)); z-index: 50; width: 360px; padding: 12px 14px; border-radius: 14px; background: var(--chrome-tab); color: var(--chrome-text); box-shadow: var(--shadow-3); border: 1px solid var(--gl-line); }
+.osnote .top { display: flex; align-items: center; gap: 8px; font-size: .75rem; color: var(--gl-muted); margin-bottom: 4px; }
+.osnote .top .grow { flex: 1; }
+.osnote b { display: block; font-weight: 650; font-size: .875rem; }
+.osnote .btnrow { margin-top: 10px; }
+.osnote .close { border: 0; background: none; color: var(--gl-muted); font-size: 1rem; line-height: 1; }
+
+/* ---------------------------------------------------------------- X5 full view */
+.full { display: flex; min-height: 100%; background: var(--color-bg); }
+.fv-side { width: 216px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--space-4) var(--space-3); border-right: 1px solid var(--color-border); }
+.fv-brand { display: flex; align-items: center; gap: 8px; padding: 0 8px var(--space-3); font: 650 1.0625rem/1.5rem var(--font); }
+.fv-brand .mark { width: 24px; height: 24px; border-radius: 7px; }
+.fv-brand .mark::after { width: 10px; height: 10px; }
+.fv-side button.nav-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: var(--radius-control); background: none; font-weight: 600; color: var(--color-text-muted); text-align: left; }
+.fv-side button.nav-item[aria-current="page"] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); }
+.fv-side .me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; }
+.fv-main { flex: 1; min-width: 0; padding: var(--space-6) var(--space-8) var(--space-8); max-width: 980px; }
+.fv-main > h1 { font: 650 1.75rem/2.125rem var(--font); letter-spacing: -.025em; margin-bottom: 4px; }
+.fv-main > .lead { color: var(--color-text-muted); margin-bottom: var(--space-4); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); }
+.panel { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-1); margin-bottom: var(--space-4); }
+.panel h3 { font: 650 1rem/1.5rem var(--font); margin-bottom: var(--space-2); }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; }
+.kv input, .kv select, .field { width: 110px; padding: 5px 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); color: var(--color-text); font: inherit; text-align: right; }
+.field.wide { width: 100%; text-align: left; }
+table.grid { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+table.grid th, table.grid td { padding: 7px 6px; text-align: center; border-bottom: 1px solid var(--color-border); }
+table.grid th:first-child, table.grid td:first-child { text-align: left; }
+table.grid th { font-weight: 600; color: var(--color-text-muted); }
+.off { background: var(--color-warn-bg); color: var(--color-warn-text); border-radius: 4px; font-size: .6875rem; padding: 1px 4px; }
+.bars { display: flex; align-items: flex-end; gap: 10px; height: 120px; }
+.bars div { flex: 1; border-radius: 6px 6px 0 0; background: var(--color-primary); opacity: .85; position: relative; }
+.bars div span { position: absolute; bottom: -20px; left: 0; right: 0; text-align: center; font-size: .6875rem; color: var(--color-text-muted); }
+.stat { font: 650 1.75rem/2.125rem var(--font); letter-spacing: -.02em; }
+.tag { padding: 1px 8px; border-radius: var(--radius-full); font: 600 .6875rem/1.125rem var(--font); background: var(--color-ok-bg); color: var(--color-ok-text); }
+.tag.no { background: var(--color-fill); color: var(--color-text-muted); }
+.check { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+.legend { max-width: 1180px; margin: var(--space-4) auto 0; color: var(--color-text-muted); font-size: .8125rem; }
+</style>
+</head>
+<body>
+<header class="protobar">
+  <div>
+    <h1>Balto extension-next · UX prototype</h1>
+    <p class="sub">Invented data. Click anything that looks clickable.</p>
+  </div>
+  <div class="scenes" role="group" aria-label="Surface" id="scenes"></div>
+  <span class="spacer"></span>
+  <button class="ghost" data-act="reset">Start over</button>
+  <button class="ghost" data-act="theme" id="themeBtn">Dark</button>
+</header>
+
+<main class="stage">
+  <p class="caption" id="caption"></p>
+  <div id="note"></div>
+  <div class="browser">
+    <div class="tabs"><span class="dots"><i></i><i></i><i></i></span><div class="tab" id="tab"></div></div>
+    <div class="bar">
+      <span class="nav">← → ⟳</span>
+      <div class="address" id="address"></div>
+      <button class="ext" data-act="toggleSide" id="sideBtn" title="Side panel" aria-label="Side panel">▣</button>
+      <button class="ext" data-act="togglePopup" id="extBtn" aria-label="Balto"></button>
+    </div>
+    <div class="viewport">
+      <div class="pagewrap">
+        <div class="page" id="page"></div>
+        <div class="onpage balto" id="onpage"></div>
+      </div>
+      <div id="side"></div>
+    </div>
+    <div id="popup"></div>
+    <div id="perm"></div>
+  </div>
+  <p class="legend">The grey page is a stand-in for GitLab. Everything in Balto's colours belongs to the extension. Actions marked ↗ change GitLab; the "Reviewers" list on the grey page shows the result.</p>
+</main>
+
+<script>
+// ---------------------------------------------------------------------------------- data
+const P = {
+  teo: { n: 'Teo', t: 1, load: '2 reviews open', uses: true, role: 'Maintainer' },
+  sam: { n: 'Sam', t: 2, load: '1 review open', uses: true, role: 'Developer' },
+  ben: { n: 'Ben', t: 3, load: '0 reviews today, 3 this week', uses: true, role: 'Developer' },
+  ana: { n: 'Ana', t: 4, load: '1 review today, 4 this week', uses: true, role: 'Maintainer' },
+  lea: { n: 'Lea', t: 5, load: '2 reviews today, 5 this week', uses: false, role: 'Developer' },
+};
+const ME = 'teo';
+const fresh = () => ({
+  scene: 'setup', setup: 0, perm: false, denied: false, alone: false,
+  popup: true, side: false, nav: 'home', tab: 'waiting', card: null, sheet: null, onpage: 'pill', note: false,
+  full: null, pageMr: 131, toast: null, toastAt: null, availability: 'Available', flash: false, spaceMade: false, published: false,
+  mrs: [
+    { id: 131, title: 'Retry failed webhooks', author: 'sam', project: 'payments/api', ticket: 'PAY-123', lines: 96, holder: 'teo', reviewers: ['teo'], state: 'review', clock: { s: 'late', t: '1 h 15 min past target' }, why: "You are Sam's sparring partner on PAY-123." },
+    { id: 128, title: 'Add rate limit headers', author: 'ben', project: 'payments/web', ticket: 'PAY-131', lines: 40, holder: 'teo', reviewers: ['teo'], state: 'review', clock: { s: 'ok', t: '2 h 40 min left' }, why: 'You were next: 0 reviews that day, 2 that week.' },
+    { id: 140, title: 'Idempotency keys for payouts', author: 'teo', project: 'payments/api', ticket: 'PAY-140', lines: 210, holder: null, reviewers: [], state: 'needs', clock: { s: 'warn', t: 'Ready for 12 min, no reviewer' } },
+    { id: 137, title: 'Refund webhook signature', author: 'teo', project: 'payments/api', ticket: 'PAY-123', lines: 64, holder: 'ana', reviewers: ['ana'], state: 'review', clock: { s: 'ok', t: '3 h 10 min left' } },
+    { id: 135, title: 'Payout report totals', author: 'teo', project: 'payments/web', ticket: 'PAY-118', lines: 120, holder: 'teo', reviewers: ['ana'], state: 'author', clock: { s: 'none', t: 'Ana asked for changes' } },
+    { id: 142, title: 'Currency rounding in the ledger', author: 'lea', project: 'payments/api', ticket: 'PAY-150', lines: 35, holder: null, reviewers: [], state: 'needs', clock: { s: 'warn', t: 'Ready for 40 min, no reviewer' } },
+    { id: 139, title: 'Ledger export as CSV', author: 'sam', project: 'payments/web', ticket: 'PAY-133', lines: 310, holder: 'ben', reviewers: ['ben'], state: 'review', clock: { s: 'half', t: '1 h 50 min left' } },
+  ],
+});
+let S = fresh();
+
+const mr = (id) => S.mrs.find((m) => m.id === Number(id));
+const waiting = () => S.mrs.filter((m) => m.state === 'review' && m.holder === ME);
+const mine = () => S.mrs.filter((m) => m.author === ME);
+const needs = () => S.mrs.filter((m) => m.state === 'needs' && m.author !== ME);
+const others = () => S.mrs.filter((m) => m.author !== ME && m.holder !== ME && m.state !== 'needs');
+
+// ---------------------------------------------------------------------------------- pieces
+const av = (who, size = '') => who ? `<span class="av av${P[who].t} ${size}" aria-hidden="true">${P[who].n[0]}</span>` : `<span class="av nobody ${size}" aria-hidden="true">▲</span>`;
+const chip = (c) => `<span class="chip ${c.s}">${c.t}</span>`;
+const holderName = (m) => m.holder === ME ? 'You hold it' : m.holder ? `${P[m.holder].n} holds it` : 'Nobody holds it';
+const metaLine = (m) => `${P[m.author].n} · ${m.project} · ${m.lines} lines`;
+
+function primary(m, where) {
+  if (m.state === 'review' && m.holder === ME) return `<button class="btn primary full gitlab-mark" data-act="reviewInGitlab" data-id="${m.id}">Review in GitLab</button>`;
+  if (m.state === 'needs' && m.author === ME) return `<button class="btn primary full gitlab-mark" data-act="setReviewer" data-id="${m.id}" data-who="ben">Set Ben as reviewer in GitLab</button>`;
+  if (m.state === 'needs') return `<button class="btn primary full gitlab-mark" data-act="take" data-id="${m.id}">Take it: set me as reviewer in GitLab</button>`;
+  if (m.state === 'author' && m.holder === ME) return `<button class="btn primary full gitlab-mark" data-act="handBack" data-id="${m.id}">Hand back to Ana in GitLab</button>`;
+  return '';
+}
+function secondary(m, host) {
+  if (m.state === 'review' && m.holder === ME) return `<div class="btnrow">${m.clock.s === 'committed' ? '' : `<button class="btn" data-act="sheet" data-type="commit" data-id="${m.id}" data-host="${host}">Commit to a time</button>`}<button class="btn" data-act="sheet" data-type="cant" data-id="${m.id}" data-host="${host}">Can't review</button></div>`;
+  if (m.state === 'needs' && m.author === ME) return `<div class="btnrow"><button class="btn" data-act="sheet" data-type="someone" data-id="${m.id}" data-host="${host}">Someone else</button></div><p class="small muted">Ben is next: ${P.ben.load}. Plan for ${m.ticket}: Anyone.</p>`;
+  if (m.state === 'review' && m.author === ME) return `<button class="btn full" disabled title="Not yet">Reassign: ${P[m.holder].n} has ${m.clock.t.replace(' left', '')} left</button><p class="small muted">${P[m.holder].n}'s Balto reminds ${P[m.holder].n}. You are offered to reassign after the target plus 2 h.</p>`;
+  return '';
+}
+function row(m, act, withAction) {
+  const lead = act === 'mine' ? av(m.holder) : av(m.author);
+  const meta = act === 'mine' ? `${m.holder === ME ? 'You' : m.holder ? P[m.holder].n : 'Nobody'} · ${m.project} · ${m.lines} lines` : metaLine(m);
+  const action = withAction && m.state === 'needs' && m.author === ME
+    ? `<span class="rowact"><span class="btn sm primary gitlab-mark" role="button" data-act="setReviewer" data-id="${m.id}" data-who="ben">Set Ben as reviewer</span></span>` : '';
+  return `<button class="row" data-act="${S.rowAct}" data-id="${m.id}">${lead}<span class="rowtext">
+    <span class="rowtitle"><b>!${m.id}</b> ${m.title}</span><span class="muted small">${meta}</span>
+    <span class="rowfoot">${chip(m.clock)}<span class="pipe">✓ pipeline</span></span>${action}</span></button>`;
+}
+const rows = (list, kind, withAction) => list.length ? `<div class="card">${list.map((m) => row(m, kind, withAction)).join('')}</div>` : '';
+const toast = (host) => S.toast && S.toastAt === host ? `<div class="toast" role="status">${S.toast}</div>` : '';
+
+function sheetBody(sh) {
+  const m = mr(sh.id);
+  if (sh.type === 'commit') return `<h3>When will you review !${m.id}?</h3>
+    <button class="opt" data-act="commit" data-id="${m.id}" data-by="11:20">Within 1 hour <span>by 11:20</span></button>
+    <button class="opt" data-act="commit" data-id="${m.id}" data-by="17:00">By end of day <span>by 17:00</span></button>
+    <button class="opt" data-act="commit" data-id="${m.id}" data-by="Mon 09:00">Tomorrow morning <span>by Mon 09:00</span></button>
+    <p class="small muted">${P[m.author].n} sees your commitment. It is saved for your team. Times are Bern time.</p>
+    <button class="btn full" data-act="closeSheet">Cancel</button>`;
+  if (sh.type === 'cant') return `<h3>Can't review !${m.id}</h3>
+    <div class="radio" role="radiogroup" aria-label="Reason, optional">
+      <label><input type="radio" name="why"><span>No capacity</span></label>
+      <label><input type="radio" name="why"><span>Wrong person</span></label>
+      <label><input type="radio" name="why"><span>Away</span></label></div>
+    <div class="holder">${av('ben')}<div class="grow"><b>Ben is next</b><span class="small muted">${P.ben.load}</span></div></div>
+    <button class="btn primary full gitlab-mark" data-act="handOff" data-id="${m.id}" data-who="ben">Hand off: set Ben as reviewer in GitLab</button>
+    <p class="small muted">Ben's Balto tells Ben. ${P[m.author].n}'s shows that Ben took over.</p>
+    <button class="btn full" data-act="closeSheet">Cancel</button>`;
+  return `<h3>Who reviews !${m.id}?</h3><div class="card list">
+    ${['ben', 'ana', 'sam', 'lea'].map((w) => `<button class="item" data-act="setReviewer" data-id="${m.id}" data-who="${w}">${av(w)}<span class="grow"><b>${P[w].n}${w === 'ben' ? ' · next' : ''}</b><span class="small muted">${P[w].load}${P[w].uses ? '' : ' · does not use Balto yet'}</span></span><span class="muted">↗</span></button>`).join('')}</div>
+    <button class="btn full" data-act="closeSheet">Cancel</button>`;
+}
+
+function mrCard(m, host) {
+  return `<div class="stack mrcard">
+    <div><h2><b>!${m.id}</b> ${m.title}</h2><p class="muted small">${P[m.author].n} · ${m.project} · ${m.ticket} · ${m.lines} lines · ✓ pipeline · Round 1</p></div>
+    <div class="holder">${av(m.holder, 'lg')}<div class="grow"><b>${holderName(m)}</b>${chip(m.clock)}${m.why && m.holder === ME ? `<p class="small muted" style="margin-top:4px">${m.why}</p>` : ''}</div></div>
+    ${primary(m, host)}${secondary(m, host)}
+    ${host === 'side' ? `<div><div class="sect"><h3>Timeline</h3><span class="count">working hours</span></div>
+      <div class="timeline" aria-hidden="true"><i class="tl-author" style="width:22%"></i><i class="tl-checks" style="width:8%"></i><i class="tl-rev" style="width:${m.state === 'needs' ? 0 : 55}%"></i></div>
+      <p class="small muted" style="margin-top:6px">${P[m.author].n} 2 h · checks 20 min${m.state === 'needs' ? ' · nobody yet' : ` · ${m.holder === ME ? 'you' : m.holder ? P[m.holder].n : ''} 5 h 15 min`}</p></div>` : ''}
+    <p class="small muted">Read from GitLab just now</p></div>`;
+}
+
+// ---------------------------------------------------------------------------------- X1 popup
+function setupView() {
+  if (S.setup === 0) return `<div class="setup"><h2>Use Balto on gitlab.company.com?</h2>
+    <p>Balto reads your merge requests here: titles, people and states. Never code, diffs or comments.</p>
+    ${S.denied ? '<p class="banner late">Balto is off for this address. Click "Use this GitLab" to be asked again.</p>' : ''}
+    <button class="btn primary full" data-act="askPerm">Use this GitLab</button><p class="small muted">Chrome will ask you to confirm.</p></div>`;
+  if (S.setup === 1) return `<div class="setup"><p class="small muted">Step 2 of 3</p>
+    <div class="holder">${av('teo', 'lg')}<div class="grow"><b>Hello, Teo</b><span class="small muted">@teo on gitlab.company.com</span></div></div>
+    <p>Balto uses your GitLab sign-in. There is no account and no password.</p>
+    <button class="btn primary full" data-act="setupNext">Continue</button>
+    <p class="small muted">Not you? Sign in to GitLab as someone else and reopen this.</p></div>`;
+  return `<div class="setup"><p class="small muted">Step 3 of 3</p><h2>Your team</h2>
+    <button class="choice" data-act="pickTeam"><span class="grow"><b>Payments</b><span class="small muted">5 people · 2 projects · found in balto-team</span></span><span>›</span></button>
+    <button class="choice" data-act="pickAlone"><span class="grow"><b>Only my merge requests</b><span class="small muted">No team. You can add one later.</span></span><span>›</span></button>
+    <button class="link" data-act="newSpace" style="align-self:flex-start">Set up a team space…</button></div>`;
+}
+function popupView() {
+  if (!S.popup) return '';
+  S.rowAct = 'gotoMr';
+  const head = `<div class="head"><span class="mark" aria-hidden="true"></span><span class="name">Balto</span>${S.setup < 3 ? '' : `<span class="team">· ${S.alone ? 'My merge requests' : 'Payments ▾'}</span>`}<span class="grow"></span>
+    ${S.setup < 3 ? '' : '<button class="icon" data-act="openSide" title="Open the side panel" aria-label="Open the side panel">▣</button><button class="icon" data-act="openFull" data-screen="home" title="Open the full view" aria-label="Open the full view">⤢</button>'}</div>`;
+  if (S.setup < 3) return `<div class="popup balto" role="dialog" aria-label="Balto">${head}${setupView()}</div>`;
+  const w = waiting(), m = mine().filter((x) => x.state !== 'review' || x.holder === ME).concat(mine().filter((x) => x.state === 'review' && x.holder !== ME));
+  return `<div class="popup balto" role="dialog" aria-label="Balto">${head}<div class="body">
+    <div class="sect"><h2>Waiting on me</h2><span class="count">${w.length}</span></div>
+    ${w.length ? rows(w, 'waiting') : `<p class="banner">Nothing is waiting on you.${S.alone ? '' : ` ${needs().length} MRs need a reviewer · <button class="link" data-act="openSideTeam">Open</button>`}</p>`}
+    <div class="sect"><h2>My MRs</h2><span class="count">${m.length}</span></div>
+    ${rows(m.slice(0, 2), 'mine', true)}
+    ${m.length > 2 ? `<p class="small" style="margin-top:8px">${m.length - 2} more · <button class="link" data-act="openSideMine">Open in the side panel</button></p>` : ''}
+    ${toast('popup')}</div>
+    <div class="foot">${av('teo', 'sm')}<select class="status" aria-label="My availability" data-change="availability"><option${S.availability === 'Available' ? ' selected' : ''}>Available</option><option${S.availability === 'At capacity' ? ' selected' : ''}>At capacity</option><option${S.availability === 'Away' ? ' selected' : ''}>Away</option></select>
+      <span style="flex:1"></span><span class="small muted">Read 2 min ago ·</span><button class="link small" data-act="refresh">Refresh</button></div></div>`;
+}
+
+// ---------------------------------------------------------------------------------- X2 side panel
+function sideHome() {
+  S.rowAct = 'openCard';
+  const tabs = [['waiting', `Waiting ${waiting().length}`], ['mine', `Mine ${mine().length}`]].concat(S.alone ? [] : [['team', `Team ${needs().length}`]]);
+  let body = '';
+  if (S.tab === 'waiting') body = waiting().length ? rows(waiting(), 'waiting') + '<p style="margin-top:12px"><button class="link" data-act="noop">Start a review session</button></p>'
+    : `<p class="banner">Nothing is waiting on you.</p>${S.alone ? '' : `<div class="sect"><h3>Needs reviewer</h3><span class="count">${needs().length}</span></div>${rows(needs(), 'waiting')}`}`;
+  if (S.tab === 'mine') body = rows(mine(), 'mine', true);
+  if (S.tab === 'team') body = `<div class="sect"><h3>Needs reviewer</h3><span class="count">${needs().length}</span></div>${rows(needs(), 'waiting') || '<p class="banner">Every MR has a reviewer.</p>'}
+    <div class="sect"><h3>With someone else</h3><span class="count">${others().length}</span></div>${rows(others(), 'mine')}`;
+  const here = mr(S.pageMr);
+  return `${here && !S.full ? `<p class="banner" style="margin-bottom:12px">You are on !${here.id} · <button class="link" data-act="openCard" data-id="${here.id}">Open its card</button></p>` : ''}
+    <div class="seg" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div style="margin-top:12px">${body}</div>
+    <p class="small muted" style="margin-top:12px">Read from gitlab.company.com 2 min ago · <button class="link small" data-act="refresh">Refresh</button></p>`;
+}
+function sideInbox() {
+  const items = [['Review waiting 4 h: Retry failed webhooks', '!131 · now waiting on you', 131, '09:10'], ['Ana asked for changes: Payout report totals', '!135 · now with you', 135, 'Yesterday'], ['No reviewer yet: Idempotency keys for payouts. Ben is next.', '!140 · still no reviewer', 140, 'Yesterday']];
+  return `<div class="sect"><h2>Inbox</h2><span class="count">last 14 days, this browser</span></div><div class="card list">${items.map(([t, s, id, at]) => `<button class="item" data-act="openCard" data-id="${id}"><span class="grow"><b>${t}</b><span class="small muted">${s}</span></span><span class="small muted">${at}</span></button>`).join('')}</div>`;
+}
+function sideDays() {
+  return `<div class="sect"><h2>My days</h2><span class="count">Bern time</span></div>
+    <div class="days">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((d) => `<div><b>${d}</b>08–${d === 'Fri' ? '16' : '17'}</div>`).join('')}</div>
+    <div class="sect"><h3>Time off</h3><button class="link small" data-act="openFull" data-screen="calendar">Add</button></div>
+    <div class="card list"><div class="item"><span class="grow"><b>22 Dec – 2 Jan</b><span class="small muted">No reviews are assigned. Clocks pause.</span></span></div></div>
+    <div class="sect"><h3>Right now</h3></div>
+    <div class="holder">${av('teo')}<div class="grow"><b>${S.availability}</b><span class="small muted">${S.alone ? 'Kept in this browser' : 'Saved for your team'}</span></div></div>
+    <p style="margin-top:12px"><button class="link" data-act="openFull" data-screen="calendar">Open the team calendar in the full view</button></p>`;
+}
+function sideMore() {
+  const items = [['plans', 'Plans', 'Who reviews which ticket'], ['team', 'Team', '5 people, read from GitLab'], ['projects', 'Projects', '2 tracked'], ['insights', 'Insights', 'Team numbers, and mine'], ['agreement', 'Agreement', 'Response target 4 h · version 3'], ['settings', 'Settings', 'This browser']];
+  return `<div class="sect"><h2>More</h2></div><div class="card list">${(S.alone ? items.filter((i) => ['insights', 'settings'].includes(i[0])) : items).map(([k, t, s]) => `<button class="item" data-act="openFull" data-screen="${k}"><span class="grow"><b>${t}</b><span class="small muted">${s}</span></span><span class="muted">⤢</span></button>`).join('')}</div>
+    ${S.alone ? '<p style="margin-top:12px"><button class="link" data-act="newSpace">Add a team space</button></p>' : ''}
+    <p class="small muted" style="margin-top:12px">These open in the full view, where a calendar and a chart have room.</p>`;
+}
+function sideView() {
+  if (!S.side) return '';
+  const m = S.card ? mr(S.card) : null;
+  const body = m ? mrCard(m, 'side') : S.nav === 'inbox' ? sideInbox() : S.nav === 'days' ? sideDays() : S.nav === 'more' ? sideMore() : sideHome();
+  const head = m ? `<div class="head"><button class="link" data-act="back">‹ Back</button><span class="grow"></span><button class="icon" data-act="openFull" data-screen="home" title="Open the full view" aria-label="Open the full view">⤢</button></div>`
+    : `<div class="head"><span class="mark" aria-hidden="true"></span><span class="name">${S.alone ? 'My merge requests' : 'Payments ▾'}</span><span class="grow"></span><button class="icon" data-act="openFull" data-screen="home" title="Open the full view" aria-label="Open the full view">⤢</button><button class="icon" data-act="toggleSide" title="Close" aria-label="Close the side panel">✕</button></div>`;
+  const nav = [['home', '⌂', 'Home'], ['inbox', '✉', 'Inbox'], ['days', '▦', 'Days'], ['more', '⋯', 'More']];
+  return `<aside class="sidepanel balto" aria-label="Balto side panel">${head}
+    <div class="sp-scroll">${body}${toast('side')}</div>
+    ${S.sheet && S.sheet.host === 'side' ? `<div class="sheet-scrim"><div class="sheet" role="dialog">${sheetBody(S.sheet)}</div></div>` : ''}
+    <nav class="sp-nav">${nav.map(([k, i, l]) => `<button data-act="nav" data-nav="${k}" ${S.nav === k && !m ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${l}${k === 'inbox' ? '<i class="dot" aria-hidden="true"></i>' : ''}</button>`).join('')}</nav></aside>`;
+}
+
+// ---------------------------------------------------------------------------------- X3 panel on the page
+function onpageView() {
+  if (S.setup < 3 || S.full) return '';
+  const m = mr(S.pageMr);
+  if (!m) return '';
+  const sameInSide = S.side && S.card === m.id;
+  if (S.onpage === 'pill' || sameInSide) {
+    const tail = m.state === 'needs' ? (m.author === ME ? 'Set one' : 'Take it') : m.state === 'author' ? 'answer the review' : m.clock.t;
+    return `<button class="pill ${m.clock.s === 'late' ? 'late' : ''}" data-act="openPanel" ${sameInSide ? 'title="Its card is open in the side panel"' : ''}><span class="mark" aria-hidden="true"></span>${holderName(m)} · ${tail}</button>`;
+  }
+  const inner = S.sheet && S.sheet.host === 'onpage' ? `<div class="stack">${sheetBody(S.sheet)}</div>`
+    : `<div class="holder">${av(m.holder)}<div class="grow"><b>${holderName(m)}</b>${chip(m.clock)}</div></div>${primary(m, 'onpage')}${secondary(m, 'onpage')}
+       <button class="link small" data-act="openCard" data-id="${m.id}" style="align-self:flex-start">Open in the side panel</button>${toast('onpage')}`;
+  return `<div class="opcard" role="region" aria-label="Balto"><div class="head"><span class="mark" aria-hidden="true"></span><span class="name">Balto</span><span class="grow"></span><button class="icon" data-act="closePanel" title="Collapse" aria-label="Collapse">–</button></div><div class="body">${inner}</div></div>`;
+}
+
+// ---------------------------------------------------------------------------------- X4 notification
+function noteView() {
+  if (!S.note) return '';
+  const m = waiting()[0] || mr(131);
+  S.noteId = m.id;
+  return `<div class="osnote" role="alert"><div class="top"><span class="mark" aria-hidden="true"></span>Balto<span class="grow"></span>now <button class="close" data-act="closeNote" aria-label="Dismiss">✕</button></div>
+    <b>Review waiting 4 h: ${m.title}</b><span class="small">!${m.id} · ${metaLine(m)}</span>
+    <div class="btnrow"><button class="btn sm" data-act="noteReview">Review in GitLab</button><button class="btn sm" data-act="noteCommit">Commit to a time</button></div></div>`;
+}
+
+// ---------------------------------------------------------------------------------- the page: GitLab, or X5 full view
+function gitlabView() {
+  const m = mr(S.pageMr);
+  return `<div class="gl"><div class="gl-rail"><i></i><i></i><i></i><i></i><i></i></div><div class="gl-main">
+    <p class="gl-crumb">${m.project.replace('/', ' / ')} / Merge requests / !${m.id}</p>
+    <h2 class="gl-title">${m.title}</h2>
+    <p class="gl-meta"><span class="gl-state">${m.state === 'author' ? 'Changes requested' : 'Open'}</span>${P[m.author].n} requested to merge <code>${m.ticket.toLowerCase()}</code> into <code>main</code></p>
+    <div class="gl-tabs"><span>Overview</span><span>Commits 3</span><span>Pipelines 2</span><span>Changes 7</span></div>
+    <div class="gl-cols"><div class="gl-body">
+      <div class="gl-line" style="width:82%"></div><div class="gl-line" style="width:64%"></div><div class="gl-line" style="width:73%"></div>
+      <div class="gl-box"><div class="gl-line" style="width:40%"></div><div class="gl-line" style="width:90%"></div><div class="gl-line" style="width:55%;margin:0"></div></div>
+      <div class="gl-box"><div class="gl-line" style="width:30%"></div><div class="gl-line" style="width:70%;margin:0"></div></div>
+      <div class="gl-line" style="width:60%"></div><div class="gl-line" style="width:76%"></div>
+    </div><div class="gl-side">
+      <div><h4>Assignee</h4><p class="who">${av(m.author, 'sm')} ${P[m.author].n}</p></div>
+      <div class="${S.flash ? 'gl-flash' : ''}"><h4>Reviewers</h4>${m.reviewers.length ? m.reviewers.map((r) => `<p class="who">${av(r, 'sm')} ${P[r].n}</p>`).join('') : '<p class="none">None</p>'}</div>
+      <div><h4>Labels</h4><p class="none">None</p></div>
+    </div></div><span class="gl-note">GitLab (stand-in)</span></div></div>`;
+}
+const FV = [['home', '⌂', 'Home'], ['plans', '⚑', 'Plans'], ['calendar', '▦', 'Calendar'], ['team', '☺', 'Team'], ['projects', '▤', 'Projects'], ['insights', '▥', 'Insights'], ['agreement', '§', 'Agreement'], ['settings', '⚙', 'Settings']];
+function fullScreen() {
+  S.rowAct = 'openCardFull';
+  const k = S.full;
+  if (k === 'home') return `<h1>Home</h1><p class="lead">What waits for your review, in the order that keeps the team's promise</p>
+    <div class="cols"><div><div class="sect"><h2>Waiting on me</h2><span class="count">${waiting().length}</span></div>${rows(waiting(), 'waiting') || '<p class="banner">Nothing is waiting on you.</p>'}</div>
+    <div><div class="sect"><h2>My MRs</h2><span class="count">${mine().length}</span></div>${rows(mine(), 'mine', true)}</div></div>
+    ${S.alone ? '' : `<div class="sect"><h2>Needs reviewer</h2><span class="count">${needs().length}</span></div>${rows(needs(), 'waiting') || '<p class="banner">Every MR has a reviewer.</p>'}`}
+    <p class="small muted" style="margin-top:12px">Read from gitlab.company.com 2 min ago</p>${toast('full')}`;
+  if (k === 'plans') return `<h1>Plans</h1><p class="lead">Who reviews the tickets you lead, and the tickets you are a sparring partner on</p>
+    <div class="panel"><h3>Tickets I lead</h3><div class="list">
+      <div class="item">${av('ana')}<span class="grow"><b>PAY-123 · Sparring · Ana</b><span class="small muted">2 open MRs · Ana accepted on 24 Nov</span></span><button class="btn sm" data-act="noop">Change</button></div>
+      <div class="item">${av(null)}<span class="grow"><b>PAY-140 · Anyone</b><span class="small muted">1 open MR, 210 lines · Balto suggests a sparring partner from 400 lines</span></span><button class="btn sm" data-act="noop">Change</button></div></div></div>
+    <div class="panel"><h3>I am a sparring partner on</h3><div class="list"><div class="item">${av('sam')}<span class="grow"><b>PAY-123 · Sam's ticket</b><span class="small muted">1 MR waits on you</span></span><button class="btn sm" data-act="noop">Step back</button></div></div></div>
+    <p class="small muted">A plan is saved in its lead's file in balto-team. A partner's answer is saved in the partner's file.</p>`;
+  if (k === 'calendar') return `<h1>Calendar</h1><p class="lead">Working hours and time off, in Bern time</p>
+    <div class="panel"><h3>My working hours</h3><div class="days">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((d) => `<div><b>${d}</b>08:00–${d === 'Fri' ? '16:00' : '17:00'}</div>`).join('')}</div>
+      <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="saveTeam" style="flex:none">Change hours</button><button class="btn" data-act="saveTeam" style="flex:none">Add time off</button></div></div>
+    <div class="panel"><h3>The team, 14 to 25 December</h3><table class="grid"><tr><th>Member</th>${['14', '15', '16', '17', '18', '21', '22', '23', '24', '25'].map((d) => `<th>${d}</th>`).join('')}</tr>
+      ${[['teo', [6, 7, 8]], ['ana', [2, 3]], ['ben', []], ['sam', [8]], ['lea', [5, 6, 7, 8]]].map(([w, offs]) => `<tr><td>${P[w].n}</td>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<td>${i === 9 ? '<span class="off">holiday</span>' : offs.includes(i) ? '<span class="off">off</span>' : '·'}</td>`).join('')}</tr>`).join('')}</table>
+      <p class="small muted" style="margin-top:8px">22 December: two of five are off. No reason is shown or stored for anyone's time off.</p></div>
+    <p class="small muted">Saved for your team in balto-team · 2 min ago</p>${toast('full')}`;
+  if (k === 'team') return `<h1>Team</h1><p class="lead">The people of balto-team in GitLab</p>
+    <div class="panel"><div class="list">${Object.keys(P).map((w) => `<div class="item">${av(w)}<span class="grow"><b>${P[w].n}${w === ME ? ' · you' : ''}</b><span class="small muted">${P[w].role} in GitLab · ${P[w].load}</span></span><span class="tag ${P[w].uses ? '' : 'no'}">${P[w].uses ? 'Uses Balto' : 'Not yet: gets no reminders'}</span></div>`).join('')}</div></div>
+    <p><button class="link gitlab-mark" data-act="noop">Manage people in GitLab</button></p>
+    <p class="small muted" style="margin-top:8px">Maintainers and owners of balto-team are Balto's admins. Lea can be named as a reviewer, with the default working hours, but only GitLab tells her.</p>`;
+  if (k === 'projects') return `<h1>Projects</h1><p class="lead">The GitLab projects this team tracks</p>
+    <div class="panel"><div class="list">
+      <div class="item"><span class="grow"><b>payments/api</b><span class="small muted">4 open MRs · Teo, Ana, Ben, Sam, Lea review here</span></span><span class="tag">Tracked</span></div>
+      <div class="item"><span class="grow"><b>payments/web</b><span class="small muted">3 open MRs · Teo, Ana, Ben, Sam review here</span></span><span class="tag">Tracked</span></div>
+      <div class="item"><span class="grow"><b>payments/infra-modules</b><span class="small muted">In the group, not tracked</span></span><button class="btn sm" data-act="saveTeam">Track</button></div></div></div>
+    <p class="small muted">Only admins change this list. It is saved in team.json.</p>${toast('full')}`;
+  if (k === 'insights') return `<h1>Insights</h1><p class="lead">Team numbers, in working hours. Each speed number stands beside a health check.</p>
+    <div class="cols"><div class="panel"><h3>First response, median</h3><p class="stat">2 h 50 min</p><p class="small muted">Target 4 h · met by 81% of reviews in the last 30 days</p>
+      <div class="bars" style="margin:16px 0 24px">${[62, 80, 55, 70, 46, 38].map((h, i) => `<div style="height:${h}%"><span>W${43 + i}</span></div>`).join('')}</div></div>
+    <div class="panel"><h3>Health</h3><p class="stat">7%</p><p class="small muted">of merged MRs were followed by a fix within 5 working days. Unchanged while reviews got faster.</p>
+      <h3 style="margin-top:16px">Mine</h3><p class="small muted">Only you see your own numbers. Nobody sees another person's.</p><button class="btn sm" data-act="noop" style="margin-top:8px">Open my numbers</button></div></div>
+    <p class="small muted">Computed in this browser from 90 days of GitLab history · read 140 of 140 MRs</p>`;
+  if (k === 'agreement') return `<h1>Working agreement</h1><p class="lead">Version ${S.published ? 4 : 3} · published by ${S.published ? 'you just now' : 'Ana on 20 Nov'}</p>
+    <div class="panel"><div class="kv">
+      <label for="a1">Response target, working hours</label><input id="a1" value="${S.published ? 3 : 4}">
+      <label for="a2">Buffer before the author is offered to reassign, hours</label><input id="a2" value="2">
+      <label for="a3">Reminders per person per day, at most</label><input id="a3" value="3">
+      <label for="a4">Open reviews per person, at most</label><input id="a4" value="5">
+      <label for="a5">Suggest a sparring partner from, changed lines</label><input id="a5" value="400">
+      <label for="a6">GitLab label that marks an MR urgent</label><input id="a6" value="urgent"></div></div>
+    <div class="panel"><h3>Against the last 30 days</h3><p>With a target of 3 h, 71% of reviews would have met it, and about 4 reminders a day would have been shown.</p></div>
+    <button class="btn primary" data-act="publish">Publish version ${S.published ? 5 : 4}</button>
+    <p class="small muted" style="margin-top:8px">Saves team.json in balto-team. Everyone's Balto uses it within 5 minutes.</p>
+    <div class="panel" style="margin-top:16px"><h3>History</h3><div class="list">${S.published ? '<div class="item"><span class="grow"><b>Version 4 · Teo · just now</b><span class="small muted">Response target 4 h → 3 h</span></span></div>' : ''}
+      <div class="item"><span class="grow"><b>Version 3 · Ana · 20 Nov</b><span class="small muted">Reminders per day 4 → 3</span></span></div>
+      <div class="item"><span class="grow"><b>Version 2 · Teo · 3 Nov</b><span class="small muted">Open reviews per person 6 → 5</span></span></div></div></div>${toast('full')}`;
+  if (k === 'settings') return `<h1>Settings</h1><p class="lead">This browser</p>
+    <div class="panel"><h3>GitLab</h3><p>gitlab.company.com · signed in as @teo · <span class="tag">Allowed</span></p><p class="small muted" style="margin-top:6px">Balto uses your GitLab sign-in. Reader up to date for GitLab 18.5.</p></div>
+    <div class="panel"><h3>Team space</h3><p>${S.alone ? 'None: only my merge requests.' : 'Payments · balto-team · you are an admin'}</p><div class="btnrow" style="margin-top:10px"><button class="btn" data-act="newSpace" style="flex:none">${S.alone ? 'Add a team space' : 'Switch or add a team space'}</button></div></div>
+    <div class="panel"><h3>Notifications</h3><label class="check"><input type="checkbox" checked> Show reminders in Chrome, within my working hours</label><div class="btnrow" style="margin-top:6px"><button class="btn" data-act="testNote" style="flex:none">Show a test notification</button></div></div>
+    <div class="panel"><h3>General sparring partner</h3><p>Ana reviews the tickets you lead that have no plan.</p></div>
+    <div class="panel"><h3>Data in this browser</h3><p class="small muted">A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab.</p><div class="btnrow" style="margin-top:10px"><button class="btn" data-act="noop" style="flex:none">Forget everything in this browser</button></div></div>`;
+  // UC-29: create the team space
+  return `<h1>Set up a team space</h1><p class="lead">One small GitLab project that holds your team's Balto settings</p>
+    ${S.spaceMade ? `<div class="panel"><h3>Created in GitLab</h3><p>The project <code>payments/balto-team</code>, with <code>team.json</code>, the branch <code>members</code> and the topic <code>balto-team</code>.</p>
+      <p style="margin-top:10px"><b>Tell your team:</b> add your teammates to balto-team in GitLab. Their Balto finds it by itself.</p>
+      <div class="btnrow" style="margin-top:12px"><button class="btn primary" data-act="openFull" data-screen="team" style="flex:none">See the team</button><button class="btn gitlab-mark" data-act="noop" style="flex:none">Add people in GitLab</button></div></div>`
+    : `<div class="panel"><div class="kv"><label for="g1">GitLab group</label><select id="g1"><option>payments</option><option>platform</option></select><label for="g2">Team name</label><input id="g2" value="Payments"></div></div>
+      <div class="panel"><h3>Projects this team tracks</h3><label class="check"><input type="checkbox" checked> payments/api</label><label class="check"><input type="checkbox" checked> payments/web</label><label class="check"><input type="checkbox"> payments/infra-modules</label></div>
+      <button class="btn primary gitlab-mark" data-act="makeSpace">Create the team space in GitLab</button>
+      <p class="small muted" style="margin-top:8px">Creates the project <code>payments/balto-team</code>. Nothing else in GitLab is changed.</p>`}`;
+}
+function fullView() {
+  return `<div class="full balto"><nav class="fv-side" aria-label="Balto"><div class="fv-brand"><span class="mark" aria-hidden="true"></span>Balto</div>
+    <p class="small muted" style="padding:0 10px 8px">${S.alone ? 'My merge requests' : 'Payments ▾'}</p>
+    ${(S.alone ? FV.filter((f) => ['home', 'calendar', 'insights', 'settings'].includes(f[0])) : FV).map(([k, i, l]) => `<button class="nav-item" data-act="openFull" data-screen="${k}" ${S.full === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${l}</button>`).join('')}
+    <div class="me">${av('teo')}<span><b style="display:block;font-weight:650">Teo</b><span class="small muted">${S.availability}</span></span></div></nav>
+    <div class="fv-main">${fullScreen()}</div></div>`;
+}
+
+// ---------------------------------------------------------------------------------- frame
+const CAPTIONS = {
+  setup: '<b>Setup.</b> The first click on the icon. No form and nothing to paste: allow the address, be recognised by your GitLab sign-in, pick your team or "Only my merge requests".',
+  popup: '<b>Popup.</b> A glance: what waits on me and how long. A row opens the merge request in GitLab. "Set Ben as reviewer" changes GitLab\'s reviewer field. ▣ opens the side panel, ⤢ the full view.',
+  side: '<b>Side panel.</b> The place to work the queue beside GitLab. Open a row for the card, then try "Commit to a time" or "Can\'t review". The Team tab has "Take it".',
+  page: '<b>Panel on the merge request page.</b> A pill by default: whose move it is. Click it for the card with the one next action. This is !140, your own merge request without a reviewer.',
+  note: '<b>Notification.</b> One person, one merge request, two buttons at most. It is shown only in your working hours and only after a fresh read of GitLab.',
+  full: '<b>Full view.</b> A browser tab of the extension for what needs room: calendar, team, agreement, plans, insights, settings. The same screens as the side panel, laid out wide.',
+};
+const SCENES = [['setup', 'Setup'], ['popup', 'Popup'], ['side', 'Side panel'], ['page', 'Panel on the page'], ['note', 'Notification'], ['full', 'Full view']];
+
+function render() {
+  document.getElementById('scenes').innerHTML = SCENES.map(([k, l]) => `<button data-act="scene" data-scene="${k}" aria-pressed="${S.scene === k}">${l}</button>`).join('');
+  document.getElementById('caption').innerHTML = CAPTIONS[S.scene];
+  const m = mr(S.pageMr);
+  document.getElementById('tab').innerHTML = S.full ? '<span class="fav balto"></span>Balto' : `<span class="fav"></span>${m.title} (!${m.id}) · Merge requests · GitLab`;
+  document.getElementById('address').textContent = S.full ? `chrome-extension://balto/app.html#/${S.full}` : `gitlab.company.com/${m.project}/-/merge_requests/${m.id}`;
+  const w = waiting();
+  const off = S.availability === 'Away';
+  document.getElementById('extBtn').innerHTML = `<span class="mark ${off ? 'dim' : ''}" aria-hidden="true"></span>${S.setup < 3 ? '<span class="badge todo">!</span>' : !off && w.length ? `<span class="badge ${w.some((x) => x.clock.s === 'late') ? 'late' : ''}">${w.length}</span>` : ''}`;
+  document.getElementById('extBtn').title = S.setup < 3 ? 'Balto: open to finish setting up' : off ? 'Balto: you are away' : w.length ? `Balto: ${w.length} ${w.length === 1 ? 'review is' : 'reviews are'} waiting on you` : 'Balto: nothing is waiting on you';
+  document.getElementById('extBtn').setAttribute('aria-expanded', String(S.popup));
+  document.getElementById('sideBtn').setAttribute('aria-expanded', String(S.side));
+  document.getElementById('page').innerHTML = S.full ? fullView() : gitlabView();
+  document.getElementById('side').innerHTML = sideView();
+  document.getElementById('side').style.display = S.side ? 'contents' : 'none';
+  document.getElementById('popup').innerHTML = popupView();
+  document.getElementById('onpage').innerHTML = onpageView();
+  document.getElementById('note').innerHTML = noteView();
+  document.getElementById('perm').innerHTML = S.perm ? `<div class="perm" role="dialog" aria-label="Chrome asks"><h3>Balto wants to</h3><p>Read and change your data on gitlab.company.com</p><div class="btnrow"><button class="btn" data-act="permDeny">Deny</button><button class="btn primary" data-act="permAllow">Allow</button></div></div>` : '';
+  S.flash = false;
+}
+
+function say(text, host) { S.toast = text; S.toastAt = host; }
+function hostOf(el) { return el.closest('.popup') ? 'popup' : el.closest('.sidepanel') ? 'side' : el.closest('.onpage') ? 'onpage' : 'full'; }
+function done() { Object.assign(S, { setup: 3 }); }
+
+const ACT = {
+  scene(d) {
+    const keep = S.mrs, alone = S.alone;
+    Object.assign(S, { popup: false, side: false, card: null, sheet: null, note: false, full: null, onpage: 'pill', perm: false, toast: null, nav: 'home', tab: 'waiting', scene: d.scene });
+    if (d.scene === 'setup') { S = fresh(); return; }
+    done(); S.mrs = keep; S.alone = alone;
+    if (d.scene === 'popup') S.popup = true;
+    if (d.scene === 'side') S.side = true;
+    if (d.scene === 'page') { S.pageMr = 140; S.onpage = 'open'; }
+    if (d.scene === 'note') S.note = true;
+    if (d.scene === 'full') S.full = 'home';
+  },
+  reset() { S = fresh(); },
+  theme() {
+    const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+    document.getElementById('themeBtn').textContent = dark ? 'Dark' : 'Light';
+  },
+  togglePopup() { S.popup = !S.popup; S.toast = null; },
+  toggleSide() { if (S.setup < 3) { S.popup = true; return; } S.side = !S.side; S.card = null; S.sheet = null; S.popup = false; },
+  askPerm() { S.perm = true; },
+  permAllow() { S.perm = false; S.denied = false; S.setup = 1; },
+  permDeny() { S.perm = false; S.denied = true; },
+  setupNext() { S.setup = 2; },
+  pickTeam() { done(); S.alone = false; S.scene = 'popup'; say('You are in Payments', 'popup'); },
+  pickAlone() { done(); S.alone = true; S.scene = 'popup'; say('Showing only your merge requests', 'popup'); },
+  newSpace() { done(); S.popup = false; S.full = 'space'; S.scene = 'full'; S.spaceMade = false; },
+  makeSpace() { S.spaceMade = true; S.alone = false; },
+  openSide() { S.popup = false; S.side = true; S.card = null; S.nav = 'home'; S.scene = 'side'; },
+  openSideTeam() { ACT.openSide(); S.tab = 'team'; },
+  openSideMine() { ACT.openSide(); S.tab = 'mine'; },
+  openFull(d) { S.popup = false; S.full = d.screen; S.sheet = null; S.scene = 'full'; S.toast = null; if (d.screen !== 'home') S.card = null; },
+  gotoMr(d) { S.pageMr = Number(d.id); S.popup = false; S.full = null; S.onpage = 'open'; S.sheet = null; },
+  openCard(d) { S.side = true; S.card = Number(d.id); S.sheet = null; S.popup = false; if (!S.full) S.pageMr = Number(d.id); S.toast = null; },
+  openCardFull(d) { ACT.openCard(d); },
+  back() { S.card = null; S.sheet = null; S.toast = null; },
+  tab(d) { S.tab = d.tab; S.toast = null; },
+  nav(d) { S.nav = d.nav; S.card = null; S.sheet = null; S.toast = null; },
+  openPanel() { S.onpage = 'open'; S.toast = null; },
+  closePanel() { S.onpage = 'pill'; S.sheet = null; },
+  sheet(d) { S.sheet = { type: d.type, id: Number(d.id), host: d.host }; S.toast = null; },
+  closeSheet() { S.sheet = null; },
+  reviewInGitlab(d, el) { S.pageMr = Number(d.id); S.full = null; say('GitLab shows this merge request in the tab beside', hostOf(el)); },
+  commit(d, el) { const m = mr(d.id), host = S.sheet ? S.sheet.host : hostOf(el); m.clock = { s: 'committed', t: `You: by ${d.by}` }; S.sheet = null; say('Saved for your team', host); },
+  handOff(d) { const m = mr(d.id), host = S.sheet.host; m.holder = d.who; m.reviewers = [d.who]; m.clock = { s: 'ok', t: '4 h left' }; m.why = null; S.sheet = null; S.flash = true; if (host === 'side') S.card = null; say(`${P[d.who].n} is the reviewer of !${m.id} in GitLab now`, host); },
+  setReviewer(d, el) { const m = mr(d.id), host = S.sheet ? S.sheet.host : hostOf(el); m.holder = d.who; m.reviewers = [d.who]; m.state = 'review'; m.clock = { s: 'ok', t: '4 h left' }; S.sheet = null; S.flash = true; say(`${P[d.who].n} is the reviewer of !${m.id} in GitLab now`, host); },
+  take(d, el) { const m = mr(d.id); m.holder = ME; m.reviewers = [ME]; m.state = 'review'; m.clock = { s: 'ok', t: '4 h left' }; m.why = 'You took it.'; S.flash = true; say(`You are the reviewer of !${m.id} in GitLab now`, hostOf(el)); },
+  handBack(d, el) { const m = mr(d.id); m.holder = 'ana'; m.state = 'review'; m.clock = { s: 'ok', t: '4 h left' }; S.flash = true; say(`Review re-requested from Ana in GitLab`, hostOf(el)); },
+  refresh(d, el) { say('Read from GitLab just now', hostOf(el)); },
+  saveTeam(d, el) { say('Saved for your team in balto-team', 'full'); },
+  publish() { S.published = true; say('Version 4 is published. Saved for your team.', 'full'); },
+  testNote() { S.note = true; },
+  closeNote() { S.note = false; },
+  noteReview() { S.note = false; S.pageMr = S.noteId; S.full = null; S.side = true; S.card = S.noteId; S.scene = 'side'; },
+  noteCommit() { ACT.noteReview(); S.sheet = { type: 'commit', id: S.noteId, host: 'side' }; },
+  noop() {},
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  e.preventDefault();
+  e.stopPropagation();
+  ACT[el.dataset.act](el.dataset, el);
+  render();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.change === 'availability') { S.availability = e.target.value; say(S.alone ? 'Kept in this browser' : 'Saved for your team', 'popup'); render(); }
+});
+render();
+</script>
+</body>
+</html>
