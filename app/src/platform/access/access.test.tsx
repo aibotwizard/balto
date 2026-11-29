@@ -130,16 +130,36 @@ describe('Start', () => {
     expect(sentTo('GET', '/api/app/session').at(-1)?.auth).toBe('Bearer bm_t1');
   });
 
-  it('a device without teams offers to create one or to open a team link', () => {
+  it('a device without teams says what Balto does and offers to create a team', () => {
     screens('/start');
-    expect(screen.getByRole('heading', { level: 1, name: 'Welcome to Balto' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Never wonder whose move it is' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Your teams on this device' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Create a team' })).toHaveAttribute('href', '/create-team');
+    expect(screen.getAllByRole('link', { name: 'Create a team' })[0]).toHaveAttribute('href', '/create-team');
+    expect(screen.getByRole('region', { name: 'How it works' })).toBeInTheDocument();
+  });
+
+  it('UC-27 A3: a team link opens by itself, so the field to paste one waits behind a button', async () => {
+    screens('/start');
+    expect(screen.queryByLabelText('Team link')).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Paste a team link' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Team link')).toBeInTheDocument();
+  });
+
+  it('UC-23 A6: the extension is offered with this Balto\'s address, to type in its popup', () => {
+    screens('/start');
+    const block = screen.getByRole('region', { name: 'Balto in GitLab, with the Chrome extension' });
+    expect(within(block).getByText(/Works with your own Balto/)).toBeInTheDocument();
+    expect(within(block).getAllByText(window.location.origin).length).toBeGreaterThan(0);
+    expect(within(block).getByRole('link', { name: 'Download the Balto extension for Chrome' })).toBeInTheDocument();
   });
 
   it('a pasted join link opens the join screen, with its secret', async () => {
     routes['POST /api/app/join/preview'] = () => [200, { teamName: 'Payments', memberCount: 4 }];
     screens('/start');
+    await userEvent.click(screen.getByRole('button', { name: 'Paste a team link' }));
     await userEvent.type(screen.getByLabelText('Team link'), `${window.location.origin}/join/t1#s3cret`);
     await userEvent.click(screen.getByRole('button', { name: 'Open the link' }));
     expect(await screen.findByRole('heading', { name: 'Join Payments' })).toBeInTheDocument();
@@ -149,6 +169,7 @@ describe('Start', () => {
   it('a pasted device link opens the team on this device', async () => {
     routes['POST /api/app/device'] = () => [200, granted('t1', 'Payments', member('m1', 'Teo', 'Marin'), null)];
     screens('/start');
+    await userEvent.click(screen.getByRole('button', { name: 'Paste a team link' }));
     await userEvent.type(screen.getByLabelText('Team link'), `${window.location.origin}/device/t1#once`);
     await userEvent.click(screen.getByRole('button', { name: 'Open the link' }));
     expect(await screen.findByRole('heading', { name: 'Queue of Teo in Payments' })).toBeInTheDocument();
@@ -156,6 +177,7 @@ describe('Start', () => {
 
   it('refuses what is not a team link, and a link to Balto at another address', async () => {
     screens('/start');
+    await userEvent.click(screen.getByRole('button', { name: 'Paste a team link' }));
     const field = screen.getByLabelText('Team link');
     await userEvent.type(field, 'hello');
     await userEvent.click(screen.getByRole('button', { name: 'Open the link' }));
@@ -290,7 +312,7 @@ describe('the app without a team', () => {
   it('sends a tab without a team to the start, from any screen', async () => {
     window.history.replaceState(null, '', '/members');
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome to Balto' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Never wonder whose move it is' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/start');
   });
 

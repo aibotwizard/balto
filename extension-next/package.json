@@ -1,0 +1,11 @@
+{
+  "name": "balto-extension-next",
+  "private": true,
+  "description": "Extension-next: Balto as one Chrome extension, with the team's self-hosted GitLab as its only backend. Uses the root's tools.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

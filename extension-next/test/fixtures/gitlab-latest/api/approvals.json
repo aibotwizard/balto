@@ -1,0 +1,387 @@
+{
+ "id": 572771049,
+ "iid": 7900,
+ "project_id": 250833,
+ "title": "fix: Make Stable GitLab Releases Retryable (closes #40241)",
+ "description": "## What does this MR do?\n\nUpdates the `stable gitlab release` job to reuse an existing release for the tag and publish only the missing asset links. The publisher reads the expected links from a manifest and compares them with the links already on GitLab.\n\n## Why was this MR needed?\n\nIf the release job failed after creating the release and publishing some links, a retry failed because the release already existed. For `v19.3.5`, this left 9 of 38 links in place and required manual cleanup. The updated job can complete the existing release on retry.\n\n## What's the best way to test this MR?\n\nIn a disposable GitLab project, run the publisher against a test tag to create all 38 links. Remove 29 links from the release, then run the publisher again for the same tag. It should preserve the remaining 9 links, report `29 added`, and leave the release with 38 links. A further run should report `0 added`.\n\nI verified initial creation and partial recovery in a [disposable GitLab project](https://gitlab.com/amh1k-group/test-project/-/pipelines). The first run added all 38 links. After I removed 29, the next run succeeded and added those 29 back. This used the real GitLab API through a small manual CI job. The production release pipeline and the security fork's cross-project permissions still need verification.\n\n## What are the relevant issue numbers?\n\nCloses #40241",
+ "state": "opened",
+ "created_at": "2026-11-22T07:15:21.245Z",
+ "updated_at": "2026-11-22T08:10:37.238Z",
+ "merge_status": "can_be_merged",
+ "approved": false,
+ "approvals_required": 1,
+ "approvals_left": 1,
+ "require_password_to_approve": false,
+ "approved_by": [
+  {
+   "user": {
+    "id": 21826781,
+    "username": "GitLabDuo",
+    "public_email": null,
+    "name": "GitLab Duo",
+    "state": "active",
+    "locked": false,
+    "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/21826781/duo-bot.png?v=1795174401",
+    "web_url": "https://gitlab.com/GitLabDuo"
+   },
+   "approved_at": "2026-11-22T07:38:44.305Z"
+  }
+ ],
+ "suggested_approvers": [
+  {
+   "id": 215818,
+   "username": "tmaczukin",
+   "public_email": "tomasz@gitlab.com",
+   "name": "Tomasz Maczukin",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://secure.gravatar.com/avatar/ca87ebb78b85f16cf9cad958fc8fcb749fb79ad3598d2cbca784808421cba688?s=80&d=identicon",
+   "web_url": "https://gitlab.com/tmaczukin"
+  },
+  {
+   "id": 4312863,
+   "username": "cam_swords",
+   "public_email": "cswords@gitlab.com",
+   "name": "Cameron Swords",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://secure.gravatar.com/avatar/670143200bdf14ee6c047f75a51b3b1560c9c2c52054c7f714ee887f49e9bd6b?s=80&d=identicon",
+   "web_url": "https://gitlab.com/cam_swords"
+  },
+  {
+   "id": 9270911,
+   "username": "fneill",
+   "public_email": "",
+   "name": "Fiona Neill",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/9270911/avatar.png?v=1795256669",
+   "web_url": "https://gitlab.com/fneill"
+  },
+  {
+   "id": 4155490,
+   "username": "marcel.amirault",
+   "public_email": "",
+   "name": "Marcel Amirault",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/4155490/avatar.png?v=1795306660",
+   "web_url": "https://gitlab.com/marcel.amirault"
+  },
+  {
+   "id": 2683848,
+   "username": "eread",
+   "public_email": "",
+   "name": "Evan Read",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/2683848/avatar.png?v=1795353847",
+   "web_url": "https://gitlab.com/eread"
+  },
+  {
+   "id": 23501095,
+   "username": "z_painter",
+   "public_email": "",
+   "name": "Zachary Painter",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/23501095/avatar.png?v=1795307105",
+   "web_url": "https://gitlab.com/z_painter"
+  },
+  {
+   "id": 23402697,
+   "username": "idurham",
+   "public_email": "",
+   "name": "Isaac Durham",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/23402697/avatar.png?v=1795306960",
+   "web_url": "https://gitlab.com/idurham"
+  },
+  {
+   "id": 21757462,
+   "username": "brendan777",
+   "public_email": "",
+   "name": "Brendan Lynch",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/21757462/avatar.png?v=1795344097",
+   "web_url": "https://gitlab.com/brendan777"
+  },
+  {
+   "id": 11925179,
+   "username": "avonbertoldi",
+   "public_email": "",
+   "name": "Axel von Bertoldi",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/11925179/avatar.png?v=1795132870",
+   "web_url": "https://gitlab.com/avonbertoldi"
+  },
+  {
+   "id": 25134515,
+   "username": "uchandran",
+   "public_email": "",
+   "name": "Uma Chandran. OOO on Nov 20.",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/25134515/avatar.png?v=1795179925",
+   "web_url": "https://gitlab.com/uchandran"
+  },
+  {
+   "id": 11980591,
+   "username": "ashrafkhamis",
+   "public_email": "",
+   "name": "Ashraf Khamis",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/11980591/avatar.png?v=1795190569",
+   "web_url": "https://gitlab.com/ashrafkhamis"
+  },
+  {
+   "id": 21979359,
+   "username": "rsarangadharan",
+   "public_email": "",
+   "name": "Roshni Sarangadharan",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/21979359/avatar.png?v=1795306395",
+   "web_url": "https://gitlab.com/rsarangadharan"
+  },
+  {
+   "id": 12354281,
+   "username": "josephburnett",
+   "public_email": "jburnett@gitlab.com",
+   "name": "Joe Burnett",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/12354281/avatar.png?v=1795306317",
+   "web_url": "https://gitlab.com/josephburnett"
+  },
+  {
+   "id": 26727492,
+   "username": "rjlandry",
+   "public_email": "",
+   "name": "Robert Landry",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/26727492/avatar.png?v=1795306009",
+   "web_url": "https://gitlab.com/rjlandry"
+  },
+  {
+   "id": 15155743,
+   "username": "opysaryuk",
+   "public_email": "",
+   "name": "Oleksandr Pysaryuk",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/15155743/avatar.png?v=1795322981",
+   "web_url": "https://gitlab.com/opysaryuk"
+  },
+  {
+   "id": 4903108,
+   "username": "ggeorgiev_gitlab",
+   "public_email": "ggeorgiev@gitlab.com",
+   "name": "Georgi N. Georgiev | GitLab",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://secure.gravatar.com/avatar/d2189187f4fef769508fc45200db57168431557e367631fbbeee519edfce0c37?s=80&d=identicon",
+   "web_url": "https://gitlab.com/ggeorgiev_gitlab"
+  },
+  {
+   "id": 15455058,
+   "username": "lyspin",
+   "public_email": "",
+   "name": "Lysanne Pinto",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/15455058/avatar.png?v=1795327658",
+   "web_url": "https://gitlab.com/lyspin"
+  },
+  {
+   "id": 4855585,
+   "username": "ash2k",
+   "public_email": "",
+   "name": "Mikhail Mazurskiy",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/4855585/avatar.png?v=1795359100",
+   "web_url": "https://gitlab.com/ash2k"
+  },
+  {
+   "id": 10764887,
+   "username": "vtak",
+   "public_email": "vtak@gitlab.com",
+   "name": "Vishal Tak",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/10764887/avatar.png?v=1795309810",
+   "web_url": "https://gitlab.com/vtak"
+  },
+  {
+   "id": 12689435,
+   "username": "timofurrer",
+   "public_email": "tfurrer@gitlab.com",
+   "name": "Timo Furrer",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/12689435/avatar.png?v=1795366828",
+   "web_url": "https://gitlab.com/timofurrer"
+  },
+  {
+   "id": 15293556,
+   "username": "takax",
+   "public_email": "",
+   "name": "Taka Nishida",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/15293556/avatar.png?v=1795366561",
+   "web_url": "https://gitlab.com/takax"
+  },
+  {
+   "id": 25728545,
+   "username": "ashvins",
+   "public_email": "",
+   "name": "Ashvin Sharma",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/25728545/avatar.png?v=1795308355",
+   "web_url": "https://gitlab.com/ashvins"
+  },
+  {
+   "id": 30943274,
+   "username": "sarahwatt",
+   "public_email": "",
+   "name": "Sarah Watt",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/30943274/avatar.png?v=1795338920",
+   "web_url": "https://gitlab.com/sarahwatt"
+  },
+  {
+   "id": 5878538,
+   "username": "ajwalker",
+   "public_email": "",
+   "name": "Arran Walker",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://secure.gravatar.com/avatar/0b8a97827aa56598d80402f5e9fc925e7f824f4bf73538426c32bcf004bb4a06?s=80&d=identicon",
+   "web_url": "https://gitlab.com/ajwalker"
+  },
+  {
+   "id": 8111826,
+   "username": "ratchade",
+   "public_email": "",
+   "name": "Romuald Atchadé",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/8111826/avatar.png?v=1795305601",
+   "web_url": "https://gitlab.com/ratchade"
+  },
+  {
+   "id": 4555518,
+   "username": "laurenbarker",
+   "public_email": "",
+   "name": "Lauren Barker",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/4555518/avatar.png?v=1795307912",
+   "web_url": "https://gitlab.com/laurenbarker"
+  },
+  {
+   "id": 12190616,
+   "username": "lciutacu",
+   "public_email": "",
+   "name": "Lorena Ciutacu",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/12190616/avatar.png?v=1795306711",
+   "web_url": "https://gitlab.com/lciutacu"
+  },
+  {
+   "id": 21672510,
+   "username": "rasamhossain",
+   "public_email": "",
+   "name": "Rasam Hossain",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/21672510/avatar.png?v=1795323951",
+   "web_url": "https://gitlab.com/rasamhossain"
+  },
+  {
+   "id": 37702883,
+   "username": "lachie-gitlab",
+   "public_email": "",
+   "name": "Lachlan Grant",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/37702883/avatar.png?v=1795366673",
+   "web_url": "https://gitlab.com/lachie-gitlab"
+  },
+  {
+   "id": 35011548,
+   "username": "daniel-keenan",
+   "public_email": "",
+   "name": "Daniel Keenan",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/35011548/avatar.png?v=1795306075",
+   "web_url": "https://gitlab.com/daniel-keenan"
+  },
+  {
+   "id": 876203,
+   "username": "igorwwwwwwwwwwwwwwwwwwww",
+   "public_email": "iwiedler@gitlab.com",
+   "name": "Igor",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/876203/avatar.png?v=1795363214",
+   "web_url": "https://gitlab.com/igorwwwwwwwwwwwwwwwwwwww"
+  },
+  {
+   "id": 30639484,
+   "username": "rokure-ext",
+   "public_email": "",
+   "name": "Raphael Okure",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/30639484/avatar.png?v=1795323324",
+   "web_url": "https://gitlab.com/rokure-ext"
+  },
+  {
+   "id": 5622641,
+   "username": "nicolewilliams",
+   "public_email": "nwilliams@gitlab.com",
+   "name": "Nicole Williams",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/5622641/avatar.png?v=1795316674",
+   "web_url": "https://gitlab.com/nicolewilliams"
+  },
+  {
+   "id": 19049173,
+   "username": "adebayo_a",
+   "public_email": "aadesanya@gitlab.com",
+   "name": "Adebayo Adesanya",
+   "state": "active",
+   "locked": false,
+   "avatar_url": "https://gitlab.com/uploads/-/system/user/avatar/19049173/avatar.png?v=1795305633",
+   "web_url": "https://gitlab.com/adebayo_a"
+  }
+ ],
+ "approvers": [],
+ "approver_groups": [],
+ "user_has_approved": false,
+ "user_can_approve": false,
+ "approval_rules_left": [
+  {
+   "id": 411018862,
+   "name": "*",
+   "rule_type": "code_owner"
+  }
+ ],
+ "has_approval_rules": true,
+ "merge_request_approvers_available": true,
+ "multiple_approval_rules_available": true,
+ "invalid_approvers_rules": []
+}

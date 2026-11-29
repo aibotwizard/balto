@@ -13,6 +13,8 @@ export type PopupActions = AddressActions & {
   openGitLab(base: string): void;
   setBackgroundRefresh(on: boolean): Promise<Status>;
   importHistory(projectPath: string): Promise<Status>;
+  /** Clears the token; the address stays in the field, so the member can change it (UC-23). */
+  disconnect(): Promise<Status>;
 };
 
 /** What the popup learnt when it opened: the current tab, and whether this browser may read the team's addresses. */
@@ -74,6 +76,7 @@ function tokenForm(doc: Document, status: Status, actions: PopupActions, onConne
   server.placeholder = SERVER_ADDRESS_EXAMPLE;
   server.value = status.baltoUrl ?? '';
   serverLabel.htmlFor = 'server';
+  const serverHint = el(doc, 'p', 'The address you open Balto at in your browser.', 'muted');
   const label = el(doc, 'label', 'API token');
   const input = el(doc, 'input');
   input.type = 'password';
@@ -90,7 +93,7 @@ function tokenForm(doc: Document, status: Status, actions: PopupActions, onConne
   const anyway = el(doc, 'button', 'Use it anyway', 'secondary');
   anyway.type = 'button';
   const hint = el(doc, 'p', 'Create one in Balto under Settings, API tokens.', 'muted');
-  form.append(serverLabel, server, label, input, use, error, hint);
+  form.append(serverLabel, server, serverHint, label, input, use, error, hint);
 
   /** The address the member accepted to use unprotected, if any. */
   let accepted: string | null = null;
@@ -191,7 +194,16 @@ export function renderPopup(root: HTMLElement, status: Status, context: PopupCon
   }
 
   const c = status.connection;
-  root.append(block(doc, '●', [`Connected as ${c.memberFirstName} · ${c.teamName}`, baltoUrl]));
+  const connectedBlock = block(doc, '●', [`Connected as ${c.memberFirstName} · ${c.teamName}`, baltoUrl]);
+  // UC-23: Balto is self-hosted, so the server is the member's choice and can change.
+  const change = el(doc, 'button', 'Change server', 'secondary');
+  change.type = 'button';
+  change.addEventListener('click', () => {
+    change.disabled = true;
+    void actions.disconnect().then((next) => rerender(next));
+  });
+  connectedBlock.append(change);
+  root.append(connectedBlock);
   if (context.access.balto === false) root.append(allowBaltoBlock(doc, baltoUrl, actions, () => rerender(status, { ...context.access, balto: true })));
 
   if (status.problem?.kind === 'unreachable') {

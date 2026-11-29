@@ -133,7 +133,7 @@ export function createService(deps: Deps) {
       return { ok: true, status: await save({ connection: connectionOf(me.value), problem: null, lastSync: previous.lastSync }) };
     },
 
-    /** The options page's "Disconnect": clears the token. The address stays for the next connect. */
+    /** The popup's "Change server": clears the token. The address stays in the field for the next connect. */
     async disconnect(): Promise<Status> {
       await deps.tokens.clear();
       return save(NOT_CONNECTED);

@@ -24,11 +24,15 @@ npm run --silent test:unit
 
 step "4/6 Build"
 npm run --silent build
+node extension-next/build.mjs
 
 step "5/6 End-to-end tests (Playwright)"
 BALTO_E2E_NO_BUILD=1 bash scripts/test-e2e.sh  # step 4 built it
+bash scripts/test-e2e-next.sh
 
 step "6/6 Screenshots"
 echo "Look at e2e/screenshots/ and compare with the wireframes in docs/ux/."
 ls e2e/screenshots 2>/dev/null | sed 's/^/  /' || true
+echo "Extension-next: look at extension-next/e2e/screenshots/ and compare with docs/extension-next/ux.md."
+ls extension-next/e2e/screenshots 2>/dev/null | sed 's/^/  /' || true
 printf '\n\033[1mVerification loop: green.\033[0m\n'

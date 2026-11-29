@@ -100,6 +100,7 @@ test('UC-02 E1, UC-27 A3: a wrong link, a link without its secret and a pasted t
 
   // UC-27 A3: a link pasted on the start page; something else is refused before anything is sent.
   await page.goto('/start');
+  await page.getByRole('button', { name: 'Paste a team link' }).click();
   await page.getByLabel('Team link').fill('hello');
   await page.getByRole('button', { name: 'Open the link' }).click();
   await expect(page.getByText(/^This is not a team link/)).toBeVisible();

@@ -1,0 +1,338 @@
+// The notification dispatcher (plan E2.2, constitution rule 4). The only module that calls
+// chrome.notifications. Before it shows a reminder it reads the MR again; it holds reminders
+// outside working hours, on time off, during a review session and over the daily cap; a newer
+// notification about an MR replaces the older, and one about an MR that no longer waits is withdrawn.
+import { localDateOfInstant } from '../core/calendar/days';
+import { BALTO_ZONE, createWorkingClock, type Instant } from '../core/clock';
+import { localDateOf, localToUtcMs, parseLocalTime } from '../core/clock/zone';
+import { dayAndTime, duration, firstName, timeOfDay } from '../words';
+import type { NotificationOptions } from './chrome';
+import { hoursOfFile } from './evaluate';
+import { boardOf, myFileOf, valuesOf } from './board';
+import { DEFAULT_PREFS, type Board, type InboxEntry, type Log, type MrView, type NotificationPrefs, type Planned, type Stored } from './model';
+import { load, save } from './store';
+import { isReady, readOne, type Deps } from './sync';
+
+export type NoteButton = 'review' | 'commit' | 'cant_review' | 'set_reviewer' | 'choose' | 'reassign' | 'wait' | 'open' | 'queue';
+
+/** A notification: its words and the meaning of its buttons. */
+export type Note = { id: string; mr: string | null; title: string; context: string; buttons: { label: string; does: NoteButton }[]; urgent: boolean };
+
+export const NOTE_PREFIX = 'balto|';
+const STALE_MS = 2 * 24 * 3600 * 1000;
+const FRESH_MS = 60 * 1000;
+const INBOX_DAYS = 14;
+
+const meta = (v: MrView) => `!${v.iid} · ${firstName(v.author.name)} · ${v.projectPath}`;
+
+/** The words of each moment (UX section 7). Pure, so the table is tested. */
+export function noteFor(step: string, v: MrView, now: Instant): Note | null {
+  const id = `${NOTE_PREFIX}${v.key}`;
+  const base = { id, mr: v.key, context: meta(v), urgent: false };
+  const review = [{ label: 'Review in GitLab', does: 'review' as const }, { label: 'Commit to a time', does: 'commit' as const }];
+  const holder = v.holders[0] ? firstName(v.holders[0].name) : 'The reviewer';
+  switch (step) {
+    case 'assigned':
+      return { ...base, title: `${firstName(v.author.name)} asks for your review: ${v.title}`, buttons: review };
+    case 'urgent':
+      return { ...base, urgent: true, title: `Urgent: ${firstName(v.author.name)} asks for your review: ${v.title}`, buttons: review };
+    case 'due_soon':
+      return { ...base, title: v.clock.kind === 'left' ? `Review due in ${duration(v.clock.minutes)}: ${v.title}` : `Review due now: ${v.title}`, buttons: review };
+    case 'target_missed':
+    case 'nudged':
+      return { ...base, title: `Review waiting ${duration(v.heldMinutes)}: ${v.title}`, buttons: review };
+    case 'commitment_missed':
+      return { ...base, title: `You said by ${v.commitment ? timeOfDay(v.commitment) : 'now'}: ${v.title}`, buttons: [{ label: 'Review in GitLab', does: 'review' }, { label: 'Can\'t review', does: 'cant_review' }] };
+    case 'needs_reviewer':
+      return v.suggestion
+        ? { ...base, title: `No reviewer yet: ${v.title}. ${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: 'set_reviewer' }, { label: 'Choose', does: 'choose' }] }
+        : { ...base, title: `No reviewer yet: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+    case 'reassign_offer':
+      return v.suggestion
+        ? { ...base, title: `${holder} has not answered in ${duration(v.heldMinutes)}: ${v.title}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: 'reassign' }, { label: 'Wait', does: 'wait' }] }
+        : { ...base, title: `${holder} has not answered yet: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+    case 'changes_requested':
+      return { ...base, title: `${holder} asked for changes: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+    case 'approved':
+      return { ...base, title: `Approved: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+    case 'author_idle':
+      return { ...base, title: `Waiting on you for a working day: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+    case 'unmerged':
+      return { ...base, title: `Approved a working day ago, not merged: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+    default:
+      void now;
+      return null;
+  }
+}
+
+/** Whether a notification on screen still describes the MR (else it is withdrawn). */
+function stillTrue(step: string, v: MrView | undefined): boolean {
+  if (!v) return false;
+  switch (step) {
+    case 'assigned':
+    case 'urgent':
+    case 'due_soon':
+    case 'target_missed':
+    case 'nudged':
+    case 'commitment_missed':
+      return v.onMe && v.state === 'waiting_for_review';
+    case 'needs_reviewer':
+      return v.state === 'needs_reviewer';
+    case 'reassign_offer':
+      return v.state === 'waiting_for_review' && v.actions.includes('reassign');
+    case 'changes_requested':
+    case 'author_idle':
+      return v.state === 'with_author';
+    case 'approved':
+    case 'unmerged':
+      return v.state === 'ready_to_merge';
+    default:
+      return false;
+  }
+}
+
+/** The moments that are about a review waiting on the member; every other moment is about the member's own MR. */
+const REVIEW_STEPS = new Set(['assigned', 'urgent', 'due_soon', 'target_missed', 'nudged', 'commitment_missed']);
+
+/** Settings, Notifications: whether the member wants this kind of moment shown on the desktop. */
+export function wanted(prefs: NotificationPrefs, step: string): boolean {
+  if (step === 'digest') return prefs.digest;
+  if (step === 'weekend') return prefs.weekend;
+  return REVIEW_STEPS.has(step) ? prefs.reviews : prefs.myMrs;
+}
+
+const allViews = (b: Board): MrView[] => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team];
+const findView = (b: Board, key: string): MrView | undefined => allViews(b).find((v) => v.key === key);
+
+function inboxed(log: Log, note: Note, now: Instant): Log {
+  const entry: InboxEntry = { id: `${note.id}|${now}`, at: now, mr: note.mr, title: note.title, message: note.context, read: false };
+  const since = new Date(Date.parse(now) - INBOX_DAYS * 24 * 3600 * 1000).toISOString();
+  return { ...log, inbox: [entry, ...log.inbox].filter((e) => e.at >= since).slice(0, 200) };
+}
+
+/**
+ * Shows a notification through Chrome, which hands it to the operating system: the desktop's own
+ * notifications. Returns Chrome's refusal in its words, so one refused notification does not stop the others.
+ */
+async function show(deps: Deps, note: Note, prefs: NotificationPrefs = DEFAULT_PREFS): Promise<string | null> {
+  const options: NotificationOptions = {
+    type: 'basic',
+    iconUrl: deps.chrome.runtime.getURL('icons/icon-128.png'),
+    title: note.title,
+    message: note.context,
+    ...(note.buttons.length > 0 ? { buttons: note.buttons.slice(0, 2).map((b) => ({ title: b.label })) } : {}),
+    priority: note.urgent ? 2 : 1,
+    silent: !prefs.sound,
+    requireInteraction: prefs.keep,
+  };
+  try {
+    await deps.chrome.notifications.clear(note.id);
+    await deps.chrome.notifications.create(note.id, options);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** A note shown, or refused by Chrome: either way it is in the inbox; a refusal is kept for Settings. */
+function shownOrFailed(log: Log, failure: string | null, now: Instant): Log {
+  return { ...log, lastFailure: failure ? { at: now, detail: failure } : log.lastFailure };
+}
+
+/** Bern date and whether it is the last working day of the member's week. */
+function lastWorkingDay(stored: Stored, now: Instant): boolean {
+  const me = stored.settings.me?.username ?? 'me';
+  const hours = hoursOfFile(myFileOf(stored), stored.cache.space?.team.value?.holidays ?? []);
+  const clock = createWorkingClock(() => hours);
+  const today = localDateOfInstant(now);
+  const next = clock.nextDeliveryMoment(me, new Date(Date.parse(now) + 3600_000).toISOString(), true);
+  const nextDay = localDateOfInstant(next);
+  const tomorrow = localDateOfInstant(new Date(Date.parse(now) + 24 * 3600_000).toISOString());
+  return nextDay !== today && nextDay !== tomorrow;
+}
+
+const bernTime = (now: Instant) => timeOfDay(now);
+
+/**
+ * A moment that is not told any more: more than two days late, or due before Balto first read an MR
+ * that was already waiting when Balto began to watch (UC-04 A4). An MR that appeared later, for
+ * example a review asked for while Chrome was closed, is told when Balto first sees it.
+ */
+export function staleMoment(stored: Stored, p: Planned, now: Instant): boolean {
+  if (Date.parse(now) - Date.parse(p.dueAt) > STALE_MS) return true;
+  const firstSeen = stored.cache.firstSeen[p.mr];
+  if (!firstSeen || p.dueAt >= firstSeen) return false;
+  return firstSeen === stored.cache.watchingSince || firstSeen === stored.cache.teamWatchingSince;
+}
+
+/** Today's moment at a Bern wall-clock time ("09:00"). */
+function momentToday(now: Instant, time: string): Instant {
+  const minutes = parseLocalTime(time) ?? 0;
+  return new Date(localToUtcMs(BALTO_ZONE, localDateOf(BALTO_ZONE, Date.parse(now)), minutes)).toISOString();
+}
+
+/** One pass of the dispatcher: withdraw, then show what is due. Runs every minute. */
+export async function dispatch(deps: Deps): Promise<void> {
+  let stored = await load(deps.chrome);
+  if (!isReady(stored)) return;
+  const now = deps.now();
+  let board = boardOf(stored, now);
+  let log: Log = { ...stored.log, done: { ...stored.log.done }, onScreen: { ...stored.log.onScreen } };
+
+  // E2.2 AC3: a notification about an MR that no longer waits is withdrawn.
+  for (const [mr, shown] of Object.entries(log.onScreen)) {
+    if (mr === 'digest' || mr === 'weekend') {
+      if (Date.parse(now) - Date.parse(shown.at) > 12 * 3600_000) {
+        await deps.chrome.notifications.clear(`${NOTE_PREFIX}${mr}`);
+        delete log.onScreen[mr];
+      }
+      continue;
+    }
+    if (!stillTrue(shown.step, findView(board, mr))) {
+      await deps.chrome.notifications.clear(`${NOTE_PREFIX}${mr}`);
+      delete log.onScreen[mr];
+    }
+  }
+
+  const permission = await deps.chrome.notifications.getPermissionLevel();
+  if (!stored.settings.notifications || permission !== 'granted') {
+    await save(deps.chrome, { log });
+    return;
+  }
+
+  const me = stored.settings.me?.username ?? '';
+  const hours = hoursOfFile(myFileOf(stored), stored.cache.space?.team.value?.holidays ?? []);
+  const clock = createWorkingClock(() => hours);
+  const working = clock.isWorkingAt(me, now);
+  const inSession = log.session !== null && log.session.until > now;
+  const values = valuesOf(stored);
+  const prefs = stored.settings.prefs;
+  const today = localDateOfInstant(now);
+  const shownToday = Object.values(log.done).filter((d) => d.outcome === 'shown' && localDateOfInstant(d.at) === today).length;
+  const unreachable = stored.cache.unreachableSince !== null;
+
+  const due = board.planned.filter((p) => p.dueAt <= now && !log.done[p.key]);
+  // Replaced, not stacked: per MR only its latest moment is shown; earlier ones are settled with it.
+  const latest = new Map<string, Planned>();
+  for (const p of due) {
+    if (staleMoment(stored, p, now)) {
+      log.done[p.key] = { at: now, outcome: 'stale' };
+      continue;
+    }
+    const before = latest.get(p.mr);
+    if (!before || before.dueAt <= p.dueAt) latest.set(p.mr, p);
+  }
+
+  let count = shownToday;
+  for (const p of latest.values()) {
+    // Held, not dropped: outside working hours, on time off or away, during a session, while GitLab cannot be read.
+    if (!working || unreachable) continue;
+    if (inSession && !p.urgent) continue;
+    if (log.snoozes[p.mr] && log.snoozes[p.mr]! > now) continue;
+    if (!p.urgent && count >= values.dailyReminderCap) {
+      for (const d of due.filter((x) => x.mr === p.mr)) log.done[d.key] = { at: now, outcome: 'held_cap' };
+      continue;
+    }
+    // E2.2 AC1: fresh before speaking.
+    const cached = stored.cache.mrs[p.mr];
+    if (!cached || Date.parse(now) - Date.parse(cached.readAt) > FRESH_MS) {
+      const [projectPath, iid] = [p.mr.slice(0, p.mr.lastIndexOf('!')), Number(p.mr.slice(p.mr.lastIndexOf('!') + 1))];
+      await save(deps.chrome, { log });
+      await readOne(deps, projectPath, iid);
+      stored = await load(deps.chrome);
+      board = boardOf(stored, now);
+      if (!board.planned.some((x) => x.key === p.key)) {
+        log.done[p.key] = { at: now, outcome: 'stale' };
+        continue;
+      }
+    }
+    const view = findView(board, p.mr);
+    const note = view ? noteFor(p.step, view, now) : null;
+    // A kind the member turned off in Settings is settled without a notification; the inbox and the icon still say it.
+    const on = wanted(prefs, p.step);
+    for (const d of due.filter((x) => x.mr === p.mr)) log.done[d.key] = { at: now, outcome: on ? 'shown' : 'off' };
+    if (!view || !note) continue;
+    if (!on) {
+      log = inboxed(log, note, now);
+      continue;
+    }
+    const failure = await show(deps, note, prefs);
+    if (failure) for (const d of due.filter((x) => x.mr === p.mr)) log.done[d.key] = { at: now, outcome: 'failed' };
+    else log.onScreen[p.mr] = { step: p.step, at: now };
+    log = shownOrFailed(inboxed(log, note, now), failure, now);
+    if (!p.urgent && !failure) count += 1;
+  }
+
+  // E2.4: the digest, once a day at the set time, only when something waits.
+  // Only about reviews that were already waiting at the digest's moment: one asked for later was told on its own.
+  const digestAt = momentToday(now, values.digestTime);
+  const waitedBefore = board.waiting.filter((v) => (stored.cache.firstSeen[v.key] ?? now) < digestAt);
+  if (working && !inSession && log.digestDay !== today && now >= digestAt && waitedBefore.length > 0) {
+    const oldest = Math.max(...board.waiting.map((v) => (v.clock.kind === 'late' ? values.responseTargetMinutes + v.clock.minutes : v.clock.kind === 'left' ? values.responseTargetMinutes - v.clock.minutes : 0)));
+    const n = board.waiting.length;
+    const note: Note = { id: `${NOTE_PREFIX}digest`, mr: null, title: `${n === 1 ? '1 review waits' : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}`, context: 'Balto · today', buttons: [{ label: 'Open the queue', does: 'queue' }], urgent: false };
+    if (prefs.digest) {
+      const failure = await show(deps, note, prefs);
+      if (!failure) log.onScreen.digest = { step: 'digest', at: now };
+      log = shownOrFailed(log, failure, now);
+    }
+    log = { ...inboxed(log, note, now), digestDay: today };
+  }
+
+  // E2.4: the list before the weekend, on the last working day of the member's week.
+  const waitingOver = [...board.waiting, ...board.mine.filter((v) => v.onMe || v.state === 'needs_reviewer')];
+  if (working && log.weekendDay !== today && bernTime(now) >= values.preWeekendCheckTime && waitingOver.length > 0 && lastWorkingDay(stored, now)) {
+    const n = waitingOver.length;
+    const note: Note = { id: `${NOTE_PREFIX}weekend`, mr: null, title: `${n === 1 ? '1 MR would' : `${n} MRs would`} wait over the weekend`, context: waitingOver.slice(0, 3).map((v) => `!${v.iid}`).join(' · '), buttons: [{ label: 'Open the queue', does: 'queue' }], urgent: false };
+    if (prefs.weekend) {
+      const failure = await show(deps, note, prefs);
+      if (!failure) log.onScreen.weekend = { step: 'weekend', at: now };
+      log = shownOrFailed(log, failure, now);
+    }
+    log = { ...inboxed(log, note, now), weekendDay: today };
+  }
+
+  // Keep the log small: settled reminders older than two weeks are forgotten.
+  const horizon = new Date(Date.parse(now) - INBOX_DAYS * 24 * 3600_000).toISOString();
+  log.done = Object.fromEntries(Object.entries(log.done).filter(([, d]) => d.at >= horizon));
+  await save(deps.chrome, { log });
+}
+
+/** What a button of a notification on screen does, worked out again from the current board. */
+export async function noteButtons(deps: Deps, id: string): Promise<{ mr: string | null; buttons: NoteButton[] }> {
+  const stored = await load(deps.chrome);
+  const key = id.slice(NOTE_PREFIX.length);
+  if (key === 'digest' || key === 'weekend') return { mr: null, buttons: ['queue'] };
+  const shown = stored.log.onScreen[key];
+  const view = findView(boardOf(stored, deps.now()), key);
+  const note = shown && view ? noteFor(shown.step, view, deps.now()) : null;
+  return { mr: key, buttons: note ? note.buttons.map((b) => b.does) : ['open'] };
+}
+
+/** Settings, "Send a test": through the dispatcher, like every notification. */
+export async function testNotification(deps: Deps): Promise<{ permission: 'granted' | 'denied'; failure: string | null }> {
+  const permission = await deps.chrome.notifications.getPermissionLevel();
+  const { settings } = await load(deps.chrome);
+  if (permission !== 'granted') return { permission, failure: null };
+  const failure = await show(deps, { id: `${NOTE_PREFIX}test`, mr: null, title: 'Balto can remind you here', context: 'This is a test. Nothing is waiting.', buttons: [], urgent: false }, settings.prefs);
+  return { permission, failure };
+}
+
+export type DeliveryStatus = { going: boolean; words: string; shownToday: number; cap: number; lastFailure: Log['lastFailure'] };
+
+/** Settings: whether reminders reach the desktop right now, and if not, why and until when. */
+export function deliveryStatus(stored: Stored, now: Instant, permission: 'granted' | 'denied'): DeliveryStatus {
+  const cap = valuesOf(stored).dailyReminderCap;
+  const today = localDateOfInstant(now);
+  const shownToday = Object.values(stored.log.done).filter((d) => d.outcome === 'shown' && localDateOfInstant(d.at) === today).length;
+  const base = { shownToday, cap, lastFailure: stored.log.lastFailure };
+  if (!stored.settings.notifications) return { ...base, going: false, words: 'Off: you turned reminders on the desktop off.' };
+  if (permission !== 'granted') return { ...base, going: false, words: 'Blocked: Chrome does not let Balto show notifications.' };
+  if (stored.cache.unreachableSince) return { ...base, going: false, words: 'Held: GitLab cannot be reached, so Balto cannot check that a reminder is still true.' };
+  const me = stored.settings.me?.username ?? '';
+  const clock = createWorkingClock(() => hoursOfFile(myFileOf(stored), stored.cache.space?.team.value?.holidays ?? []));
+  if (!clock.isWorkingAt(me, now)) return { ...base, going: false, words: `Held until ${dayAndTime(clock.nextDeliveryMoment(me, now, true))}: outside your working hours, on time off or away. Even urgent ones wait.` };
+  if (stored.log.session && stored.log.session.until > now) return { ...base, going: false, words: `Held until ${timeOfDay(stored.log.session.until)}: you are in a review session. Urgent ones still come.` };
+  if (shownToday >= cap) return { ...base, going: false, words: `Today's ${cap} reminders are used. Urgent ones still come.` };
+  return { ...base, going: true, words: `Reminders reach your desktop now: ${shownToday} of ${cap} today.` };
+}

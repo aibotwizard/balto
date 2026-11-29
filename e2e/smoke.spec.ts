@@ -13,9 +13,13 @@ test('smoke: the API is up and the app opens on the start page', async ({ page, 
   // A browser with no team on it lands on the start page (UC-27, UC-18 step 1).
   await page.goto('/');
   await expect(page).toHaveURL(/\/start$/);
-  await expect(page.getByRole('heading', { name: 'Welcome to Balto', level: 1 })).toBeVisible();
-  await expect(page.getByLabel('Team link')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Never wonder whose move it is', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Create a team' })).toBeVisible();
+  // A team link opens by itself; the field to paste one waits behind a button (UC-27 A3).
+  await expect(page.getByLabel('Team link')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Paste a team link' })).toBeVisible();
+  // UC-23 A6: the extension, with this Balto's address to type in its popup.
+  await expect(page.getByRole('link', { name: 'Download the Balto extension for Chrome' })).toBeVisible();
   await shot(page, info, 'a1-start');
 });
 

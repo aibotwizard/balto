@@ -1,0 +1,251 @@
+# Extension-next: plan
+
+**Status:** proposal for a person to accept · 27 November 2026 · phases E1 to E4 built in [`extension-next/`](../../extension-next/README.md), not yet tried on a real GitLab ([plan, section 4](plan.md#4-status-of-the-build))
+**Read with:** [specification](specification.md), [UX specification](ux.md)
+
+Seven phases. Each ends with something a developer can use, and each has an exit a person checks. No phase starts before the one above it has passed its exit. Phase E0 writes no product code: it settles the risks on the team's real GitLab first.
+
+Sizes are relative: **S** a day or two, **M** about a week, **L** two weeks or more, for one developer with an agent.
+
+## 1. Constraints for every task
+
+- **Where:** a new package `extension-next/`. Nothing under `internal/`, `cmd/`, `extension/` or `e2e/` changes. The Go server, the web app and the current extension keep working and keep passing `npm run verify`.
+- **Stack:** Manifest V3, Chrome 120 or newer, TypeScript in strict mode, esbuild as in the current extension, React 19 for the side panel and the full view. No dependency the app does not already have; anything else needs a person's approval.
+- **Shared, not copied:** the design system and the screens are imported from `app/src`. A screen that must behave differently in the extension gets a prop, not a copy.
+- **Pure core:** `extension-next/src/core/**` imports nothing from `chrome`, the DOM or the network and never reads the current time. A test fails otherwise, as `purity.test.ts` did in the TypeScript backend.
+- **One notifier:** only `src/engine/dispatcher.ts` calls `chrome.notifications`. A test fails otherwise.
+- **One place that knows GitLab:** only `src/gitlab/**` holds a GitLab path or reads a GitLab answer.
+- **Service worker without memory:** no module-level state that a restart would lose. Every handler starts from storage.
+- **Tests first,** named after the use case: `it('UC-07 A1: a commitment moves the next reminder', …)`. No test talks to a real GitLab: unit tests use `FakeGitLab`, end-to-end tests load the unpacked extension in Playwright against a stub GitLab server in `extension-next/e2e/gitlab-stub/`.
+- **Verification:** `npm run verify` gains the package's typecheck, lint, unit tests and end-to-end tests. A task is done when it is green.
+- **Closed schemas:** `team.json` and the member files refuse unknown fields. A test fails when a schema names `diff`, `description`, `body`, `content`, `comment` or `reason`.
+
+## 2. Target layout
+
+```text
+extension-next/
+  manifest.json
+  src/
+    core/            PURE: clock, timeline, holder, choose_reviewers, ladder,
+                     agreement_rules, plan_rules, percentiles
+    gitlab/          port.ts, reader.ts, writer.ts, fake.ts
+    teamspace/       schemas.ts, reader.ts, writer.ts, discover.ts
+    engine/          sync.ts, cache.ts, evaluator.ts, dispatcher.ts, badge.ts,
+                     local_api.ts, index.ts (the service worker)
+    content/         detect.ts, panel/, write_bridge.ts
+    ui/              popup/, shell/ (side panel and full view), transport.ts
+  e2e/               Playwright, gitlab-stub/
+  spikes/            E0 only, deleted after E0
+```
+
+## E0 Spikes on the team's GitLab
+
+**Size:** S · **Outcome:** each risk of [specification, section 10](specification.md#10-risks-and-how-each-is-settled-before-building) has a recorded result, and decisions N2, N3 and N4 are taken by a person.
+
+A throwaway unpacked extension in `extension-next/spikes/` with one button per check. Each result is written into the specification's risk table: the GitLab version, what was sent, what came back.
+
+### E0.1 Reading with the session from the service worker (S2)
+
+- **AC:** 1. `GET /api/v4/user` from the service worker, with host access and `credentials: 'include'`, returns the signed-in user. 2. The same after Chrome restarted and no GitLab tab is open. 3. The same request from a content script. The result names which of the two works.
+
+### E0.2 Writing with the session (S1, S6)
+
+- **AC:** 1. From a content script on an MR page, with the page's CSRF token, `PUT …/merge_requests/:iid` with `reviewer_ids` changes the reviewer. 2. `POST` and `PUT …/repository/files/…` create and change a file on a branch of a test project; a `PUT` with an old `last_commit_id` is refused. 3. Re-requesting a review: the request that works on this GitLab version is recorded, or that none does. 4. Each of the three repeated with a GitLab access token from the service worker.
+
+### E0.3 The team space's permissions (S3)
+
+- **AC:** 1. A Developer of the group creates a project, or the refusal is recorded. 2. A Developer of that project pushes to the branch `members` and is refused on the default branch. 3. `GET /projects?topic=balto-team&membership=true` finds the project for a member and not for a non-member.
+
+### E0.4 Chrome's surfaces (S4)
+
+- **AC:** 1. A click on a notification opens the side panel, or the refusal is recorded. 2. A notification with two buttons shows both on macOS and on Windows. 3. An alarm every 30 seconds wakes the service worker for an hour with Chrome in the background.
+
+### E0.5 The reading budget (S5)
+
+- **AC:** 1. The number of requests for one sweep of the team's real projects is counted, with and without `updated_after`. 2. GitLab's rate-limit headers are recorded. 3. The intervals of [specification, section 3.2](specification.md#32-what-the-extension-reads-from-gitlab) are confirmed or changed.
+
+**Exit:** a person reads the results and settles N2, N3 and N4. If S1 and S2 both fail without a token, N2 becomes "a GitLab access token is required", and Setup gains one step.
+
+## E1 Alone: my merge requests in the popup
+
+**Size:** M · **Covers:** UC-28, UC-30, UC-24 (reading), UC-04 (deriving), UC-06 step 1 · **Outcome:** a developer installs the extension, allows their GitLab, and sees "Waiting on me" with correct clocks. No team, no writes, no notifications.
+
+### E1.1 Package, manifest and build
+
+- **Files:** `extension-next/package.json`, `manifest.json`, `build.mjs`, `tsconfig.json`; `scripts/verify.sh`
+- **AC:** 1. `npm --prefix extension-next run build` writes `dist/` that Chrome loads without a warning. 2. The manifest asks for `storage`, `alarms`, `notifications`, `sidePanel`, `scripting`, `activeTab` and no fixed host; a test fails when it names one. 3. `npm run verify` runs the package's checks.
+
+### E1.2 Core: working clock and timeline
+
+- **Files:** `src/core/clock/**`, `src/core/timeline/**`, taken from git commit "Copy of Balto before the Go port", `legacy/backend-ts/src/core/`, with their tests
+- **AC:** 1. Every clock and timeline test of that commit passes unchanged. 2. The purity test passes. 3. The same fixtures give the same holder as the Go core for three recorded MRs, compared by a fixture file both read.
+
+### E1.3 GitLab port and reader
+
+- **Files:** `src/gitlab/port.ts`, `reader.ts`, `fake.ts`
+- **Interface:** `GitLabPort { me(); myMergeRequests(); mergeRequest(project, iid); version() }`
+- **AC:** 1. The reader of the current extension is reused behind the port; its tests pass. 2. `myMergeRequests` returns the open MRs where the member is reviewer or author. 3. A missing field gives `reader_out_of_date`, never a guess (rule 19). 4. Only `GET`, only `/api/v4`, only the allowed address: a test fails for anything else.
+
+### E1.4 Sync and cache
+
+- **Files:** `src/engine/sync.ts`, `cache.ts`, `index.ts`
+- **AC:** 1. An alarm reads my MRs every 2 minutes; an event from a GitLab page reads at once. 2. After the service worker is stopped and started, the popup shows the cached MRs without a read. 3. Unreachable GitLab keeps the cache and records since when. 4. "Forget everything" empties storage and the cache.
+
+### E1.5 Evaluator
+
+- **Files:** `src/engine/evaluator.ts`
+- **AC:** 1. For each cached MR it returns holder, clock state, time left in working hours and the allowed actions, with the default agreement and the member's local hours. 2. UC-04 A1, A4 and E2 pass as tests. 3. Nothing is returned for an MR whose data is incomplete; the reason is.
+
+### E1.6 Setup, popup and icon
+
+- **Files:** `src/ui/popup/**`, `src/engine/badge.ts`, `src/content/detect.ts`
+- **AC:** 1. Setup follows [UX, section 3](ux.md#3-setup-the-first-run), with UC-28 E1 to E4. 2. The popup shows every state of [UX, section 4](ux.md#4-x1-popup). 3. The icon follows [UX, section 2](ux.md#2-x0-toolbar-icon). 4. An end-to-end test installs the extension against the stub, completes Setup and reads two rows.
+
+**Exit:** two developers use it for three days on the real GitLab. The clocks agree with what the current Balto shows for the same MRs.
+
+## E2 Reminders
+
+**Size:** M · **Covers:** the ladder for the member's own MRs, UC-07 A2, UC-12 kept locally · **Outcome:** the extension reminds its user, within their hours, never about something already done.
+
+### E2.1 The ladder in the core
+
+- **Files:** `src/core/ladder/**`, from the same commit
+- **AC:** 1. Given MRs, hours, the agreement and the log of what was shown, it returns what is due now for one recipient. 2. The ladder tests of that commit pass. 3. The same input twice gives the same output.
+
+### E2.2 Dispatcher
+
+- **Files:** `src/engine/dispatcher.ts`
+- **AC:** 1. Before showing, it reads the MR again and shows nothing when the holder changed. 2. The daily cap, working hours, time off and the review session hold a notification; urgent passes the cap only. 3. A newer notification for the same MR replaces the older; one for an MR that no longer waits is withdrawn. 4. The test for "only the dispatcher notifies" passes. 5. Buttons follow [UX, section 7](ux.md#7-x4-notifications).
+
+### E2.3 Inbox, hours and settings
+
+- **AC:** 1. The inbox lists 14 days, each entry with the MR's current state. 2. Working hours and time off are edited and kept in this browser. 3. Settings says when Chrome or the system blocks notifications.
+
+### E2.4 Digest and the list before the weekend
+
+- **AC:** 1. One digest a day at the set time, only when something waits. 2. One list on the last working day of the member's week.
+
+**Exit:** a week of use by the same two developers. Every reminder shown was about an MR that was really waiting on them. A reminder that was wrong is a defect that blocks E3.
+
+## E3 Side panel, card and the panel on the page
+
+**Size:** L · **Covers:** UC-06, UC-08, UC-25, UC-10, and the first writes · **Outcome:** the queue is worked beside GitLab, and a reviewer is set, taken, handed off and re-requested with one click.
+
+### E3.1 The app's shell in the extension
+
+- **Files:** `src/ui/shell/**`, `src/ui/transport.ts`; a transport seam in `app/src/platform/api.ts`
+- **AC:** 1. One bundle serves the side panel (Compact) and the full view (Expanded). 2. The app's screens get their data through a transport: `fetch` in the web app, a message to the service worker in the extension. The web app's tests pass unchanged. 3. ▣ and ⤢ behave as [UX, section 1](ux.md#1-five-surfaces-one-job-each).
+
+### E3.2 The local app API
+
+- **Files:** `src/engine/local_api.ts`
+- **AC:** 1. It answers the queue, "My MRs", and the MR card in the shapes of `api/openapi.yaml`; every answer is checked against the contract in tests. 2. A path it does not serve answers `not_found`, and the screen that needs it is not in the navigation.
+
+### E3.3 The panel on the MR page
+
+- **AC:** 1. It starts as a pill with the words of [UX, section 6](ux.md#6-x3-panel-on-the-mr-page). 2. It stays a pill while the side panel shows the same MR. 3. The shadow-root and focus rules of the current panel hold; its tests pass.
+
+### E3.4 Writing to GitLab: the reviewer field
+
+- **Files:** `src/gitlab/writer.ts`, `src/content/write_bridge.ts`
+- **AC:** 1. "Set as reviewer", "Take it", "Hand off" and "Hand back" make exactly the request E0.2 recorded. 2. A test fails when the writer can send anything but a change of reviewers or a file of the team space. 3. A refusal from GitLab is shown in GitLab's words and changes nothing. 4. Nothing is written without a click: no writer call is reachable from an alarm.
+
+**Exit, and decision N1.** After two weeks of use, a person decides whether extension-next continues to E4, replaces the server, or stops here as the "only my merge requests" companion.
+
+## E4 The team space
+
+**Size:** L · **Covers:** UC-29, UC-05, UC-07, UC-09, UC-12, UC-20, UC-21 · **Outcome:** a team shares its agreement, hours and time off; Balto suggests the next developer; everyone's browser agrees.
+
+### E4.1 Reading the team space
+
+- **Files:** `src/teamspace/schemas.ts`, `reader.ts`, `discover.ts`
+- **AC:** 1. Spaces are found by topic among the member's projects. 2. Both files are validated as closed schemas; a bad file is ignored with a banner and named. 3. Only files whose content changed are fetched. 4. Admin means Maintainer or Owner of the space.
+
+### E4.2 Creating the team space
+
+- **AC:** UC-29 main flow, A1, E1 and E2, with the requests E0.3 recorded.
+
+### E4.3 The member file
+
+- **Files:** `src/teamspace/writer.ts`
+- **AC:** 1. Only the member's own file is ever written; a test fails otherwise. 2. Hours, time off and availability move from this browser to the file when a member joins a team, after they confirm. 3. Past entries are dropped at each write. 4. A refused push says which GitLab role is missing.
+
+### E4.4 The team's merge requests, people and projects
+
+- **AC:** 1. The sweep of [specification, section 3.2](specification.md#32-what-the-extension-reads-from-gitlab) stays within the budget of E0.5. 2. Team, Projects and the "Team" tab show what [UX](ux.md) says, including members without Balto. 3. An admin tracks a project from the popup.
+
+### E4.5 The next developer
+
+- **Files:** `src/core/choose_reviewers/**`, from the same commit
+- **AC:** 1. Its tests pass unchanged: deterministic, counting reviews assigned (rule 18). 2. Two browsers with the same data name the same person; a test runs the evaluator twice from two caches. 3. The author sees the suggestion with its reason; nothing is set without a click (decision N5). 4. UC-05 A1, A4, A10 and E1 pass as tests.
+
+### E4.6 Commitments, hand-offs and take-over
+
+- **AC:** 1. UC-07 A1, A3, E1, E2 and E3 pass, with commitments and "wrong person" in the member file and hand-offs counted from GitLab's own reviewer changes. 2. UC-06 A5 passes: a take-over is refused before the target is missed and while a commitment stands.
+
+### E4.7 The ladder for authors and admins
+
+- **AC:** 1. The author's browser offers to reassign at the target plus buffer, and at once after a missed commitment. 2. An admin's browser reports "Needs owner" and "reader out of date" once.
+
+**Exit:** the whole team uses it for two weeks beside the current Balto. A person compares who was named and when in both.
+
+## E5 Plans, agreement and insights
+
+**Size:** L · **Covers:** UC-22, UC-03, UC-13
+
+- **E5.1 Review plans.** Plans in the lead's file, answers in the partner's. The UC-22 tests of the same commit pass against files.
+- **E5.2 Working agreement.** Edit, preview against the last 30 days, publish as a commit, history from the commits. UC-03 E1 and E2 pass. A second admin who publishes at the same time is shown the newer version first.
+- **E5.3 Insights.** The 90-day history is read once per browser with visible progress. Percentiles from the same commit. A test fails when any screen or message shows one person's number to another (rule 3).
+- **E5.4 The full view's remaining screens,** as [UX, section 8](ux.md#8-x5-full-view).
+
+## E6 Release
+
+**Size:** M
+
+- **E6.1 Failure states.** Reader out of date, an unsupported GitLab version, a team space that cannot be read, a revoked permission: each shows the words of the UX specification and is covered by an end-to-end test.
+- **E6.2 Permissions and privacy review.** A person reads the manifest and the list of every request the extension can make.
+- **E6.3 Packaging.** As decision N6: the store listing, or the policy file for a forced install.
+- **E6.4 Documents.** The amendments of [specification, section 7](specification.md#7-rules-that-change) go into the constitution and AGENTS.md; UC-28 to UC-30 and the changed use cases go into `use-cases.md`; the architecture documents get the new containers. Decision N9 is taken: what happens to the server and the web app.
+
+## 3. Not in this plan
+
+- A phone, in any form.
+- Chat messages and any channel other than Chrome's notifications.
+- Firefox and Safari.
+- Marks on GitLab's MR list (decision N8).
+- The Phase 2 and 3 use cases (UC-11, UC-14 to UC-17). They are not built today either; they follow the same approach afterwards.
+- Removing or changing the Go server, the web app or the current extension.
+
+## 4. Status of the build
+
+**27 November 2026.** The person directing the work asked for it to be built: "implement extension-next". Phases E1 to E4 are in [`extension-next/`](../../extension-next/README.md), beside the server, which is unchanged (decision N1 stands: decide after real use). The exits of the phases are not passed: each asks for days of use on the team's real GitLab, which has not happened.
+
+### What runs
+
+| Phase | Built | Tested by |
+|---|---|---|
+| E1 Alone | Package, manifest, build; the core from commit 4978191 with its tests unchanged (154); the GitLab port over the reader of today's extension; sync with the cache; the evaluator; Setup, the popup and the icon | `src/core/**`, `src/gitlab/*.test.ts`, `src/engine/evaluate.test.ts`, `src/engine/service.test.ts`, `src/ui/popup/view.test.ts`, e2e "UC-28 and UC-30" |
+| E2 Reminders | The ladder; the dispatcher with the fresh read, working hours, time off, away, review session, daily cap, replace and withdraw; inbox; hours, time off and availability; the digest and the list before the weekend; Settings for notifications | `src/engine/service.test.ts` (dispatcher block), `src/architecture.test.ts` |
+| E3 Side panel and writes | The side panel and the full view (one bundle, two widths); the MR card with Commit to a time, Can't review, Snooze, Take it, Set as reviewer, Someone else, Reassign; the pill on the MR page; writes of the reviewer field through the guard, from a GitLab tab with its CSRF token, or with an access token | `src/engine/service.test.ts` (actions block), `src/content/*.test.ts`, `src/engine/http.test.ts`, e2e "UC-07 A1" and "UC-25, UC-05" |
+| E4 Team space | Finding spaces by topic; reading both closed files, only the changed blobs; roles from GitLab; creating the space (UC-29); the member file, only one's own; hours moving from the browser to the file on joining; the team's MRs, people and projects; the next developer, the same in every browser; commitments, wrong person, take-over after the target; the reassign offer to the author; tracked projects edited by admins | `src/teamspace/*.test.ts`, `src/engine/evaluate.test.ts` (team block), e2e "UC-29" |
+| Reminders and the icon (28 Nov) | Levels from the agreement (on time, due soon, late) on every clock; the "due soon" reminder; the icon red, glowing and pulsing when a watched MR is due soon or late; the system's sound by default; a review asked for while Chrome was closed is told when Balto next reads GitLab; a refused notification no longer stops the others; Settings says whether reminders reach the desktop now | `src/engine/reminders.test.ts`, e2e "X4" (Chrome's own notification API accepts the reminder and the icon frames) |
+| Agreement and Settings (28 Nov) | The working agreement as the app's S6 (UC-03): every value in sections, the limit per author with "Review before requesting more" on Home (A1), a response target per project (A2), the check before publishing (E1, E2), "Changes in this draft", the confirm step, and the history read from the commits of `team.json`; "My way of working" without a team; Settings for which notifications appear on the desktop, the system's sound, keep on screen, and the theme | `src/engine/agreement.test.ts`, e2e "UC-03" |
+
+`npm run verify` runs the package's typecheck, lint, 294 unit tests and 7 end-to-end tests in Chromium against the stub GitLab.
+
+### Where the build differs from this plan, and why
+
+1. **E0 was not run.** It needs the team's real GitLab. Both ways of E0.1 and E0.2 are built instead: reads go from the service worker with the session; writes go through a GitLab tab with the page's CSRF token, and Settings takes an access token for when the session is refused. If no GitLab tab is open, Balto opens one in the background for the write and closes it. E0 still decides which way stays.
+2. **The views are plain TypeScript, not the app's React screens behind a transport (E3.1).** Importing the app's screens needs the transport seam in `app/src/platform/api.ts`, a change to the web app, which section 1 keeps unchanged, and React in the package. The views use the app's tokens and the prototype's components instead. Decide at N1: if extension-next replaces the server, port the screens then.
+3. **The cache is `chrome.storage.local`, not IndexedDB.** It holds only open MRs; IndexedDB becomes worth it with the 90-day history of E5.
+4. **No parity fixture against the Go core (E1.2 AC3).** The TypeScript core's own tests pass unchanged; the comparison of three recorded MRs with the Go core is still to do.
+5. **Reviews assigned are counted from the team's open MRs** for the reviewer pick. A review whose MR was merged this week no longer counts for "this week". Every browser counts the same, so the pick stays the same in every browser (rule 18).
+6. **Not built yet:** review plans (UC-22) and Insights (UC-13), which are E5; the agreement's preview against the last 30 days, which needs the history of finished reviews (E5), and telling members what a new version changed (UC-03 step 3; the app does not tell them either); the team calendar grid (Days shows the member's own); the timeline bar on the card; "Hand back" (UC-10): the card says to re-request in GitLab's Reviewers list, until E0.2 AC3 records a request that works; "Track this project" in the popup (it is in Projects); review windows; the general sparring partner; a keyboard shortcut for the side panel.
+7. **"Due soon" is a new reminder moment**, asked for by the person directing the work on 28 November 2026 together with the red pulsing icon. It is not in `docs/workflow.md` or UC-09 yet: the proposed text is "When the last quarter of the response target begins (at most one hour), the holder gets one reminder, 'Review due in 1 h'. It counts against the daily cap. A commitment replaces it." It lives in the evaluator of extension-next, not in the core's ladder, so the server's ladder is unchanged.
+8. **Opening the side panel from a notification or the page** is tried and, when Chrome refuses it (risk S4), the MR opens in GitLab and its card waits in the side panel.
+
+### Next
+
+1. E0 on the team's GitLab, with `extension-next/dist` loaded unpacked: the session read, the session write through the tab, the token, the team space's permissions.
+2. Two developers use "Only my merge requests" for three days (the exit of E1), then a week of reminders (E2).
+3. The items of point 6, then E5 and E6.
