@@ -94,6 +94,67 @@
     }
   }
 
+  // extension-next/src/ui/icons.ts
+  var NS = "http://www.w3.org/2000/svg";
+  var PATHS = {
+    home: "M3 11l9-8 9 8M5 10v10h14V10",
+    inbox: "M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5",
+    calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+    more: "M5 12h.01M12 12h.01M19 12h.01",
+    external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+    panel: "M3 5h18v14H3zM15 5v14",
+    expand: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
+    down: "M6 9l6 6 6-6",
+    up: "M6 15l6-6 6 6",
+    right: "M9 6l6 6-6 6",
+    left: "M15 6l-6 6 6 6",
+    hide: "M3 3l18 18M10 6.200A9 9 0 0 1 12 6c5 0 8.5 4 9.5 6a13 13 0 0 1-2.5 3.300M6.5 7.600A13 13 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 3-.4 4.2-1M10 10a3 3 0 0 0 4 4",
+    eye: "M2.5 12c1-2 4.5-6 9.5-6s8.5 4 9.5 6c-1 2-4.5 6-9.5 6s-8.5-4-9.5-6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+    alarm: "M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9v4l2.5 2M4 5l3-3M20 5l-3-3",
+    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+    merge: "M6 6v12M6 8c0 5 4 6 9 6M17 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+    nobody: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6 1.5 0 2.8.3 4 .8M17 10.500a2.5 2.5 0 1 1 3.5 2.300c-.7.4-1 .9-1 1.700M19.5 18.500h.01",
+    pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+    half: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 7l5 2M12 12h8M12 17l5-2",
+    draft: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+    tray: "M12 3v9M8 8l4 4 4-4M4 14v6h16v-6M4 14h5l1 2h4l1-2h5",
+    flag: "M5 21V4M5 4h12l-2 4 2 4H5",
+    swap: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
+    check: "M5 12l5 5 9-10",
+    list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
+    cross: "M6 6l12 12M18 6L6 18",
+    people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 0 1 0 7.500M18 15c2.5.5 4 2.3 4 6",
+    folder: "M3 6h6l2 2h10v11H3z",
+    doc: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7",
+    gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
+    search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5",
+    undo: "M4 9h10a6 6 0 0 1 0 12h-4M4 9l4-4M4 9l4 4",
+    bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"
+  };
+  function icon(name, options = {}) {
+    const size = options.size ?? 16;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", name === "more" || name === "list" ? "2.6" : "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("class", `ic ic-${name}`);
+    if (name === "draft") svg.setAttribute("stroke-dasharray", "3 3.5");
+    if (options.label) {
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", options.label);
+    } else svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", PATHS[name]);
+    svg.append(path);
+    return svg;
+  }
+
   // extension-next/src/ui/dom.ts
   function h(tag, attrs = {}, ...children) {
     const el = document.createElement(tag);
@@ -109,6 +170,9 @@
       el.append(typeof child === "string" ? document.createTextNode(child) : child);
     }
     return el;
+  }
+  function iconButton(name, label, attrs = {}) {
+    return h("button", { type: "button", class: "icon", title: label, "aria-label": label, ...attrs }, icon(name));
   }
   var PALETTE = ["av1", "av2", "av3", "av4", "av5"];
   function avatar(person, size = "") {
@@ -128,6 +192,68 @@
   }
   var LEVEL_CHIP = { none: "none", ok: "ontime", soon: "half", late: "late" };
   var LEVEL_WORDS = { none: "", ok: "On time under the working agreement", soon: "Due soon: the response target is near", late: "Past the response target" };
+  var STATE_WORDS = {
+    draft: "Draft",
+    automated_checks: "Checks running",
+    needs_reviewer: "Needs reviewer",
+    waiting_for_review: "Waiting for review",
+    with_author: "With the author",
+    ready_to_merge: "Ready to merge",
+    merged: "Merged",
+    awaiting_verification: "Awaiting verification",
+    closed: "Closed"
+  };
+  function pill(tone, iconName, words, title) {
+    return h("span", { class: `pillx ${tone}`, title: title ?? null }, iconName ? icon(iconName, { size: 12 }) : null, words);
+  }
+  var STATE_PILL = {
+    waiting_for_review: ["primary", "eye"],
+    ready_to_merge: ["ok", "merge"],
+    needs_reviewer: ["warn", "nobody"],
+    with_author: ["neutral", "pencil"],
+    automated_checks: ["neutral", "half"],
+    draft: ["neutral", "draft"],
+    merged: ["neutral", "merge"],
+    closed: ["neutral", "cross"],
+    awaiting_verification: ["neutral", "check"]
+  };
+  function statePill(view) {
+    const state2 = view.draft ? "draft" : view.state;
+    const [tone, iconName] = STATE_PILL[state2] ?? ["neutral", "eye"];
+    return pill(tone, iconName, STATE_WORDS[state2] ?? state2);
+  }
+  function movePill(view, me) {
+    if (view.state === "automated_checks" || view.draft) return null;
+    if (view.onMe) return pill("solid", null, "Your move");
+    const who = holderWords(view, me);
+    const first = view.holders[0];
+    return h("span", { class: "pillx neutral" }, first && who !== "Nobody" ? avatar(first, "xs") : null, who);
+  }
+  function clockPill(view) {
+    const tone = view.level === "late" ? "late" : view.level === "soon" ? "warn" : "ok";
+    if (view.commitment) return pill(view.level === "ok" ? "primary" : tone, "flag", `by ${timeOfDay(view.commitment)}`, LEVEL_WORDS[view.level]);
+    if (view.clock.kind === "left") return pill(tone, "clock", `${duration(view.clock.minutes)} left`, LEVEL_WORDS[view.level]);
+    if (view.clock.kind === "late") return pill("late", "alarm", `${duration(view.clock.minutes)} late`, LEVEL_WORDS[view.level]);
+    return null;
+  }
+  function gitlabLink(url, attrs, open, ...children) {
+    return h(
+      "a",
+      {
+        href: url,
+        target: "_blank",
+        rel: "noreferrer",
+        ...attrs,
+        onclick: (event) => {
+          const e = event;
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          open(url);
+        }
+      },
+      ...children
+    );
+  }
   function holderWords(view, me) {
     if (view.holderKind === "nobody" || view.state === "needs_reviewer") return "Nobody";
     if (view.holderKind === "automation") return "Pipeline";
@@ -138,24 +264,27 @@
   function metaLine(view) {
     return [view.author.name.split(" ")[0], view.projectPath, view.ticket].filter(Boolean).join(" \xB7 ");
   }
-  function mrRow(view, options) {
-    const who = view.role === "reviewer" ? view.author : view.holders[0] ?? null;
-    return h(
-      "div",
-      { class: `row lvl-${view.level}`, role: "listitem" },
-      avatar(view.state === "needs_reviewer" ? null : who),
-      h(
-        "div",
-        { class: "rowtext" },
-        h("button", { class: "link rowlink", style: "text-decoration:none;color:inherit;text-align:left", onclick: options.onOpen }, h("span", { class: "rowtitle" }, h("b", {}, `!${view.iid} `), view.title)),
-        h("span", { class: "small muted" }, options.showHolder ? `${holderWords(view, options.me)} \xB7 ${view.projectPath}` : metaLine(view)),
-        h("span", { class: "rowfoot" }, chip(view), view.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, "\u2713") : view.pipeline === "failed" ? h("span", { class: "pipe", style: "color:var(--color-late-text)", title: "Pipeline failed" }, "\u2715") : null, view.urgent ? h("i", { class: "flag" }, "urgent") : null),
-        options.action ? h("span", { class: "rowact" }, options.action) : null
-      )
-    );
-  }
   function mount(root2, ...children) {
+    const scrolls = /* @__PURE__ */ new Map();
+    for (const el of root2.querySelectorAll("[data-scroll]")) scrolls.set(el.dataset.scroll ?? "", el.scrollTop);
+    const active = root2.ownerDocument.activeElement;
+    const fid = active instanceof HTMLElement && root2.contains(active) ? active.dataset.fid ?? null : null;
+    const caret = active instanceof HTMLInputElement && fid ? [active.selectionStart, active.selectionEnd] : null;
     root2.replaceChildren(...children.filter((c) => c !== null));
+    for (const el of root2.querySelectorAll("[data-scroll]")) {
+      const top = scrolls.get(el.dataset.scroll ?? "");
+      if (top) el.scrollTop = top;
+    }
+    if (!fid) return;
+    const next = Array.from(root2.querySelectorAll("[data-fid]")).find((el) => el.dataset.fid === fid);
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    if (caret && next instanceof HTMLInputElement) {
+      try {
+        next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+      } catch {
+      }
+    }
   }
   function append(el, ...children) {
     for (const c of children) if (c !== null && c !== void 0 && c !== false) el.append(c);
@@ -166,15 +295,98 @@
     else document.documentElement.dataset.theme = theme;
   }
 
+  // extension-next/src/ui/menu.ts
+  function menuView(id, items, a) {
+    let n = 0;
+    const entries = items.map((item) => {
+      if (item === "sep") return h("div", { class: "menusep", role: "separator" });
+      if ("heading" in item) return h("div", { class: "menuhead", role: "presentation" }, item.heading);
+      const fid = `${id}:m${n}`;
+      n += 1;
+      if ("href" in item) {
+        return gitlabLink(
+          item.href,
+          { class: "menuitem", role: "menuitem", tabindex: "-1", "data-fid": fid },
+          (url) => {
+            a.close();
+            a.open(url);
+          },
+          h("span", { class: "grow" }, item.label),
+          icon("external", { size: 12 })
+        );
+      }
+      return h(
+        "button",
+        {
+          type: "button",
+          class: "menuitem",
+          role: "menuitem",
+          tabindex: "-1",
+          "data-fid": fid,
+          onclick: () => {
+            a.close();
+            item.run();
+          }
+        },
+        item.label
+      );
+    });
+    return h(
+      "div",
+      {
+        class: "menu",
+        role: "menu",
+        "data-menu": id,
+        onkeydown: (event) => {
+          const e = event;
+          const menu = e.currentTarget;
+          const all = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+          const at = all.indexOf(menu.ownerDocument.activeElement);
+          const go = (index) => all[(index + all.length) % all.length]?.focus();
+          if (e.key === "ArrowDown") go(at + 1);
+          else if (e.key === "ArrowUp") go(at - 1);
+          else if (e.key === "Home") go(0);
+          else if (e.key === "End") go(all.length - 1);
+          else if (e.key === "Escape" || e.key === "Tab") {
+            const button = Array.from(menu.ownerDocument.querySelectorAll("[data-menu-button]")).find((b) => b.dataset.menuButton === id);
+            a.close();
+            Array.from(menu.ownerDocument.querySelectorAll("[data-menu-button]")).find((b) => b.dataset.menuButton === id)?.focus();
+            void button;
+            if (e.key === "Tab") return;
+          } else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      ...entries
+    );
+  }
+  function focusMenu(root2, id) {
+    Array.from(root2.querySelectorAll("[data-menu]")).find((m) => m.dataset.menu === id)?.querySelector('[role="menuitem"]')?.focus();
+  }
+
+  // extension-next/src/gitlab/links.ts
+  function mrRootOf(url) {
+    const match = /^(.*\/-\/merge_requests\/\d+)(?:[/?#].*)?$/.exec(url);
+    return match ? match[1] : null;
+  }
+  function sameMr(tabUrl, link) {
+    const root2 = mrRootOf(link);
+    return root2 !== null && tabUrl !== void 0 && mrRootOf(tabUrl) === root2;
+  }
+
   // extension-next/src/ui/transport.ts
   async function send(message) {
     return await chrome.runtime.sendMessage(message);
   }
   async function openInGitLab(url) {
-    const existing = await chrome.tabs.query({ url: `${url.split("#")[0]}*` }).catch(() => []);
-    const tab = existing[0];
+    const root2 = mrRootOf(url);
+    const target = url.split("#")[0] ?? url;
+    const tabs = await chrome.tabs.query({ url: `${root2 ?? target}*` }).catch(() => []);
+    const tab = tabs.find((t) => root2 ? sameMr(t.url, url) : (t.url ?? "").split(/[?#]/)[0] === target);
     if (tab?.id !== void 0) {
-      await chrome.tabs.update(tab.id, { active: true });
+      const shown = (tab.url ?? "").split(/[?#]/)[0]?.replace(/\/+$/, "");
+      await chrome.tabs.update(tab.id, shown === target ? { active: true } : { active: true, url });
       if (tab.windowId !== void 0) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => void 0);
       return;
     }
@@ -201,6 +413,105 @@
     }
   }
 
+  // extension-next/src/ui/row.ts
+  var rowId = (list, key) => `${list}|${key}`;
+  function nextAction(v, ctx, a, id, long = false) {
+    const next = v.suggestion ? firstName(v.suggestion.name) : null;
+    const cls = `btn sm primary${long ? " full" : ""}`;
+    if (v.actions.includes("review")) return gitlabLink(v.links.changes, { class: `${cls} gitlab-mark`, "data-fid": `${id}:next` }, a.open, long ? "Review in GitLab" : "Review");
+    if (v.actions.includes("answer")) return gitlabLink(v.links.overview, { class: `${cls} gitlab-mark`, "data-fid": `${id}:next` }, a.open, long ? "Answer the review in GitLab" : "Answer");
+    if (v.actions.includes("take")) return h("button", { class: `${cls} gitlab-mark`, "data-fid": `${id}:next`, disabled: ctx.busy, onclick: () => a.act({ type: "act", act: "take", key: v.key, username: ctx.me }, `You are the reviewer of !${v.iid} in GitLab now`) }, long ? "Take it in GitLab" : "Take it");
+    if (v.actions.includes("set_reviewer") && v.suggestion) {
+      const who = v.suggestion.username;
+      return h("button", { class: `${cls} gitlab-mark`, "data-fid": `${id}:next`, disabled: ctx.busy, onclick: () => a.act({ type: "act", act: "set_reviewer", key: v.key, username: who }, `${next} is the reviewer of !${v.iid} in GitLab now`) }, long ? `Set ${next} as reviewer in GitLab` : `Set ${next} as reviewer`);
+    }
+    if (v.actions.includes("reassign")) return h("button", { class: `${cls} gitlab-mark`, "data-fid": `${id}:next`, disabled: ctx.busy, onclick: () => a.inSidePanel ? a.inSidePanel(v.key) : a.sheet(v.key, "reassign") }, next ? `Reassign to ${next}\u2026` : "Reassign\u2026");
+    return null;
+  }
+  function menuItems(v, ctx, a) {
+    const items = [{ heading: "In GitLab" }, { label: "Overview", href: v.links.overview }, { label: "Changes", href: v.links.changes }];
+    if (v.links.pipeline) items.push({ label: "Pipeline", href: v.links.pipeline });
+    if (v.links.ticket && v.ticket) items.push({ label: `${v.ticket} in Jira`, href: v.links.ticket });
+    items.push({ label: `${v.projectPath}: all MRs`, href: v.links.projectMrs });
+    items.push("sep", { label: "Copy link", run: () => a.copy(v.links.overview, "Copied the link") }, { label: "Copy reference", run: () => a.copy(`${v.projectPath}!${v.iid}`, "Copied the reference") });
+    const own = [];
+    const sheet = (name) => () => a.inSidePanel ? a.inSidePanel(v.key) : a.sheet(v.key, name);
+    if (v.actions.includes("commit")) own.push({ label: "Commit to a time\u2026", run: sheet("commit") });
+    if (v.actions.includes("cant_review")) own.push({ label: "Can't review\u2026", run: sheet("cant") });
+    if (v.actions.includes("reassign")) own.push({ label: "Reassign\u2026", run: sheet("reassign") });
+    if (v.actions.includes("set_reviewer") && ctx.team) own.push({ label: "Choose the reviewer\u2026", run: sheet("someone") });
+    if (v.actions.includes("snooze")) {
+      if (v.snoozedUntil) own.push({ label: "Wake now", run: () => a.snooze(v, null) });
+      else if (ctx.snoozeUntil) own.push({ label: `Snooze until ${dayAndTime(ctx.snoozeUntil)}`, run: () => a.snooze(v, ctx.snoozeUntil) });
+    }
+    if (v.actions.includes("dismiss")) own.push({ label: "Dismiss", run: () => a.dismiss(v) });
+    if (v.actions.includes("restore")) own.push({ label: "Restore", run: () => a.restore(v) });
+    if (own.length > 0) items.push("sep", ...own);
+    return items;
+  }
+  function details(v, ctx, a, id) {
+    const next = v.suggestion;
+    const why = v.state === "needs_reviewer" ? next ? `${firstName(next.name)} is next: ${next.today} ${next.today === 1 ? "review" : "reviews"} today, ${next.week} this week.` : "Nobody holds it." : v.state === "with_author" && v.role === "author" ? "When you are done, re-request the review in GitLab's Reviewers list." : v.actions.includes("reassign") ? `${holderWords(v, ctx.me)} ${v.holders.length > 1 ? "have" : "has"} not answered. You can reassign the review.` : null;
+    const holder = v.onMe ? "You hold it" : `${holderWords(v, ctx.me)} ${v.holders.length > 1 ? "hold" : "holds"} it`;
+    const second = [];
+    if (v.actions.includes("commit")) second.push(h("button", { class: "btn sm", "data-fid": `${id}:commit`, onclick: () => a.sheet(v.key, "commit") }, "Commit to a time"));
+    if (v.actions.includes("cant_review")) second.push(h("button", { class: "btn sm", "data-fid": `${id}:cant`, onclick: () => a.sheet(v.key, "cant") }, "Can't review"));
+    if (v.actions.includes("reassign")) second.push(h("button", { class: "btn sm", "data-fid": `${id}:choose`, onclick: () => a.sheet(v.key, "reassign") }, "Choose who reviews"));
+    if (v.actions.includes("set_reviewer") && ctx.team) second.push(h("button", { class: "btn sm", "data-fid": `${id}:someone`, onclick: () => a.sheet(v.key, "someone") }, "Someone else"));
+    const hide = [];
+    if (v.actions.includes("snooze") && !v.snoozedUntil && ctx.snoozeUntil) hide.push(h("button", { class: "link", "data-fid": `${id}:snooze`, onclick: () => a.snooze(v, ctx.snoozeUntil) }, `Snooze until ${dayAndTime(ctx.snoozeUntil)}`));
+    if (v.actions.includes("dismiss")) hide.push(h("button", { class: "link", "data-fid": `${id}:dismiss2`, onclick: () => a.dismiss(v) }, "Dismiss"));
+    const shortcut = (label, url, part) => url ? gitlabLink(url, { class: "link", "data-fid": `${id}:l-${part}` }, a.open, label) : null;
+    const facts = [v.heldMinutes > 0 ? `Held for ${duration(v.heldMinutes)} of working time` : null, `Round ${v.round}`, `changed in GitLab ${ago(v.readAt, ctx.now)}`].filter(Boolean).join(" \xB7 ");
+    const long = nextAction(v, ctx, a, `${id}:d`, true);
+    return h(
+      "div",
+      { class: "rowdetails", role: "group", "aria-label": `Details of !${v.iid}` },
+      h("p", { class: "dline" }, h("b", {}, holder), h("span", { class: "muted" }, ` \xB7 ${STATE_WORDS[v.state] ?? v.state}`), v.urgent ? h("i", { class: "flag" }, "urgent") : null),
+      why ? h("p", { class: "small" }, why) : null,
+      long && (v.actions.includes("take") || v.actions.includes("set_reviewer")) ? long : null,
+      second.length > 0 ? h("div", { class: "btnrow" }, ...second) : null,
+      h("p", { class: "small shortcuts" }, h("span", { class: "muted gitlab-mark" }, "In GitLab"), shortcut("Overview", v.links.overview, "overview"), shortcut("Changes", v.links.changes, "changes"), shortcut("Pipeline", v.links.pipeline, "pipeline"), v.ticket ? shortcut(v.ticket, v.links.ticket, "ticket") : null),
+      hide.length > 0 ? h("p", { class: "small shortcuts" }, ...hide) : null,
+      h("p", { class: "small muted" }, `${metaLine(v)} \xB7 ${facts}.`)
+    );
+  }
+  function mrRow(v, ctx, a, options) {
+    const id = rowId(options.list, v.key);
+    const who = v.role === "reviewer" ? v.author : v.holders[0] ?? null;
+    const open = options.variant !== "popup" && ctx.openKey === v.key;
+    const menuOpen = ctx.menu === id;
+    const title = gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `${id}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title);
+    const pipeline = v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab", "data-fid": `${id}:pipe` }, a.open, icon("cross", { size: 12 }), "Pipeline") : v.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, icon("check", { size: 12, label: "Pipeline passed" })) : null;
+    const foot = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
+    foot.push(pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
+    const bar = h(
+      "span",
+      { class: "rowbar" },
+      nextAction(v, ctx, a, id),
+      h("span", { class: "grow" }),
+      options.variant !== "popup" ? iconButton(open ? "up" : "down", open ? `Hide the details of !${v.iid}` : `Details of !${v.iid}`, { "aria-expanded": String(open), "data-fid": `${id}:details`, onclick: () => a.toggle(v.key) }) : null,
+      iconButton("more", `More for !${v.iid}`, { "aria-haspopup": "menu", "aria-expanded": String(menuOpen), "data-fid": `${id}:more`, "data-menu-button": id, onclick: () => a.menu(menuOpen ? null : id) }),
+      v.actions.includes("dismiss") ? iconButton("hide", "Dismiss: hide from my lists", { class: "icon quiet", "data-fid": `${id}:dismiss`, onclick: () => a.dismiss(v) }) : null
+    );
+    return h(
+      "div",
+      { class: `row lvl-${v.level} ${open ? "open" : ""} ${options.dim ? "dimrow" : ""} ${options.variant}`, role: "listitem", "data-row": v.key, "data-rowid": id },
+      avatar(v.state === "needs_reviewer" ? null : who),
+      h(
+        "div",
+        { class: "rowtext" },
+        options.header ?? null,
+        title,
+        h("span", { class: "small muted" }, options.showHolder ? `${holderWords(v, ctx.me)} \xB7 ${v.projectPath}` : metaLine(v)),
+        h("div", { class: "rowline" }, h("span", { class: "rowfoot" }, ...foot), bar),
+        menuOpen ? menuView(id, menuItems(v, ctx, a), { open: a.open, close: () => a.menu(null) }) : null,
+        options.footer ?? null,
+        open ? details(v, ctx, a, id) : null
+      )
+    );
+  }
+
   // extension-next/src/ui/popup/view.ts
   var MAX_WAITING = 5;
   var MAX_MINE = 3;
@@ -212,8 +523,9 @@
       h("span", { class: "name" }, "Balto"),
       s.space ? h("span", { class: "team" }, `\xB7 ${s.space.name}`) : s.mode === "alone" ? h("span", { class: "team" }, "\xB7 My merge requests") : null,
       h("span", { class: "grow" }),
-      s.setup === "ready" ? h("button", { class: "icon", title: "Open the side panel", "aria-label": "Open the side panel", onclick: () => a.openSidePanel() }, "\u25A3") : null,
-      s.setup === "ready" ? h("button", { class: "icon", title: "Open the full view", "aria-label": "Open the full view", onclick: () => a.openFullView() }, "\u2922") : null
+      s.setup === "ready" && s.links ? gitlabLink(s.links.myMrs, { class: "icon", title: "My merge requests in GitLab", "aria-label": "My merge requests in GitLab" }, a.row.open, icon("external")) : null,
+      s.setup === "ready" ? iconButton("panel", "Open the side panel", { onclick: () => a.openSidePanel() }) : null,
+      s.setup === "ready" ? iconButton("expand", "Open the full view", { onclick: () => a.openFullView() }) : null
     );
   }
   function step(n) {
@@ -280,9 +592,11 @@
     const me = s.me?.username ?? "";
     const body = h("div", { class: `body ${s.unreachableSince ? "" : ""}` });
     append(body, ...banners(s));
-    const list = (views, max, action) => h("div", { class: `card ${s.unreachableSince ? "dim" : ""}`, role: "list" }, ...views.slice(0, max).map((v) => mrRow(v, { me, onOpen: () => a.openMr(v), action: action?.(v) ?? null, showHolder: v.role === "author" })));
+    const ctx = { me, now: s.now, team: s.mode === "team", busy: st.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: null, menu: st.menu, onTabKey: null };
+    const list = (name, views, max) => h("div", { class: `card ${s.unreachableSince ? "dim" : ""}`, role: "list", "aria-label": name }, ...views.slice(0, max).map((v) => mrRow(v, ctx, a.row, { list: name, variant: "popup", showHolder: v.role === "author" })));
+    if (st.justSetUp && s.iconOpens === "panel") append(body, h("p", { class: "banner going", role: "status" }, h("b", {}, "Balto is ready. "), "From now on the icon opens the side panel. ", h("button", { class: "link", onclick: () => a.openSidePanel() }, "Open the side panel")));
     append(body, h("div", { class: "sect" }, h("h2", {}, "Waiting on me"), h("span", { class: "count" }, String(s.waiting.length))));
-    if (s.waiting.length > 0) append(body, list(s.waiting, MAX_WAITING));
+    if (s.waiting.length > 0) append(body, list("Waiting on me", s.waiting, MAX_WAITING));
     else {
       append(body, h("p", { class: "banner" }, "Nothing is waiting on you."));
       if (s.needsReviewer.length > 0) append(body, h("p", { class: "small", style: "margin-top:6px" }, `${s.needsReviewer.length} ${s.needsReviewer.length === 1 ? "MR needs" : "MRs need"} a reviewer \xB7 `, h("button", { class: "link", onclick: () => a.openSidePanel("team") }, "Open")));
@@ -291,17 +605,11 @@
     const mineShown = mine.length > 0 ? mine : s.mine;
     if (mineShown.length > 0) {
       append(body, h("div", { class: "sect" }, h("h2", {}, "My MRs"), h("span", { class: "count" }, String(s.mine.length))));
-      append(
-        body,
-        list(
-          mineShown,
-          MAX_MINE,
-          (v) => v.suggestion && (v.actions.includes("set_reviewer") || v.actions.includes("reassign")) ? h("button", { class: "btn sm gitlab-mark", onclick: () => a.setReviewer(v, v.suggestion?.username ?? ""), disabled: st.busy !== null }, `${v.actions.includes("reassign") ? "Reassign to" : "Set"} ${firstName(v.suggestion.name)}${v.actions.includes("reassign") ? "" : " as reviewer"}`) : null
-        )
-      );
+      append(body, list("My MRs", mineShown, MAX_MINE));
     }
     const more = Math.max(0, s.waiting.length - MAX_WAITING) + Math.max(0, mineShown.length - MAX_MINE);
-    if (more > 0) append(body, h("p", { class: "small", style: "margin-top:8px" }, `${more} more \xB7 `, h("button", { class: "link", onclick: () => a.openSidePanel() }, "Open in the side panel")));
+    const hidden = [more > 0 ? `${more} more` : null, s.snoozed.length > 0 ? `${s.snoozed.length} snoozed` : null, s.dismissed.length > 0 ? `${s.dismissed.length} dismissed` : null].filter(Boolean);
+    if (hidden.length > 0) append(body, h("p", { class: "small", style: "margin-top:8px" }, `${hidden.join(" \xB7 ")} \xB7 `, h("button", { class: "link", onclick: () => a.openSidePanel() }, "Open in the side panel")));
     if (st.error) append(body, h("p", { class: "error", role: "alert" }, st.error));
     if (st.toast) append(body, h("p", { class: "toast", role: "status" }, st.toast));
     return body;
@@ -342,13 +650,14 @@
   // extension-next/src/ui/popup/popup.ts
   var root = document.getElementById("root");
   var snapshot = null;
-  var state = { detected: null, denied: false, greeted: false, busy: null, error: null, toast: null };
+  var state = { detected: null, denied: false, greeted: false, busy: null, error: null, toast: null, menu: null, justSetUp: false };
   var draw = () => {
     applyTheme(snapshot?.theme);
     renderPopup(root, snapshot, state, actions);
   };
   async function run(busy, work, toast) {
     state.busy = busy;
+    state.menu = null;
     state.error = null;
     state.toast = null;
     draw();
@@ -388,11 +697,26 @@
       state.greeted = true;
       draw();
     },
-    chooseAlone: () => void run("Reading your merge requests\u2026", () => send({ type: "setup:alone" }), "Showing only your merge requests"),
-    chooseSpace: (path) => void run(`Reading ${path}\u2026`, () => send({ type: "setup:space", path }), "You are in your team"),
+    chooseAlone: () => void run("Reading your merge requests\u2026", () => send({ type: "setup:alone" }), "Showing only your merge requests").then((ok) => (state.justSetUp = ok, draw())),
+    chooseSpace: (path) => void run(`Reading ${path}\u2026`, () => send({ type: "setup:space", path }), "You are in your team").then((ok) => (state.justSetUp = ok, draw())),
     setUpSpace: () => void openFullView("space").then(() => window.close()),
-    openMr: (view) => void openInGitLab(view.webUrl).then(() => window.close()),
-    setReviewer: (view, username) => void run("Setting the reviewer in GitLab\u2026", () => send({ type: "act", act: view.actions.includes("reassign") ? "reassign" : "set_reviewer", key: view.key, username }), "Set in GitLab"),
+    row: {
+      open: (url) => void openInGitLab(url).then(() => window.close()),
+      toggle: () => void 0,
+      menu(id) {
+        state.menu = id;
+        draw();
+        if (id) focusMenu(root, id);
+      },
+      act: (message, said) => void run("Asking GitLab\u2026", () => send(message), said),
+      // The popup holds no sheet: what needs one continues in the side panel, on that MR.
+      sheet: (key) => void showInSidePanel(key),
+      inSidePanel: (key) => void showInSidePanel(key),
+      dismiss: (view) => void run(null, () => send({ type: "act", act: "dismiss", key: view.key }), view.onMe && view.role === "reviewer" ? `!${view.iid} is dismissed. You are still its reviewer in GitLab.` : `!${view.iid} is dismissed. Restore it in the side panel.`),
+      restore: (view) => void run(null, () => send({ type: "act", act: "restore", key: view.key }), "Back in your list"),
+      snooze: (view, until) => void run(null, () => send({ type: "act", act: "snooze", key: view.key, until }), until ? `Hidden until ${dayAndTime(until)}` : "Back in your list"),
+      copy: (text, said) => void navigator.clipboard.writeText(text).then(() => (state.toast = said, state.menu = null, draw()), () => (state.error = "Chrome did not allow copying.", draw()))
+    },
     openSidePanel: (tab) => void (async () => {
       if (tab) await send({ type: "focus", key: null });
       if (await openSidePanel()) window.close();
@@ -402,6 +726,16 @@
     refresh: () => void run(null, () => send({ type: "refresh" })),
     setAvailability: (value) => void run(null, () => send({ type: "availability", availability: { state: value, until: null } }), snapshot?.mode === "team" ? "Saved for your team" : void 0)
   };
+  async function showInSidePanel(key) {
+    await send({ type: "focus", key });
+    if (await openSidePanel()) window.close();
+    else await openFullView("home");
+  }
+  document.addEventListener("click", (event) => {
+    if (!state.menu || event.target.closest?.('[role="menu"], [data-menu-button]')) return;
+    state.menu = null;
+    draw();
+  });
   async function start() {
     draw();
     const answer = await send({ type: "snapshot" });

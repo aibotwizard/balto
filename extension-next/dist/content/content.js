@@ -143,6 +143,7 @@
   function pillText(input2) {
     const v = input2.view;
     if (!v) return null;
+    if (v.dismissedAt) return { text: `Dismissed \xB7 ${v.onMe ? "you hold it" : v.holders.length > 0 && v.state !== "needs_reviewer" ? `${v.holders.map((p) => firstName(p.name)).join(", ")} ${v.holders.length > 1 ? "hold" : "holds"} it` : "nobody holds it"}`, late: false };
     if (v.draft || v.state === "draft") return { text: "Draft \xB7 no clock", late: false };
     if (v.state === "automated_checks") return { text: "Pipeline holds it", late: false };
     if (v.state === "needs_reviewer") return { text: `Nobody holds it \xB7 ${v.role === "author" ? "Set one" : v.actions.includes("take") ? "Take it" : "needs a reviewer"}`, late: false };
@@ -208,7 +209,8 @@ button:focus-visible { outline: 2px solid #4F46E5; outline-offset: 2px; }
       return b;
     };
     if (!state2.open) {
-      const pill = button(`pill ${words.late || input2.view?.level === "late" ? "late" : input2.view?.level === "soon" ? "soon" : ""}`, "", () => (state2.open = true, redraw2()));
+      const calm = Boolean(input2.view?.dismissedAt);
+      const pill = button(`pill ${calm ? "" : words.late || input2.view?.level === "late" ? "late" : input2.view?.level === "soon" ? "soon" : ""}`, "", () => (state2.open = true, redraw2()));
       const mark2 = document.createElement("span");
       mark2.className = "mark";
       mark2.setAttribute("aria-hidden", "true");
@@ -245,6 +247,16 @@ button:focus-visible { outline: 2px solid #4F46E5; outline-offset: 2px; }
       state2.message = error ?? "Done in GitLab. Reload the page to see it in GitLab's Reviewers.";
       redraw2();
     };
+    const hide = (act) => async () => {
+      state2.busy = true;
+      state2.message = null;
+      redraw2();
+      const error = await actions.hide(act);
+      state2.busy = false;
+      state2.message = error;
+      redraw2();
+    };
+    if (v.actions.includes("restore")) body.append(button("btn primary", "Restore", hide("restore"), state2.busy));
     const next = v.suggestion;
     if (next && v.actions.includes("set_reviewer")) {
       const why = document.createElement("p");
@@ -269,6 +281,7 @@ button:focus-visible { outline: 2px solid #4F46E5; outline-offset: 2px; }
       if (state2.message.startsWith("Done")) body.append(button("btn", "Reload the page", actions.reload));
     }
     body.append(button("link", "Open in the side panel", actions.openSidePanel));
+    if (v.actions.includes("dismiss")) body.append(button("link", "Dismiss: hide from my lists", hide("dismiss"), state2.busy));
     card.append(head, body);
     dock.append(card);
   }
@@ -286,6 +299,12 @@ button:focus-visible { outline: 2px solid #4F46E5; outline-offset: 2px; }
       const answer = await chrome.runtime.sendMessage({ type: "act", act, key: input.view.key, username });
       await refresh();
       return answer.ok ? null : answer.error ?? "GitLab did not accept this.";
+    },
+    async hide(act) {
+      if (!input.view) return "Balto does not know this MR.";
+      const answer = await chrome.runtime.sendMessage({ type: "act", act, key: input.view.key });
+      await refresh();
+      return answer.ok ? null : answer.error ?? "Balto could not do this.";
     },
     openSidePanel() {
       if (input.view) void chrome.runtime.sendMessage({ type: "page:sidepanel", key: input.view.key });

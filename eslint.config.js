@@ -31,7 +31,16 @@ module.exports = tseslint.config(
   {
     files: ['extension-next/src/**/*.ts'],
     ignores: ['extension-next/src/gitlab/**', 'extension-next/src/**/*.test.ts'],
-    rules: { 'no-restricted-syntax': ['error', { selector: "Literal[value=/^\\/api\\/v4/]", message: 'Only src/gitlab/ holds a GitLab path.' }, { selector: "TemplateElement[value.raw=/^\\/api\\/v4/]", message: 'Only src/gitlab/ holds a GitLab path.' }] },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: "Literal[value=/^\\/api\\/v4/]", message: 'Only src/gitlab/ holds a GitLab path.' },
+        { selector: "TemplateElement[value.raw=/^\\/api\\/v4/]", message: 'Only src/gitlab/ holds a GitLab path.' },
+        // The addresses of GitLab's pages are built in src/gitlab/links.ts (plan E4b.2).
+        { selector: "Literal[value=/\\/-\\/|\\/diffs|\\/pipelines|\\/dashboard\\//]", message: 'Only src/gitlab/ builds the address of a GitLab page.' },
+        { selector: "TemplateElement[value.raw=/\\/-\\/|\\/diffs|\\/pipelines|\\/dashboard\\//]", message: 'Only src/gitlab/ builds the address of a GitLab page.' },
+      ],
+    },
   },
   {
     files: ['app/src/design_system/**/*.{ts,tsx}'],

@@ -24,6 +24,12 @@ const redraw = () =>
       await refresh();
       return answer.ok ? null : (answer.error ?? 'GitLab did not accept this.');
     },
+    async hide(act) {
+      if (!input.view) return 'Balto does not know this MR.';
+      const answer = (await chrome.runtime.sendMessage({ type: 'act', act, key: input.view.key })) as { ok: boolean; error?: string };
+      await refresh();
+      return answer.ok ? null : (answer.error ?? 'Balto could not do this.');
+    },
     openSidePanel() {
       if (input.view) void chrome.runtime.sendMessage({ type: 'page:sidepanel', key: input.view.key });
     },

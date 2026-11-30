@@ -6,7 +6,9 @@ import { ALERT_FRAME_COUNT, iconPaths } from './badge';
 import type { ChromeApi } from './chrome';
 import { NOTE_PREFIX, noteButtons } from './dispatcher';
 import { createHttp } from './http';
+import { sameMr } from '../gitlab/links';
 import { boardOf } from './board';
+import { allViews } from './model';
 import { handle, refreshSurfaces, registerContentScript, type Message } from './service';
 import { load } from './store';
 import { syncMine, syncTeam, type Deps } from './sync';
@@ -49,7 +51,6 @@ const ALARMS = { mine: 2, team: 5, dispatch: 1 } as const;
 
 async function start(): Promise<void> {
   await api.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
-  await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
   // Created once: re-creating an alarm on every wake would postpone it for ever.
   for (const [name, minutes] of Object.entries(ALARMS)) if (!(await chrome.alarms.get(name))) await api.alarms.create(name, { periodInMinutes: minutes, delayInMinutes: 0.1 });
   const stored = await load(api);
@@ -69,10 +70,11 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 const PAGE_MESSAGES = new Set(['page:mr', 'page:view', 'page:sidepanel', 'act']);
-const PAGE_ACTS = new Set(['set_reviewer', 'take', 'reassign']);
+const PAGE_ACTS = new Set(['set_reviewer', 'take', 'reassign', 'dismiss', 'restore']);
 
 async function openMr(url: string): Promise<number | undefined> {
-  const [tab] = await chrome.tabs.query({ url: `${url.split('#')[0]}*` });
+  // One tab per MR: the tab that shows it, on whatever part, comes forward.
+  const tab = (await chrome.tabs.query({ url: `${url.split('#')[0]}*` })).find((t) => sameMr(t.url, url));
   if (tab?.id !== undefined) {
     await chrome.tabs.update(tab.id, { active: true });
     if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
@@ -85,7 +87,7 @@ async function fromPage(message: { type: string; key?: string; act?: string }, t
   if (message.type === 'page:view') {
     const stored = await load(api);
     const board = boardOf(stored, deps.now());
-    const view = [...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team].find((v) => v.key === message.key) ?? null;
+    const view = allViews(board).find((v) => v.key === message.key) ?? null;
     return { view, me: stored.settings.me?.username ?? '', mode: stored.settings.mode, tracked: view !== null };
   }
   if (message.type === 'page:sidepanel') {
@@ -156,6 +158,7 @@ chrome.notifications.onButtonClicked.addListener((id, index) => {
         if (answer.ok) return;
       }
     }
+    // "Choose" and "Choose someone" open the list of people who can take the review.
     const sheet = does === 'commit' ? 'commit' : does === 'cant_review' ? 'cant' : does === 'choose' ? 'someone' : null;
     await api.storage.local.set({ focus: { key: mr, sheet } });
     const windowId = url ? await openMr(url) : undefined;

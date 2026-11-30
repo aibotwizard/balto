@@ -1,28 +1,13 @@
 "use strict";
 (() => {
-  // extension-next/src/ui/transport.ts
-  async function send(message) {
-    return await chrome.runtime.sendMessage(message);
+  // extension-next/src/gitlab/links.ts
+  function mrRootOf(url) {
+    const match = /^(.*\/-\/merge_requests\/\d+)(?:[/?#].*)?$/.exec(url);
+    return match ? match[1] : null;
   }
-  async function openInGitLab(url) {
-    const existing = await chrome.tabs.query({ url: `${url.split("#")[0]}*` }).catch(() => []);
-    const tab = existing[0];
-    if (tab?.id !== void 0) {
-      await chrome.tabs.update(tab.id, { active: true });
-      if (tab.windowId !== void 0) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => void 0);
-      return;
-    }
-    await chrome.tabs.create({ url });
-  }
-  async function openFullView(screen2 = "home") {
-    const url = chrome.runtime.getURL(`ui/app.html?view=full#${screen2}`);
-    const existing = await chrome.tabs.query({ url: chrome.runtime.getURL("ui/app.html*") }).catch(() => []);
-    const tab = existing.find((t) => t.url?.includes("view=full"));
-    if (tab?.id !== void 0) {
-      await chrome.tabs.update(tab.id, { active: true, url });
-      return;
-    }
-    await chrome.tabs.create({ url });
+  function sameMr(tabUrl, link) {
+    const root2 = mrRootOf(link);
+    return root2 !== null && tabUrl !== void 0 && mrRootOf(tabUrl) === root2;
   }
 
   // extension-next/src/words.ts
@@ -75,6 +60,67 @@
     }
   }
 
+  // extension-next/src/ui/icons.ts
+  var NS = "http://www.w3.org/2000/svg";
+  var PATHS = {
+    home: "M3 11l9-8 9 8M5 10v10h14V10",
+    inbox: "M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5",
+    calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+    more: "M5 12h.01M12 12h.01M19 12h.01",
+    external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+    panel: "M3 5h18v14H3zM15 5v14",
+    expand: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
+    down: "M6 9l6 6 6-6",
+    up: "M6 15l6-6 6 6",
+    right: "M9 6l6 6-6 6",
+    left: "M15 6l-6 6 6 6",
+    hide: "M3 3l18 18M10 6.200A9 9 0 0 1 12 6c5 0 8.5 4 9.5 6a13 13 0 0 1-2.5 3.300M6.5 7.600A13 13 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 3-.4 4.2-1M10 10a3 3 0 0 0 4 4",
+    eye: "M2.5 12c1-2 4.5-6 9.5-6s8.5 4 9.5 6c-1 2-4.5 6-9.5 6s-8.5-4-9.5-6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+    alarm: "M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9v4l2.5 2M4 5l3-3M20 5l-3-3",
+    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+    merge: "M6 6v12M6 8c0 5 4 6 9 6M17 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+    nobody: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6 1.5 0 2.8.3 4 .8M17 10.500a2.5 2.5 0 1 1 3.5 2.300c-.7.4-1 .9-1 1.700M19.5 18.500h.01",
+    pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+    half: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 7l5 2M12 12h8M12 17l5-2",
+    draft: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+    tray: "M12 3v9M8 8l4 4 4-4M4 14v6h16v-6M4 14h5l1 2h4l1-2h5",
+    flag: "M5 21V4M5 4h12l-2 4 2 4H5",
+    swap: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
+    check: "M5 12l5 5 9-10",
+    list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
+    cross: "M6 6l12 12M18 6L6 18",
+    people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 0 1 0 7.500M18 15c2.5.5 4 2.3 4 6",
+    folder: "M3 6h6l2 2h10v11H3z",
+    doc: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7",
+    gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
+    search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5",
+    undo: "M4 9h10a6 6 0 0 1 0 12h-4M4 9l4-4M4 9l4 4",
+    bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"
+  };
+  function icon(name, options = {}) {
+    const size = options.size ?? 16;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", name === "more" || name === "list" ? "2.6" : "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("class", `ic ic-${name}`);
+    if (name === "draft") svg.setAttribute("stroke-dasharray", "3 3.5");
+    if (options.label) {
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", options.label);
+    } else svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", PATHS[name]);
+    svg.append(path);
+    return svg;
+  }
+
   // extension-next/src/ui/dom.ts
   function h(tag, attrs = {}, ...children) {
     const el = document.createElement(tag);
@@ -90,6 +136,9 @@
       el.append(typeof child === "string" ? document.createTextNode(child) : child);
     }
     return el;
+  }
+  function iconButton(name, label, attrs = {}) {
+    return h("button", { type: "button", class: "icon", title: label, "aria-label": label, ...attrs }, icon(name));
   }
   var PALETTE = ["av1", "av2", "av3", "av4", "av5"];
   function avatar(person, size = "") {
@@ -120,6 +169,57 @@
     awaiting_verification: "Awaiting verification",
     closed: "Closed"
   };
+  function pill(tone, iconName, words, title) {
+    return h("span", { class: `pillx ${tone}`, title: title ?? null }, iconName ? icon(iconName, { size: 12 }) : null, words);
+  }
+  var STATE_PILL = {
+    waiting_for_review: ["primary", "eye"],
+    ready_to_merge: ["ok", "merge"],
+    needs_reviewer: ["warn", "nobody"],
+    with_author: ["neutral", "pencil"],
+    automated_checks: ["neutral", "half"],
+    draft: ["neutral", "draft"],
+    merged: ["neutral", "merge"],
+    closed: ["neutral", "cross"],
+    awaiting_verification: ["neutral", "check"]
+  };
+  function statePill(view) {
+    const state = view.draft ? "draft" : view.state;
+    const [tone, iconName] = STATE_PILL[state] ?? ["neutral", "eye"];
+    return pill(tone, iconName, STATE_WORDS[state] ?? state);
+  }
+  function movePill(view, me2) {
+    if (view.state === "automated_checks" || view.draft) return null;
+    if (view.onMe) return pill("solid", null, "Your move");
+    const who = holderWords(view, me2);
+    const first = view.holders[0];
+    return h("span", { class: "pillx neutral" }, first && who !== "Nobody" ? avatar(first, "xs") : null, who);
+  }
+  function clockPill(view) {
+    const tone = view.level === "late" ? "late" : view.level === "soon" ? "warn" : "ok";
+    if (view.commitment) return pill(view.level === "ok" ? "primary" : tone, "flag", `by ${timeOfDay(view.commitment)}`, LEVEL_WORDS[view.level]);
+    if (view.clock.kind === "left") return pill(tone, "clock", `${duration(view.clock.minutes)} left`, LEVEL_WORDS[view.level]);
+    if (view.clock.kind === "late") return pill("late", "alarm", `${duration(view.clock.minutes)} late`, LEVEL_WORDS[view.level]);
+    return null;
+  }
+  function gitlabLink(url, attrs, open, ...children) {
+    return h(
+      "a",
+      {
+        href: url,
+        target: "_blank",
+        rel: "noreferrer",
+        ...attrs,
+        onclick: (event) => {
+          const e = event;
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          open(url);
+        }
+      },
+      ...children
+    );
+  }
   function holderWords(view, me2) {
     if (view.holderKind === "nobody" || view.state === "needs_reviewer") return "Nobody";
     if (view.holderKind === "automation") return "Pipeline";
@@ -130,24 +230,27 @@
   function metaLine(view) {
     return [view.author.name.split(" ")[0], view.projectPath, view.ticket].filter(Boolean).join(" \xB7 ");
   }
-  function mrRow(view, options) {
-    const who = view.role === "reviewer" ? view.author : view.holders[0] ?? null;
-    return h(
-      "div",
-      { class: `row lvl-${view.level}`, role: "listitem" },
-      avatar(view.state === "needs_reviewer" ? null : who),
-      h(
-        "div",
-        { class: "rowtext" },
-        h("button", { class: "link rowlink", style: "text-decoration:none;color:inherit;text-align:left", onclick: options.onOpen }, h("span", { class: "rowtitle" }, h("b", {}, `!${view.iid} `), view.title)),
-        h("span", { class: "small muted" }, options.showHolder ? `${holderWords(view, options.me)} \xB7 ${view.projectPath}` : metaLine(view)),
-        h("span", { class: "rowfoot" }, chip(view), view.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, "\u2713") : view.pipeline === "failed" ? h("span", { class: "pipe", style: "color:var(--color-late-text)", title: "Pipeline failed" }, "\u2715") : null, view.urgent ? h("i", { class: "flag" }, "urgent") : null),
-        options.action ? h("span", { class: "rowact" }, options.action) : null
-      )
-    );
-  }
   function mount(root2, ...children) {
+    const scrolls = /* @__PURE__ */ new Map();
+    for (const el of root2.querySelectorAll("[data-scroll]")) scrolls.set(el.dataset.scroll ?? "", el.scrollTop);
+    const active = root2.ownerDocument.activeElement;
+    const fid = active instanceof HTMLElement && root2.contains(active) ? active.dataset.fid ?? null : null;
+    const caret = active instanceof HTMLInputElement && fid ? [active.selectionStart, active.selectionEnd] : null;
     root2.replaceChildren(...children.filter((c) => c !== null));
+    for (const el of root2.querySelectorAll("[data-scroll]")) {
+      const top = scrolls.get(el.dataset.scroll ?? "");
+      if (top) el.scrollTop = top;
+    }
+    if (!fid) return;
+    const next = Array.from(root2.querySelectorAll("[data-fid]")).find((el) => el.dataset.fid === fid);
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    if (caret && next instanceof HTMLInputElement) {
+      try {
+        next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+      } catch {
+      }
+    }
   }
   function append(el, ...children) {
     for (const c of children) if (c !== null && c !== void 0 && c !== false) el.append(c);
@@ -156,6 +259,104 @@
   function applyTheme(theme) {
     if (!theme || theme === "system") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
+  }
+
+  // extension-next/src/ui/menu.ts
+  function menuView(id, items, a) {
+    let n = 0;
+    const entries = items.map((item) => {
+      if (item === "sep") return h("div", { class: "menusep", role: "separator" });
+      if ("heading" in item) return h("div", { class: "menuhead", role: "presentation" }, item.heading);
+      const fid = `${id}:m${n}`;
+      n += 1;
+      if ("href" in item) {
+        return gitlabLink(
+          item.href,
+          { class: "menuitem", role: "menuitem", tabindex: "-1", "data-fid": fid },
+          (url) => {
+            a.close();
+            a.open(url);
+          },
+          h("span", { class: "grow" }, item.label),
+          icon("external", { size: 12 })
+        );
+      }
+      return h(
+        "button",
+        {
+          type: "button",
+          class: "menuitem",
+          role: "menuitem",
+          tabindex: "-1",
+          "data-fid": fid,
+          onclick: () => {
+            a.close();
+            item.run();
+          }
+        },
+        item.label
+      );
+    });
+    return h(
+      "div",
+      {
+        class: "menu",
+        role: "menu",
+        "data-menu": id,
+        onkeydown: (event) => {
+          const e = event;
+          const menu = e.currentTarget;
+          const all = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+          const at = all.indexOf(menu.ownerDocument.activeElement);
+          const go = (index) => all[(index + all.length) % all.length]?.focus();
+          if (e.key === "ArrowDown") go(at + 1);
+          else if (e.key === "ArrowUp") go(at - 1);
+          else if (e.key === "Home") go(0);
+          else if (e.key === "End") go(all.length - 1);
+          else if (e.key === "Escape" || e.key === "Tab") {
+            const button = Array.from(menu.ownerDocument.querySelectorAll("[data-menu-button]")).find((b) => b.dataset.menuButton === id);
+            a.close();
+            Array.from(menu.ownerDocument.querySelectorAll("[data-menu-button]")).find((b) => b.dataset.menuButton === id)?.focus();
+            void button;
+            if (e.key === "Tab") return;
+          } else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      ...entries
+    );
+  }
+  function focusMenu(root2, id) {
+    Array.from(root2.querySelectorAll("[data-menu]")).find((m) => m.dataset.menu === id)?.querySelector('[role="menuitem"]')?.focus();
+  }
+
+  // extension-next/src/ui/transport.ts
+  async function send(message) {
+    return await chrome.runtime.sendMessage(message);
+  }
+  async function openInGitLab(url) {
+    const root2 = mrRootOf(url);
+    const target = url.split("#")[0] ?? url;
+    const tabs = await chrome.tabs.query({ url: `${root2 ?? target}*` }).catch(() => []);
+    const tab = tabs.find((t) => root2 ? sameMr(t.url, url) : (t.url ?? "").split(/[?#]/)[0] === target);
+    if (tab?.id !== void 0) {
+      const shown = (tab.url ?? "").split(/[?#]/)[0]?.replace(/\/+$/, "");
+      await chrome.tabs.update(tab.id, shown === target ? { active: true } : { active: true, url });
+      if (tab.windowId !== void 0) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => void 0);
+      return;
+    }
+    await chrome.tabs.create({ url });
+  }
+  async function openFullView(screen2 = "home") {
+    const url = chrome.runtime.getURL(`ui/app.html?view=full#${screen2}`);
+    const existing = await chrome.tabs.query({ url: chrome.runtime.getURL("ui/app.html*") }).catch(() => []);
+    const tab = existing.find((t) => t.url?.includes("view=full"));
+    if (tab?.id !== void 0) {
+      await chrome.tabs.update(tab.id, { active: true, url });
+      return;
+    }
+    await chrome.tabs.create({ url });
   }
 
   // extension-next/src/ui/app/agreement.ts
@@ -387,153 +588,415 @@
     );
   }
 
-  // extension-next/src/ui/app/screens.ts
-  var NAV = [
-    { route: "home", icon: "\u2302", label: "Home" },
-    { route: "inbox", icon: "\u2709", label: "Inbox" },
-    { route: "days", icon: "\u25A6", label: "Days" },
-    { route: "team", icon: "\u263A", label: "Team", team: true },
-    { route: "projects", icon: "\u25A4", label: "Projects", team: true },
-    { route: "agreement", icon: "\xA7", label: "Agreement" },
-    { route: "settings", icon: "\u2699", label: "Settings" }
-  ];
-  var allViews = (s) => [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team];
-  var me = (s) => s.me?.username ?? "";
-  function readLine(s, a) {
-    return h("p", { class: "small muted", style: "margin-top:12px" }, `Read from ${hostOf(s.base)} ${ago(s.readAt, s.now)} \xB7 `, h("button", { class: "link", onclick: a.refresh }, "Refresh"));
+  // extension-next/src/ui/row.ts
+  var rowId = (list2, key) => `${list2}|${key}`;
+  function nextAction(v, ctx, a, id, long = false) {
+    const next = v.suggestion ? firstName(v.suggestion.name) : null;
+    const cls = `btn sm primary${long ? " full" : ""}`;
+    if (v.actions.includes("review")) return gitlabLink(v.links.changes, { class: `${cls} gitlab-mark`, "data-fid": `${id}:next` }, a.open, long ? "Review in GitLab" : "Review");
+    if (v.actions.includes("answer")) return gitlabLink(v.links.overview, { class: `${cls} gitlab-mark`, "data-fid": `${id}:next` }, a.open, long ? "Answer the review in GitLab" : "Answer");
+    if (v.actions.includes("take")) return h("button", { class: `${cls} gitlab-mark`, "data-fid": `${id}:next`, disabled: ctx.busy, onclick: () => a.act({ type: "act", act: "take", key: v.key, username: ctx.me }, `You are the reviewer of !${v.iid} in GitLab now`) }, long ? "Take it in GitLab" : "Take it");
+    if (v.actions.includes("set_reviewer") && v.suggestion) {
+      const who = v.suggestion.username;
+      return h("button", { class: `${cls} gitlab-mark`, "data-fid": `${id}:next`, disabled: ctx.busy, onclick: () => a.act({ type: "act", act: "set_reviewer", key: v.key, username: who }, `${next} is the reviewer of !${v.iid} in GitLab now`) }, long ? `Set ${next} as reviewer in GitLab` : `Set ${next} as reviewer`);
+    }
+    if (v.actions.includes("reassign")) return h("button", { class: `${cls} gitlab-mark`, "data-fid": `${id}:next`, disabled: ctx.busy, onclick: () => a.inSidePanel ? a.inSidePanel(v.key) : a.sheet(v.key, "reassign") }, next ? `Reassign to ${next}\u2026` : "Reassign\u2026");
+    return null;
   }
-  function list(s, views, a, empty, showHolder = false) {
-    if (views.length === 0) return h("p", { class: "banner" }, empty);
-    return h("div", { class: "card", role: "list" }, ...views.map((v) => mrRow(v, { me: me(s), onOpen: () => a.openCard(v.key), showHolder })));
+  function menuItems(v, ctx, a) {
+    const items = [{ heading: "In GitLab" }, { label: "Overview", href: v.links.overview }, { label: "Changes", href: v.links.changes }];
+    if (v.links.pipeline) items.push({ label: "Pipeline", href: v.links.pipeline });
+    if (v.links.ticket && v.ticket) items.push({ label: `${v.ticket} in Jira`, href: v.links.ticket });
+    items.push({ label: `${v.projectPath}: all MRs`, href: v.links.projectMrs });
+    items.push("sep", { label: "Copy link", run: () => a.copy(v.links.overview, "Copied the link") }, { label: "Copy reference", run: () => a.copy(`${v.projectPath}!${v.iid}`, "Copied the reference") });
+    const own = [];
+    const sheet = (name) => () => a.inSidePanel ? a.inSidePanel(v.key) : a.sheet(v.key, name);
+    if (v.actions.includes("commit")) own.push({ label: "Commit to a time\u2026", run: sheet("commit") });
+    if (v.actions.includes("cant_review")) own.push({ label: "Can't review\u2026", run: sheet("cant") });
+    if (v.actions.includes("reassign")) own.push({ label: "Reassign\u2026", run: sheet("reassign") });
+    if (v.actions.includes("set_reviewer") && ctx.team) own.push({ label: "Choose the reviewer\u2026", run: sheet("someone") });
+    if (v.actions.includes("snooze")) {
+      if (v.snoozedUntil) own.push({ label: "Wake now", run: () => a.snooze(v, null) });
+      else if (ctx.snoozeUntil) own.push({ label: `Snooze until ${dayAndTime(ctx.snoozeUntil)}`, run: () => a.snooze(v, ctx.snoozeUntil) });
+    }
+    if (v.actions.includes("dismiss")) own.push({ label: "Dismiss", run: () => a.dismiss(v) });
+    if (v.actions.includes("restore")) own.push({ label: "Restore", run: () => a.restore(v) });
+    if (own.length > 0) items.push("sep", ...own);
+    return items;
+  }
+  function details(v, ctx, a, id) {
+    const next = v.suggestion;
+    const why = v.state === "needs_reviewer" ? next ? `${firstName(next.name)} is next: ${next.today} ${next.today === 1 ? "review" : "reviews"} today, ${next.week} this week.` : "Nobody holds it." : v.state === "with_author" && v.role === "author" ? "When you are done, re-request the review in GitLab's Reviewers list." : v.actions.includes("reassign") ? `${holderWords(v, ctx.me)} ${v.holders.length > 1 ? "have" : "has"} not answered. You can reassign the review.` : null;
+    const holder = v.onMe ? "You hold it" : `${holderWords(v, ctx.me)} ${v.holders.length > 1 ? "hold" : "holds"} it`;
+    const second = [];
+    if (v.actions.includes("commit")) second.push(h("button", { class: "btn sm", "data-fid": `${id}:commit`, onclick: () => a.sheet(v.key, "commit") }, "Commit to a time"));
+    if (v.actions.includes("cant_review")) second.push(h("button", { class: "btn sm", "data-fid": `${id}:cant`, onclick: () => a.sheet(v.key, "cant") }, "Can't review"));
+    if (v.actions.includes("reassign")) second.push(h("button", { class: "btn sm", "data-fid": `${id}:choose`, onclick: () => a.sheet(v.key, "reassign") }, "Choose who reviews"));
+    if (v.actions.includes("set_reviewer") && ctx.team) second.push(h("button", { class: "btn sm", "data-fid": `${id}:someone`, onclick: () => a.sheet(v.key, "someone") }, "Someone else"));
+    const hide = [];
+    if (v.actions.includes("snooze") && !v.snoozedUntil && ctx.snoozeUntil) hide.push(h("button", { class: "link", "data-fid": `${id}:snooze`, onclick: () => a.snooze(v, ctx.snoozeUntil) }, `Snooze until ${dayAndTime(ctx.snoozeUntil)}`));
+    if (v.actions.includes("dismiss")) hide.push(h("button", { class: "link", "data-fid": `${id}:dismiss2`, onclick: () => a.dismiss(v) }, "Dismiss"));
+    const shortcut = (label, url, part) => url ? gitlabLink(url, { class: "link", "data-fid": `${id}:l-${part}` }, a.open, label) : null;
+    const facts = [v.heldMinutes > 0 ? `Held for ${duration(v.heldMinutes)} of working time` : null, `Round ${v.round}`, `changed in GitLab ${ago(v.readAt, ctx.now)}`].filter(Boolean).join(" \xB7 ");
+    const long = nextAction(v, ctx, a, `${id}:d`, true);
+    return h(
+      "div",
+      { class: "rowdetails", role: "group", "aria-label": `Details of !${v.iid}` },
+      h("p", { class: "dline" }, h("b", {}, holder), h("span", { class: "muted" }, ` \xB7 ${STATE_WORDS[v.state] ?? v.state}`), v.urgent ? h("i", { class: "flag" }, "urgent") : null),
+      why ? h("p", { class: "small" }, why) : null,
+      long && (v.actions.includes("take") || v.actions.includes("set_reviewer")) ? long : null,
+      second.length > 0 ? h("div", { class: "btnrow" }, ...second) : null,
+      h("p", { class: "small shortcuts" }, h("span", { class: "muted gitlab-mark" }, "In GitLab"), shortcut("Overview", v.links.overview, "overview"), shortcut("Changes", v.links.changes, "changes"), shortcut("Pipeline", v.links.pipeline, "pipeline"), v.ticket ? shortcut(v.ticket, v.links.ticket, "ticket") : null),
+      hide.length > 0 ? h("p", { class: "small shortcuts" }, ...hide) : null,
+      h("p", { class: "small muted" }, `${metaLine(v)} \xB7 ${facts}.`)
+    );
+  }
+  function mrRow(v, ctx, a, options) {
+    const id = rowId(options.list, v.key);
+    const who = v.role === "reviewer" ? v.author : v.holders[0] ?? null;
+    const open = options.variant !== "popup" && ctx.openKey === v.key;
+    const menuOpen = ctx.menu === id;
+    const title = gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `${id}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title);
+    const pipeline = v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab", "data-fid": `${id}:pipe` }, a.open, icon("cross", { size: 12 }), "Pipeline") : v.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, icon("check", { size: 12, label: "Pipeline passed" })) : null;
+    const foot = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
+    foot.push(pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
+    const bar = h(
+      "span",
+      { class: "rowbar" },
+      nextAction(v, ctx, a, id),
+      h("span", { class: "grow" }),
+      options.variant !== "popup" ? iconButton(open ? "up" : "down", open ? `Hide the details of !${v.iid}` : `Details of !${v.iid}`, { "aria-expanded": String(open), "data-fid": `${id}:details`, onclick: () => a.toggle(v.key) }) : null,
+      iconButton("more", `More for !${v.iid}`, { "aria-haspopup": "menu", "aria-expanded": String(menuOpen), "data-fid": `${id}:more`, "data-menu-button": id, onclick: () => a.menu(menuOpen ? null : id) }),
+      v.actions.includes("dismiss") ? iconButton("hide", "Dismiss: hide from my lists", { class: "icon quiet", "data-fid": `${id}:dismiss`, onclick: () => a.dismiss(v) }) : null
+    );
+    return h(
+      "div",
+      { class: `row lvl-${v.level} ${open ? "open" : ""} ${options.dim ? "dimrow" : ""} ${options.variant}`, role: "listitem", "data-row": v.key, "data-rowid": id },
+      avatar(v.state === "needs_reviewer" ? null : who),
+      h(
+        "div",
+        { class: "rowtext" },
+        options.header ?? null,
+        title,
+        h("span", { class: "small muted" }, options.showHolder ? `${holderWords(v, ctx.me)} \xB7 ${v.projectPath}` : metaLine(v)),
+        h("div", { class: "rowline" }, h("span", { class: "rowfoot" }, ...foot), bar),
+        menuOpen ? menuView(id, menuItems(v, ctx, a), { open: a.open, close: () => a.menu(null) }) : null,
+        options.footer ?? null,
+        open ? details(v, ctx, a, id) : null
+      )
+    );
+  }
+  function hiddenRow(v, ctx, a, list2) {
+    const id = rowId(list2, v.key);
+    const holder = v.onMe ? "You hold it" : `${holderWords(v, ctx.me)} ${v.holders.length > 1 ? "hold" : "holds"} it`;
+    const back = list2 === "dismissed" ? h("button", { class: "btn sm", "data-fid": `${id}:restore`, disabled: ctx.busy, onclick: () => a.restore(v) }, "Restore") : h("button", { class: "btn sm", "data-fid": `${id}:wake`, disabled: ctx.busy, onclick: () => a.snooze(v, null) }, "Wake now");
+    return h(
+      "div",
+      { class: "row dimrow", role: "listitem", "data-row": v.key, "data-rowid": id },
+      avatar(v.state === "needs_reviewer" ? null : v.role === "reviewer" ? v.author : v.holders[0] ?? null),
+      h(
+        "div",
+        { class: "rowtext" },
+        gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `${id}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title),
+        h("span", { class: "small muted" }, `${holder} \xB7 ${STATE_WORDS[v.state] ?? v.state} \xB7 ${v.projectPath}`),
+        h("div", { class: "rowline" }, h("span", { class: "rowfoot small muted" }, list2 === "dismissed" ? `Dismissed ${ago(v.dismissedAt, ctx.now)}` : `until ${dayAndTime(v.snoozedUntil ?? ctx.now)}`), h("span", { class: "rowbar" }, h("span", { class: "grow" }), back))
+      )
+    );
+  }
+
+  // extension-next/src/ui/app/home.ts
+  var FILTER_FROM = 7;
+  function rowContext(s, ui2) {
+    return { me: s.me?.username ?? "", now: s.now, team: s.mode === "team", busy: ui2.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: ui2.openKey, menu: ui2.menu, onTabKey: ui2.view === "panel" ? ui2.onTabKey : null };
+  }
+  function matches(v, filter) {
+    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return true;
+    const text = `!${v.iid} ${v.title} ${v.projectPath} ${v.author.name} ${v.author.username} ${v.ticket ?? ""} ${v.sourceBranch}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  }
+  function readLine(s, a) {
+    return h("p", { class: "small muted", style: "margin-top:12px" }, `Read from ${hostOf(s.base)} ${ago(s.readAt, s.now)} \xB7 `, h("button", { class: "link", "data-fid": "refresh", onclick: a.refresh }, "Refresh"), " \xB7 ", h("button", { class: "link", "data-fid": "keys", onclick: () => a.keys(true) }, "Keys"));
+  }
+  function list(s, ui2, a, name, views2, empty, options = {}) {
+    const shown = views2.filter((v) => matches(v, ui2.filter));
+    if (views2.length === 0) return h("p", { class: "banner" }, empty);
+    if (shown.length === 0) return h("p", { class: "banner" }, `Nothing here matches "${ui2.filter}".`);
+    const ctx = rowContext(s, ui2);
+    return h("div", { class: "card", role: "list", "aria-label": name }, ...shown.map((v) => mrRow(v, ctx, a, { list: name, variant: "compact", ...options })));
+  }
+  function section2(title, count, level = "h3") {
+    return h("div", { class: "sect" }, h(level, {}, title), h("span", { class: "count" }, String(count)));
+  }
+  function hidden(s, ui2, a, which) {
+    const views2 = which === "snoozed" ? s.snoozed : s.dismissed;
+    if (views2.length === 0 && (which === "snoozed" || !ui2.showDismissed)) return null;
+    const open = which === "snoozed" ? ui2.showSnoozed : ui2.showDismissed;
+    const title = which === "snoozed" ? "Snoozed" : "Dismissed";
+    const ctx = rowContext(s, ui2);
+    return h(
+      "section",
+      { class: "hidden-sect", "aria-label": title },
+      h("button", { class: "disclosure", "aria-expanded": String(open), "data-fid": `sect-${which}`, onclick: () => a.section(which, !open) }, icon(open ? "down" : "right"), h("span", {}, title), h("span", { class: "count" }, String(views2.length))),
+      open ? views2.length > 0 ? h("div", { class: "card", role: "list", "aria-label": title }, ...views2.map((v) => hiddenRow(v, ctx, a, which))) : h("p", { class: "small muted" }, "Nothing is dismissed.") : null
+    );
+  }
+  function undoLine(ui2, a) {
+    if (!ui2.undo) return null;
+    return h(
+      "div",
+      { class: "undo", role: "status" },
+      h("span", { class: "grow" }, ui2.undo.text),
+      ui2.undo.handOffKey ? h("button", { class: "link", "data-fid": "undo-handoff", onclick: a.handOffInstead }, "Hand off instead") : null,
+      h("button", { class: "btn sm", "data-fid": "undo", onclick: a.undo }, "Undo")
+    );
+  }
+  var KEYS = [
+    ["\u2193 \u2191 or J K", "Next and previous row"],
+    ["Enter or O", "Open the MR in GitLab"],
+    ["C", "Open its changes in GitLab"],
+    ["\u2192 and \u2190", "Open and close the details"],
+    ["M", 'The "More" menu'],
+    ["S", "Snooze"],
+    ["X", "Dismiss"],
+    ["Z", "Undo the last Snooze or Dismiss"],
+    ["/", "The filter"],
+    ["?", "This list"]
+  ];
+  function keysHelp(a) {
+    return h(
+      "div",
+      { class: "sheet-scrim", onclick: (e) => e.target === e.currentTarget && a.keys(false) },
+      h("div", { class: "sheet", role: "dialog", "aria-label": "Keys" }, h("h3", {}, "Keys"), h("p", { class: "small muted" }, "They work while a row has the focus, never while you type."), h("dl", { class: "values" }, ...KEYS.flatMap(([key, does]) => [h("dt", {}, does), h("dd", {}, h("kbd", {}, key))])), h("button", { class: "btn", "data-fid": "keys-close", onclick: () => a.keys(false) }, "Close"))
+    );
+  }
+  function filterField(s, ui2, a) {
+    const longest = Math.max(s.waiting.length, s.mine.length, s.needsReviewer.length + s.team.length);
+    if (ui2.view === "panel" && longest <= FILTER_FROM && !ui2.filter) return null;
+    return h("label", { class: "filter" }, icon("search"), h("input", { class: "field", type: "search", placeholder: "Filter: !131, title, project, author, ticket", "aria-label": "Filter the lists", value: ui2.filter, "data-fid": "filter", oninput: (e) => a.setFilter(e.target.value) }));
   }
   function home(s, ui2, a) {
     const root2 = h("div", { class: "stack" });
+    if (s.failure?.kind === "reader_out_of_date") append(root2, h("p", { class: "banner" }, `Balto cannot read GitLab ${s.gitlabVersion ?? ""} fully: ${s.failure.detail} Nothing is guessed.`.replace("  ", " ")));
     if (s.unreachableSince) append(root2, h("p", { class: "banner late" }, `GitLab cannot be reached. Showing what was read ${ago(s.readAt, s.now)}.`));
     if (s.spaceFailure) append(root2, h("p", { class: "banner" }, `${s.spaceFailure} Showing only your MRs.`));
     if (s.offUntil) append(root2, h("p", { class: "small muted" }, `You are off until ${dayAndTime(s.offUntil)}. Clocks are paused.`));
     if (s.authorLimit) append(root2, h("p", { class: "banner", role: "status" }, h("b", {}, "Review before requesting more. "), `${s.authorLimit.open} of your MRs wait for review; your team agreed on at most ${s.authorLimit.limit}. `, ui2.view === "panel" ? h("button", { class: "link", onclick: () => a.tab("waiting") }, "See what waits on you") : null));
-    const onTab = ui2.onTabKey ? allViews(s).find((v) => v.key === ui2.onTabKey) : void 0;
-    if (onTab && ui2.view === "panel") append(root2, h("p", { class: "banner" }, `You are on !${onTab.iid} \xB7 `, h("button", { class: "link", onclick: () => a.openCard(onTab.key) }, "Open its card")));
+    const all = [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team, ...s.snoozed, ...s.dismissed];
+    const onTab = ui2.onTabKey ? all.find((v) => v.key === ui2.onTabKey) : void 0;
+    if (onTab && ui2.view === "panel" && ui2.openKey !== onTab.key) append(root2, h("p", { class: "banner" }, `You are on !${onTab.iid} \xB7 `, h("button", { class: "link", "data-fid": "ontab", onclick: () => a.show(onTab.key) }, "Show it")));
+    append(root2, filterField(s, ui2, a));
     const needs = s.needsReviewer;
     if (ui2.view === "full") {
       append(
         root2,
-        h("div", { class: "cols" }, h("div", {}, h("div", { class: "sect" }, h("h2", {}, "Waiting on me"), h("span", { class: "count" }, String(s.waiting.length))), list(s, s.waiting, a, "Nothing is waiting on you.")), h("div", {}, h("div", { class: "sect" }, h("h2", {}, "My MRs"), h("span", { class: "count" }, String(s.mine.length))), list(s, s.mine, a, "You have no open MRs.", true))),
-        s.mode === "team" ? h("div", {}, h("div", { class: "sect" }, h("h2", {}, "Needs reviewer"), h("span", { class: "count" }, String(needs.length))), list(s, needs, a, "Every MR has a reviewer.")) : null,
-        s.mode === "team" ? h("div", {}, h("div", { class: "sect" }, h("h2", {}, "The team's other MRs"), h("span", { class: "count" }, String(s.team.length))), list(s, s.team, a, "Nothing else is open.", true)) : null
+        h("div", { class: "cols" }, h("div", {}, section2("Waiting on me", s.waiting.length, "h2"), list(s, ui2, a, "Waiting on me", s.waiting, "Nothing is waiting on you.")), h("div", {}, section2("My MRs", s.mine.length, "h2"), list(s, ui2, a, "My MRs", s.mine, "You have no open MRs.", { showHolder: true, pills: true }))),
+        s.mode === "team" ? h("div", {}, section2("Needs reviewer", needs.length, "h2"), list(s, ui2, a, "Needs reviewer", needs, "Every MR has a reviewer.", { pills: true })) : null,
+        s.mode === "team" ? h("div", {}, section2("The team's other MRs", s.team.length, "h2"), list(s, ui2, a, "The team's other MRs", s.team, "Nothing else is open.", { showHolder: true, pills: true })) : null
       );
     } else {
       const tabs = [["waiting", "Waiting", s.waiting.length], ["mine", "Mine", s.mine.length]];
       if (s.mode === "team") tabs.push(["team", "Team", needs.length + s.team.length]);
-      append(root2, h("div", { class: "seg", role: "tablist" }, ...tabs.map(([k, label, n]) => h("button", { role: "tab", "aria-selected": String(ui2.tab === k), onclick: () => a.tab(k) }, `${label} ${n}`))));
+      append(root2, h("div", { class: "seg", role: "tablist" }, ...tabs.map(([k, label, n]) => h("button", { role: "tab", "aria-selected": String(ui2.tab === k), "data-fid": `tab-${k}`, onclick: () => a.tab(k) }, `${label} ${n}`))));
       if (ui2.tab === "waiting") {
-        append(root2, list(s, s.waiting, a, "Nothing is waiting on you."));
-        if (s.waiting.length === 0 && needs.length > 0) append(root2, h("div", { class: "sect" }, h("h3", {}, "Needs reviewer"), h("span", { class: "count" }, String(needs.length))), list(s, needs, a, ""));
-      } else if (ui2.tab === "mine") append(root2, list(s, s.mine, a, "You have no open MRs.", true));
-      else append(root2, h("div", { class: "sect" }, h("h3", {}, "Needs reviewer"), h("span", { class: "count" }, String(needs.length))), list(s, needs, a, "Every MR has a reviewer."), h("div", { class: "sect" }, h("h3", {}, "Everything else"), h("span", { class: "count" }, String(s.team.length))), list(s, s.team, a, "Nothing else is open.", true));
+        append(root2, list(s, ui2, a, "Waiting on me", s.waiting, "Nothing is waiting on you."));
+        if (s.waiting.length === 0 && needs.length > 0) append(root2, section2("Needs reviewer", needs.length), list(s, ui2, a, "Needs reviewer", needs, "", { pills: true }));
+      } else if (ui2.tab === "mine") append(root2, list(s, ui2, a, "My MRs", s.mine, "You have no open MRs.", { showHolder: true, pills: true }));
+      else append(root2, section2("Needs reviewer", needs.length), list(s, ui2, a, "Needs reviewer", needs, "Every MR has a reviewer.", { pills: true }), section2("Everything else", s.team.length), list(s, ui2, a, "Everything else", s.team, "Nothing else is open.", { showHolder: true, pills: true }));
     }
+    append(root2, hidden(s, ui2, a, "snoozed"), hidden(s, ui2, a, "dismissed"));
     append(
       root2,
-      s.session ? h("p", { class: "banner" }, `Review session until ${timeOfDay(s.session.until)}. Reminders are held. `, h("button", { class: "link", onclick: () => a.act({ type: "session", minutes: null }, "Session ended") }, "End session")) : s.waiting.length > 0 ? h("button", { class: "link", style: "align-self:flex-start", onclick: () => a.act({ type: "session", minutes: 90 }, "Reminders are held for 90 minutes") }, "Start a review session") : null,
+      s.session ? h("p", { class: "banner" }, `Review session until ${timeOfDay(s.session.until)}. Reminders are held. `, h("button", { class: "link", onclick: () => a.act({ type: "session", minutes: null }, "Session ended") }, "End session")) : s.waiting.length > 0 ? h("button", { class: "link", style: "align-self:flex-start", "data-fid": "session", onclick: () => a.act({ type: "session", minutes: 90 }, "Reminders are held for 90 minutes") }, "Start a review session") : null,
       readLine(s, a)
     );
     return root2;
   }
-  function primaryButtons(s, v, ui2, a) {
-    const busy = ui2.busy !== null;
-    const out = [];
-    const next = v.suggestion ? firstName(v.suggestion.name) : null;
-    for (const action of v.actions) {
-      if (action === "review") out.push(h("button", { class: "btn primary full gitlab-mark", onclick: () => a.openMr(v) }, "Review in GitLab"));
-      if (action === "answer") out.push(h("button", { class: "btn primary full gitlab-mark", onclick: () => a.openMr(v) }, "Answer the review in GitLab"));
-      if (action === "open") out.push(h("button", { class: "btn full gitlab-mark", onclick: () => a.openMr(v) }, "Open in GitLab"));
-      if (action === "take") out.push(h("button", { class: "btn primary full gitlab-mark", disabled: busy, onclick: () => a.act({ type: "act", act: "take", key: v.key, username: me(s) }, `You are the reviewer of !${v.iid} in GitLab now`) }, "Take it in GitLab"));
-      if (action === "set_reviewer" && v.suggestion) {
-        const who = v.suggestion.username;
-        out.push(h("button", { class: "btn primary full gitlab-mark", disabled: busy, onclick: () => a.act({ type: "act", act: "set_reviewer", key: v.key, username: who }, `${next} is the reviewer of !${v.iid} in GitLab now`) }, `Set ${next} as reviewer in GitLab`));
-        if (s.mode === "team") out.push(h("button", { class: "link", style: "align-self:flex-start", onclick: () => a.sheet("someone") }, "Someone else"));
-      }
-      if (action === "reassign" && v.suggestion) out.push(h("button", { class: "btn primary full gitlab-mark", disabled: busy, onclick: () => a.sheet("reassign") }, `Reassign to ${next}`));
+  function myMrsLink(s, open) {
+    if (!s.links) return null;
+    return gitlabLink(s.links.myMrs, { class: "icon", title: "My merge requests in GitLab", "aria-label": "My merge requests in GitLab", "data-fid": "my-mrs" }, open, icon("external"));
+  }
+
+  // extension-next/src/ui/app/inbox.ts
+  var MOMENT = {
+    assigned: "tray",
+    urgent: "flag",
+    due_soon: "clock",
+    target_missed: "alarm",
+    nudged: "alarm",
+    commitment_missed: "flag",
+    needs_reviewer: "nobody",
+    reassign_offer: "swap",
+    changes_requested: "pencil",
+    approved: "check",
+    author_idle: "clock",
+    unmerged: "merge",
+    digest: "list",
+    weekend: "calendar"
+  };
+  var sentence = (e) => e.event ?? e.title;
+  var groupId = (g) => g.mr ?? g.entries[0]?.id ?? "";
+  function eventLine(e, s, unread) {
+    return h("span", { class: "evline" }, h("span", { class: "evicon" }, icon(MOMENT[e.kind ?? ""] ?? "bell", { size: 14 })), h("b", { class: "grow" }, sentence(e)), h("span", { class: "small muted" }, ago(e.at, s.now)), unread ? h("i", { class: "dot", role: "img", "aria-label": "unread" }) : null);
+  }
+  function earlier(g, s, ui2, a) {
+    const rest = g.entries.slice(1);
+    if (rest.length === 0) return null;
+    const id = groupId(g);
+    const open = ui2.inboxEarlier === id;
+    return h(
+      "div",
+      { class: "earlier" },
+      h("button", { class: "link small", "aria-expanded": String(open), "data-fid": `earlier|${id}`, onclick: () => a.inboxEarlier(open ? null : id) }, `${rest.length} earlier`, icon(open ? "up" : "down", { size: 12 })),
+      open ? h("ul", { class: "evlist" }, ...rest.map((e) => h("li", { class: "small" }, h("span", { class: "evicon" }, icon(MOMENT[e.kind ?? ""] ?? "bell", { size: 12 })), h("span", { class: "grow" }, sentence(e)), h("span", { class: "muted" }, ago(e.at, s.now))))) : null
+    );
+  }
+  function entry(g, s, ui2, a) {
+    const first = g.entries[0];
+    const header = eventLine(first, s, g.unread);
+    if (g.view) {
+      return mrRow(g.view, rowContext(s, ui2), a, { list: "inbox", variant: "compact", pills: true, header, footer: earlier(g, s, ui2, a), dim: g.view.dismissedAt !== null });
     }
-    const second = [];
-    if (v.actions.includes("commit")) second.push(h("button", { class: "btn", onclick: () => a.sheet("commit") }, "Commit to a time"));
-    if (v.actions.includes("cant_review")) second.push(h("button", { class: "btn", onclick: () => a.sheet("cant") }, "Can't review"));
-    if (second.length > 0) out.push(h("div", { class: "btnrow" }, ...second));
-    if (v.actions.includes("snooze")) {
-      const later = s.commitChoices[s.commitChoices.length - 1];
-      if (v.snoozedUntil) out.push(h("button", { class: "link", style: "align-self:flex-start", onclick: () => a.act({ type: "act", act: "snooze", key: v.key, until: null }, "Back in your list") }, `Snoozed until ${dayAndTime(v.snoozedUntil)} \xB7 Undo`));
-      else if (later) out.push(h("button", { class: "link", style: "align-self:flex-start", onclick: () => a.act({ type: "act", act: "snooze", key: v.key, until: later.by }, `Hidden until ${dayAndTime(later.by)}`) }, `Snooze until ${dayAndTime(later.by)}`));
-    }
-    return out;
+    const about = g.mr ? h("span", { class: "small muted" }, `${first.mrTitle ?? g.mr} \xB7 ${first.message} \xB7 no longer open`) : h("span", { class: "small muted" }, first.message);
+    const queue = g.mr === null ? h("span", { class: "rowbar" }, h("button", { class: "btn sm", "data-fid": `inbox|${groupId(g)}:queue`, onclick: () => a.go("home") }, "Open the queue")) : null;
+    return h("div", { class: `row ${g.settled ? "dimrow" : ""}`, role: "listitem" }, h("div", { class: "rowtext" }, header, about, queue, earlier(g, s, ui2, a)));
+  }
+  function inbox(s, ui2, a) {
+    const root2 = h("div", { class: "stack" }, h("h2", {}, "Inbox"));
+    if (s.inbox.length === 0) return append(root2, h("p", { class: "banner" }, "Nothing was shown in the last 14 days."));
+    const groups = ui2.inboxOnlyMine ? s.inbox.filter((g) => g.needsMe) : s.inbox;
+    append(
+      root2,
+      h("div", { class: "inboxhead" }, h("p", { class: "small muted grow" }, "What Balto showed you in the last 14 days, kept in this browser. Each entry shows the MR as it stands now."), h("button", { class: `btn sm toggle`, "aria-pressed": String(ui2.inboxOnlyMine), "data-fid": "only-mine", onclick: () => a.inboxOnlyMine(!ui2.inboxOnlyMine) }, "Only what needs me")),
+      groups.length > 0 ? h("div", { class: "card inbox", role: "list", "aria-label": "Inbox" }, ...groups.map((g) => entry(g, s, ui2, a))) : h("p", { class: "banner" }, "Nothing in the Inbox needs you now.")
+    );
+    return root2;
+  }
+
+  // extension-next/src/ui/app/sheets.ts
+  function availabilityWords(p) {
+    if (!p.usesBalto) return "Not yet: gets no reminders";
+    if (p.availability === "away") return p.awayUntil ? `Away until ${dateText(p.awayUntil)}` : "Away";
+    if (p.off) return "Off today";
+    if (p.availability === "at_capacity") return "At capacity";
+    return "Available";
+  }
+  function candidates(s, v, without) {
+    const next = v.suggestion?.username;
+    return s.people.filter((p) => p.role !== "other" && p.username !== v.author.username && !without.includes(p.username)).sort((a, b) => Number(b.username === next) - Number(a.username === next) || Number(a.off) - Number(b.off) || a.openReviews - b.openReviews || (a.name < b.name ? -1 : 1));
+  }
+  function personOption(p, v, busy, onclick) {
+    const next = v.suggestion?.username === p.username && v.suggestion ? ` \xB7 next: ${v.suggestion.today} today, ${v.suggestion.week} this week` : "";
+    return h("button", { class: "opt", disabled: busy || p.off, title: p.off ? "Balto does not assign a review to someone who is off." : null, onclick }, h("b", {}, p.name), h("span", {}, `${p.openReviews} open \xB7 ${availabilityWords(p)}${next}`));
   }
   function sheetView(s, v, ui2, a) {
     if (!ui2.sheet) return null;
+    const me2 = s.me?.username ?? "";
+    const busy = ui2.busy !== null;
+    const saved = s.mode === "team" ? "Saved for your team" : "Kept in this browser";
     const body = h("div", { class: "sheet", role: "dialog", "aria-label": "Balto" });
-    const close = h("button", { class: "btn", onclick: () => a.sheet(null) }, "Cancel");
+    const close = h("button", { class: "btn", onclick: a.closeSheet }, "Cancel");
     const next = v.suggestion;
+    const holders = v.holders.map((p) => p.username);
     if (ui2.sheet === "commit") {
-      append(body, h("h3", {}, `When will you answer !${v.iid}?`), ...s.commitChoices.map((c) => h("button", { class: "opt", disabled: ui2.busy !== null, onclick: () => a.act({ type: "act", act: "commit", key: v.key, by: c.by }, s.mode === "team" ? "Saved for your team" : "Kept in this browser") }, c.label, h("span", {}, dayAndTime(c.by)))), close);
+      append(body, h("h3", {}, `When will you answer !${v.iid}?`), ...s.commitChoices.map((c) => h("button", { class: "opt", disabled: busy, onclick: () => a.act({ type: "act", act: "commit", key: v.key, by: c.by }, saved) }, c.label, h("span", {}, dayAndTime(c.by)))), close);
     } else if (ui2.sheet === "cant") {
       const reasons = h("div", { class: "radio", role: "radiogroup", "aria-label": "Why, optional" }, ...[["no_capacity", "No time"], ["wrong_person", "Wrong person for it"], ["away", "I am away"]].map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "reason", value: value ?? "" }), h("span", {}, label ?? ""))));
       const wrong = () => body.querySelector('input[name="reason"]:checked')?.value === "wrong_person";
+      const others = candidates(s, v, [me2, ...holders]);
       append(
         body,
         h("h3", {}, `Hand off !${v.iid}`),
         h("p", { class: "small muted" }, 'Why, optional. Only "Wrong person" is kept, so Balto does not name you for it again.'),
         reasons,
-        next ? h("p", {}, `${firstName(next.name)} is next: ${next.today} ${next.today === 1 ? "review" : "reviews"} today, ${next.week} this week.`) : h("p", { class: "small muted" }, s.mode === "team" ? "Nobody else can take it now." : "Balto has no team to suggest from."),
-        next ? h("button", { class: "btn primary full gitlab-mark", disabled: ui2.busy !== null, onclick: () => a.act({ type: "act", act: "hand_off", key: v.key, username: next.username, wrongPerson: wrong() }, `${firstName(next.name)} is the reviewer of !${v.iid} in GitLab now`) }, `Hand off to ${firstName(next.name)} in GitLab`) : h("button", { class: "btn primary full gitlab-mark", disabled: ui2.busy !== null, onclick: () => a.act({ type: "act", act: "hand_off", key: v.key, username: null, wrongPerson: wrong() }, `You are no longer a reviewer of !${v.iid}`) }, "Remove me as reviewer in GitLab"),
+        others.length > 0 ? h("p", { class: "small muted" }, "Hand it off in GitLab to:") : h("p", { class: "small muted" }, s.mode === "team" ? "Nobody else can take it now." : "Balto has no team to suggest from."),
+        h("div", { class: "optlist", role: "list", "aria-label": "Who takes the review" }, ...others.map((p) => personOption(p, v, busy, () => a.act({ type: "act", act: "hand_off", key: v.key, username: p.username, wrongPerson: wrong() }, `${firstName(p.name)} is the reviewer of !${v.iid} in GitLab now`)))),
+        h("button", { class: "btn full gitlab-mark", disabled: busy, onclick: () => a.act({ type: "act", act: "hand_off", key: v.key, username: null, wrongPerson: wrong() }, `You are no longer a reviewer of !${v.iid}`) }, "Remove me as reviewer in GitLab"),
         close
       );
-    } else if (ui2.sheet === "reassign" && next) {
+    } else if (ui2.sheet === "reassign") {
       const holder = v.holders[0] ? firstName(v.holders[0].name) : "The reviewer";
-      append(body, h("h3", {}, `Reassign !${v.iid} to ${firstName(next.name)}?`), h("p", {}, `${holder}'s Balto will show that ${firstName(next.name)} took over.`), h("button", { class: "btn primary full gitlab-mark", disabled: ui2.busy !== null, onclick: () => a.act({ type: "act", act: "reassign", key: v.key, username: next.username }, `${firstName(next.name)} is the reviewer of !${v.iid} in GitLab now`) }, `Reassign to ${firstName(next.name)} in GitLab`), close);
+      const people = candidates(s, v, holders);
+      append(
+        body,
+        h("h3", {}, `Reassign !${v.iid}`),
+        h("p", {}, `${holder} has not answered. Choose who reviews it; ${holder}'s Balto will show that they took over.`),
+        people.length > 0 ? null : h("p", { class: "small muted" }, "Nobody else can take it now."),
+        h("div", { class: "optlist", role: "list", "aria-label": "Who takes the review" }, ...people.map((p) => personOption(p, v, busy, () => a.act({ type: "act", act: "reassign", key: v.key, username: p.username }, `${firstName(p.name)} is the reviewer of !${v.iid} in GitLab now`)))),
+        h("p", { class: "small muted gitlab-mark" }, "A choice sets the reviewer in GitLab"),
+        close
+      );
     } else if (ui2.sheet === "someone") {
-      const people = s.people.filter((p) => p.role !== "other" && p.username !== v.author.username);
-      append(body, h("h3", {}, `Who reviews !${v.iid}?`), ...people.map((p) => h("button", { class: "opt", disabled: ui2.busy !== null, onclick: () => a.act({ type: "act", act: "set_reviewer", key: v.key, username: p.username }, `${firstName(p.name)} is the reviewer of !${v.iid} in GitLab now`) }, p.name, h("span", {}, `${p.openReviews} open \xB7 ${availabilityWords(p)}`))), close);
+      const act = v.actions.includes("reassign") ? "reassign" : "set_reviewer";
+      const people = candidates(s, v, act === "reassign" ? holders : []);
+      append(body, h("h3", {}, `Who reviews !${v.iid}?`), people.length > 0 ? null : h("p", { class: "small muted" }, next ? null : "Nobody can take it now."), h("div", { class: "optlist", role: "list", "aria-label": "Who takes the review" }, ...people.map((p) => personOption(p, v, busy, () => a.act({ type: "act", act, key: v.key, username: p.username }, `${firstName(p.name)} is the reviewer of !${v.iid} in GitLab now`)))), h("p", { class: "small muted gitlab-mark" }, "A choice sets the reviewer in GitLab"), close);
     } else return null;
     if (ui2.error) append(body, h("p", { class: "error", role: "alert" }, ui2.error));
-    return h("div", { class: "sheet-scrim", onclick: (e) => e.target === e.currentTarget && a.sheet(null) }, body);
+    return h("div", { class: "sheet-scrim", onclick: (e) => e.target === e.currentTarget && a.closeSheet() }, body);
   }
-  function card(s, ui2, a) {
-    const v = allViews(s).find((x) => x.key === ui2.cardKey);
-    const back = h("button", { class: "link", onclick: a.back }, "\u2039 Back");
-    if (!v) return h("div", { class: "stack" }, back, h("p", { class: "banner" }, "This MR is no longer open, or Balto no longer shows it."));
-    const holderIsMe = v.onMe;
-    const why = v.state === "needs_reviewer" ? v.suggestion ? `${firstName(v.suggestion.name)} is next: ${v.suggestion.today} ${v.suggestion.today === 1 ? "review" : "reviews"} today, ${v.suggestion.week} this week.` : "Nobody holds it." : v.state === "with_author" && v.role === "author" ? "When you are done, re-request the review in GitLab's Reviewers list." : null;
-    const root2 = h(
-      "div",
-      { class: "stack mrcard" },
-      back,
-      h("h2", {}, h("b", {}, `!${v.iid} `), v.title),
-      h("p", { class: "small muted" }, metaLine(v), v.pipeline === "success" ? " \xB7 \u2713 pipeline" : v.pipeline === "failed" ? " \xB7 \u2715 pipeline" : "", ` \xB7 Round ${v.round}`, v.urgent ? " \xB7 urgent" : ""),
-      h("div", { class: "holder" }, avatar(v.holders[0] && v.state !== "needs_reviewer" ? v.holders[0] : null), h("div", { class: "grow" }, h("b", {}, holderIsMe ? "You hold it" : `${holderWords(v, me(s))} ${v.holders.length > 1 ? "hold" : "holds"} it`), h("span", { class: "small muted" }, STATE_WORDS[v.state] ?? v.state)), chip(v)),
-      why ? h("p", {}, why) : null,
-      ...primaryButtons(s, v, ui2, a),
-      v.heldMinutes > 0 ? h("p", { class: "small muted" }, `Held for ${duration(v.heldMinutes)} of working time.`) : null,
-      h("p", { class: "small muted" }, `Last changed in GitLab ${ago(v.readAt, s.now)}.`)
-    );
-    if (ui2.error && !ui2.sheet) append(root2, h("p", { class: "error", role: "alert" }, ui2.error));
-    return root2;
-  }
-  function inbox(s, a) {
-    if (s.inbox.length === 0) return h("div", { class: "stack" }, h("h2", {}, "Inbox"), h("p", { class: "banner" }, "Nothing was shown in the last 14 days."));
-    const views = allViews(s);
+
+  // extension-next/src/ui/app/tree.ts
+  var keeps = (node, filter) => matches(node.view, filter) || node.children.some((c) => keeps(c, filter));
+  function nodeView(node, s, ui2, a) {
+    const v = node.view;
+    const me2 = s.me?.username ?? "";
+    const children = node.children.filter((c) => keeps(c, ui2.filter));
     return h(
-      "div",
-      { class: "stack" },
-      h("h2", {}, "Inbox"),
-      h("p", { class: "small muted" }, "What Balto showed you in the last 14 days, kept in this browser."),
+      "li",
+      { class: "tnode", role: "treeitem", "aria-expanded": children.length > 0 ? "true" : null },
       h(
         "div",
-        { class: "card list" },
-        ...s.inbox.map((e) => {
-          const v = e.mr ? views.find((x) => x.key === e.mr) : void 0;
-          return h("button", { class: "item", onclick: () => v ? a.openCard(v.key) : a.go("home") }, h("span", { class: "grow" }, h("b", {}, e.title), h("span", { class: "small muted" }, `${e.message} \xB7 ${ago(e.at, s.now)}${v ? ` \xB7 now: ${STATE_WORDS[v.state] ?? v.state}` : e.mr ? " \xB7 no longer open" : ""}`)), e.read ? null : h("span", { class: "tag" }, "new"));
-        })
-      )
+        { class: `tcard lvl-${v.level}` },
+        gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `tree|${v.key}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title),
+        h("span", { class: "small muted branch" }, icon("merge", { size: 12 }), h("code", {}, v.sourceBranch), " \u2192 ", h("code", {}, v.targetBranch), ` \xB7 ${v.projectPath}`),
+        h(
+          "span",
+          { class: "rowfoot" },
+          statePill(v),
+          movePill(v, me2),
+          // How long it has been in this state, with this holder, in working time.
+          v.heldMinutes > 0 ? pill("neutral", "clock", `for ${duration(v.heldMinutes)}`, "Working time in this state, with this holder") : null,
+          clockPill(v),
+          v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab" }, a.open, icon("cross", { size: 12 }), "Pipeline") : null,
+          h("span", { class: "grow" }),
+          h("button", { class: "link small", "data-fid": `tree|${v.key}:show`, onclick: () => a.show(v.key) }, "Actions")
+        )
+      ),
+      children.length > 0 ? h("ul", { class: "tbranch", role: "group" }, ...children.map((c) => nodeView(c, s, ui2, a))) : null
     );
   }
+  function groupView(group, s, ui2, a) {
+    const nodes = group.nodes.filter((n) => keeps(n, ui2.filter));
+    if (nodes.length === 0) return null;
+    const name = group.ticket ?? "No ticket";
+    const title = group.ticket && group.url ? gitlabLink(group.url, { class: "link ticket", "data-fid": `ticket|${group.ticket}`, title: `Open ${group.ticket} in Jira` }, a.openUrl, group.ticket, icon("external", { size: 12 })) : h("span", { class: "ticket" }, name);
+    return h("section", { class: "tgroup", "aria-label": name }, h("div", { class: "sect" }, h("h3", {}, title), h("span", { class: "count" }, `${group.count} ${group.count === 1 ? "MR" : "MRs"}`)), h("ul", { class: "tree", role: "tree", "aria-label": `Merge requests of ${name}` }, ...nodes.map((n) => nodeView(n, s, ui2, a))));
+  }
+  function treeScreen(s, ui2, a) {
+    const root2 = h("div", { class: "stack" }, h("h2", {}, "Overview"), h("p", { class: "small muted" }, "Every open MR Balto shows you, under its Jira ticket. An MR whose branch follows another branch hangs under it. Durations are working time."));
+    const total = s.tree.reduce((n, g) => n + g.count, 0);
+    if (total === 0) return append(root2, h("p", { class: "banner" }, "No MR is open."));
+    append(root2, h("label", { class: "filter" }, icon("search"), h("input", { class: "field", type: "search", placeholder: "Filter: ticket, !131, title, branch, project, author", "aria-label": "Filter the overview", value: ui2.filter, "data-fid": "filter", oninput: (e) => a.setFilter(e.target.value) })));
+    const groups = s.tree.map((g) => groupView(g, s, ui2, a)).filter((g) => g !== null);
+    if (groups.length === 0) append(root2, h("p", { class: "banner" }, `Nothing here matches "${ui2.filter}".`));
+    append(root2, ...groups);
+    if (!s.jira.url && s.tree.some((g) => g.ticket)) append(root2, h("p", { class: "small muted" }, "Tickets become links once a Jira address is set. ", h("button", { class: "link", "data-fid": "set-jira", onclick: () => a.go("settings") }, "Set it in Settings")));
+    return root2;
+  }
+
+  // extension-next/src/ui/app/screens.ts
+  var NAV = [
+    { route: "home", icon: "home", label: "Home" },
+    { route: "tree", icon: "merge", label: "Overview" },
+    { route: "inbox", icon: "inbox", label: "Inbox" },
+    { route: "days", icon: "calendar", label: "Days" },
+    { route: "team", icon: "people", label: "Team", team: true },
+    { route: "projects", icon: "folder", label: "Projects", team: true },
+    { route: "agreement", icon: "doc", label: "Agreement" },
+    { route: "settings", icon: "gear", label: "Settings" }
+  ];
+  var allViews = (s) => [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team, ...s.snoozed, ...s.dismissed];
+  var me = (s) => s.me?.username ?? "";
   var DAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
   function bernMidnight(date) {
     const guess = /* @__PURE__ */ new Date(`${date}T00:00:00+01:00`);
@@ -610,13 +1073,7 @@
     );
     return h("div", { class: "stack" }, h("h2", {}, "Days"), hours, timeOff, availability, ui2.error ? h("p", { class: "error", role: "alert" }, ui2.error) : null);
   }
-  function availabilityWords(p) {
-    if (!p.usesBalto) return "Not yet: gets no reminders";
-    if (p.availability === "away") return p.awayUntil ? `Away until ${dateText(p.awayUntil)}` : "Away";
-    if (p.availability === "at_capacity") return "At capacity";
-    return "Available";
-  }
-  function team(s) {
+  function team(s, a) {
     if (s.mode !== "team") return h("div", { class: "stack" }, h("h2", {}, "Team"), h("p", { class: "banner" }, "Only my merge requests: there is no team. Add a team space in Settings."));
     return h(
       "div",
@@ -636,18 +1093,18 @@
           )
         )
       ),
-      s.base && s.space ? h("a", { class: "link gitlab-mark", href: `${s.base}/${s.space.path}/-/project_members`, target: "_blank", rel: "noreferrer" }, "Manage people in GitLab") : null
+      s.links?.members ? gitlabLink(s.links.members, { class: "link gitlab-mark" }, a.openUrl, "Manage people in GitLab") : null
     );
   }
   function projects(s, ui2, a) {
     if (s.mode !== "team") return h("div", { class: "stack" }, h("h2", {}, "Projects"), h("p", { class: "banner" }, "Alone, Balto shows the MRs of every project where you review or wrote one."));
     const tracked = s.teamFile?.projects.map((p) => p.path) ?? [];
-    const views = allViews(s);
+    const views2 = allViews(s);
     const root2 = h(
       "div",
       { class: "stack" },
       h("h2", {}, "Projects"),
-      h("div", { class: "card list" }, ...tracked.length ? tracked.map((path) => h("div", { class: "item" }, h("span", { class: "grow" }, h("b", {}, path), h("span", { class: "small muted" }, `${views.filter((v) => v.projectPath === path).length} open MRs`)), h("span", { class: "tag" }, "Tracked"))) : [h("p", { class: "item muted" }, "No project is tracked yet.")])
+      h("div", { class: "card list" }, ...tracked.length ? tracked.map((path) => h("div", { class: "item" }, h("span", { class: "grow" }, h("b", {}, path), h("span", { class: "small muted" }, s.archivedProjects.includes(path) ? "Archived in GitLab \xB7 not read" : `${views2.filter((v) => v.projectPath === path).length} open MRs`)), s.archivedProjects.includes(path) ? h("span", { class: "tag no" }, "Archived in GitLab") : h("span", { class: "tag" }, "Tracked"), s.archivedProjects.includes(path) && s.space?.admin ? h("button", { class: "btn sm", disabled: ui2.busy !== null, onclick: () => a.act({ type: "team:projects", paths: tracked.filter((x) => x !== path) }, "Saved for your team") }, "Stop tracking") : null)) : [h("p", { class: "item muted" }, "No project is tracked yet.")])
     );
     if (!s.space?.admin) return append(root2, h("p", { class: "small muted" }, "Only admins change this list. It is saved in team.json."));
     const form = ui2.trackForm;
@@ -706,6 +1163,20 @@
         h("p", {}, s.space ? `${s.space.name} \xB7 ${s.space.path}${s.space.admin ? " \xB7 you are an admin" : ""}` : "None: only my merge requests."),
         h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "setup:switch" }, "Click the Balto icon to choose your team") }, "Switch team"), h("button", { class: "btn", style: "flex:none", onclick: () => a.openFull("space") }, "Set up a team space"))
       ),
+      h(
+        "div",
+        { class: "panel", "aria-label": "The Balto icon opens" },
+        h("h3", {}, "The Balto icon opens"),
+        h("div", { class: "radio" }, ...[["panel", "The side panel"], ["popup", "The popup"]].map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "iconOpens", value, checked: s.iconOpens === value, onchange: () => a.act({ type: "settings", iconOpens: value }, "Saved in this browser") }), h("span", {}, label)))),
+        h("p", { class: "small muted", style: "margin-top:6px" }, "Chrome shows its side panel on the right. To move it: Chrome's settings, Appearance, Side panel position.")
+      ),
+      h(
+        "div",
+        { class: "panel", "aria-label": "Jira" },
+        h("h3", {}, "Jira"),
+        h("p", { class: "small muted" }, `Where a ticket such as ATK-102 opens. Balto only opens the page; it reads nothing from Jira.${!s.jira.own && s.jira.url ? ` Your team set ${hostOf(s.jira.url)}.` : ""}`),
+        h("div", { class: "btnrow", style: "margin-top:8px" }, h("input", { class: "field", type: "url", name: "jira", placeholder: "https://your-jira.example", value: s.jira.own ? s.jira.url ?? "" : "", autocomplete: "off", "aria-label": "Jira address", "data-fid": "jira" }), h("button", { class: "btn", style: "flex:none", onclick: (e) => a.act({ type: "settings", jiraUrl: (e.target.parentElement?.querySelector("input")).value }, "Saved in this browser") }, "Use this address"), s.jira.own ? h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "settings", jiraUrl: null }, "The address is removed") }, "Remove") : null)
+      ),
       notificationsPanel(s, a),
       h(
         "div",
@@ -734,7 +1205,7 @@
     const f = ui2.space;
     const root2 = h("div", { class: "stack" }, h("h2", {}, "Set up a team space"), h("p", { class: "muted" }, "One small GitLab project that holds your team's Balto settings."));
     if (f.created) {
-      return append(root2, h("div", { class: "panel" }, h("h3", {}, "Created in GitLab"), h("ul", {}, ...f.created.map((c) => h("li", {}, c))), h("p", { style: "margin-top:10px" }, h("b", {}, "Tell your team: "), `add your teammates to ${s.space?.path ?? "balto-team"} in GitLab. Their Balto finds it by itself.`), h("div", { class: "btnrow", style: "margin-top:12px" }, h("button", { class: "btn primary", style: "flex:none", onclick: () => a.go("team") }, "See the team"), s.base && s.space ? h("a", { class: "btn gitlab-mark", style: "flex:none", href: `${s.base}/${s.space.path}/-/project_members`, target: "_blank", rel: "noreferrer" }, "Add people in GitLab") : null)));
+      return append(root2, h("div", { class: "panel" }, h("h3", {}, "Created in GitLab"), h("ul", {}, ...f.created.map((c) => h("li", {}, c))), h("p", { style: "margin-top:10px" }, h("b", {}, "Tell your team: "), `add your teammates to ${s.space?.path ?? "balto-team"} in GitLab. Their Balto finds it by itself.`), h("div", { class: "btnrow", style: "margin-top:12px" }, h("button", { class: "btn primary", style: "flex:none", onclick: () => a.go("team") }, "See the team"), s.links?.members ? gitlabLink(s.links.members, { class: "btn gitlab-mark", style: "flex:none" }, a.openUrl, "Add people in GitLab") : null)));
     }
     if (s.spaces && s.spaces.length > 0) append(root2, h("p", { class: "banner" }, `You already belong to ${s.spaces.map((x) => x.path).join(", ")}. Choose it in Settings, Switch team.`));
     if (!f.groups) return append(root2, h("button", { class: "btn", onclick: () => a.loadGroups("space") }, "Choose a GitLab group"), ui2.error ? h("p", { class: "error", role: "alert" }, ui2.error) : null);
@@ -767,16 +1238,16 @@
   }
   function screen(s, ui2, a) {
     switch (ui2.route) {
-      case "card":
-        return card(s, ui2, a);
+      case "tree":
+        return treeScreen(s, ui2, a);
       case "inbox":
-        return inbox(s, a);
+        return inbox(s, ui2, a);
       case "days":
         return days(s, ui2, a);
       case "more":
         return more(s, a);
       case "team":
-        return team(s);
+        return team(s, a);
       case "projects":
         return projects(s, ui2, a);
       case "agreement":
@@ -792,6 +1263,7 @@
   function notReady(s) {
     return h("div", { class: "setup" }, h("h2", {}, s.setup === "signin" ? "You are not signed in to GitLab." : "Finish setting up Balto"), h("p", {}, "Click the Balto icon in Chrome's toolbar to continue."));
   }
+  var UNDER_MORE = ["team", "projects", "agreement", "settings", "space"];
   function renderApp(root2, s, ui2, a) {
     applyTheme(s?.theme);
     if (!s) {
@@ -799,10 +1271,12 @@
       return;
     }
     const ready = s.setup === "ready" || ui2.route === "space" && s.me !== null;
-    const v = ui2.route === "card" ? allViews(s).find((x) => x.key === ui2.cardKey) : void 0;
+    const v = ui2.sheet && ui2.sheetKey ? allViews(s).find((x) => x.key === ui2.sheetKey) : void 0;
+    const back = ready && ui2.view === "panel" && UNDER_MORE.includes(ui2.route) ? h("button", { class: "link backline", "data-fid": "back-more", onclick: () => a.go("more") }, icon("left", { size: 14 }), "More") : null;
     const content = ready ? screen(s, ui2, a) : notReady(s);
     const toast = ui2.toast ? h("p", { class: "toast", role: "status" }, ui2.toast) : null;
-    const sheet = v ? sheetView(s, v, ui2, a) : null;
+    const sheet = v ? sheetView(s, v, ui2, a) : ui2.keysHelp ? keysHelp(a) : null;
+    const undo = undoLine(ui2, a);
     const nav = NAV.filter((n) => !n.team || s.mode === "team");
     if (ui2.view === "full") {
       mount(
@@ -810,21 +1284,30 @@
         h(
           "div",
           { class: "fullview balto" },
-          h("nav", { class: "fv-side", "aria-label": "Balto" }, h("div", { class: "fv-brand" }, h("span", { class: "mark", "aria-hidden": "true" }), "Balto"), h("p", { class: "small muted", style: "padding:0 10px 8px" }, s.space?.name ?? "My merge requests"), ...nav.map((n) => h("button", { class: "nav-item", "aria-current": ui2.route === n.route || n.route === "home" && ui2.route === "card" ? "page" : null, onclick: () => a.go(n.route) }, h("span", { "aria-hidden": "true" }, n.icon), n.route === "agreement" && s.mode !== "team" ? "Way of working" : n.label, n.route === "inbox" && s.unread > 0 ? h("span", { class: "tag", style: "margin-left:auto" }, String(s.unread)) : null)), s.me ? h("div", { class: "me" }, avatar({ username: s.me.username, name: s.me.name }), h("span", {}, h("b", { style: "display:block;font-weight:650" }, firstName(s.me.name)), h("span", { class: "small muted" }, s.myFile.availability.state === "available" ? "Available" : s.myFile.availability.state === "away" ? "Away" : "At capacity"))) : null),
-          h("main", { class: "fv-main", style: "position:relative" }, content, sheet, toast)
+          h(
+            "nav",
+            { class: "fv-side", "aria-label": "Balto" },
+            h("div", { class: "fv-brand" }, h("span", { class: "mark", "aria-hidden": "true" }), "Balto"),
+            h("p", { class: "small muted", style: "padding:0 10px 8px" }, s.space?.name ?? "My merge requests"),
+            ...nav.map((n) => h("button", { class: "nav-item", "aria-current": ui2.route === n.route ? "page" : null, "data-fid": `nav-${n.route}`, onclick: () => a.go(n.route) }, icon(n.icon), n.route === "agreement" && s.mode !== "team" ? "Way of working" : n.label, n.route === "inbox" && s.unread > 0 ? h("span", { class: "tag", style: "margin-left:auto" }, String(s.unread)) : null)),
+            s.links ? gitlabLink(s.links.myMrs, { class: "nav-item navlink", "data-fid": "my-mrs" }, a.openUrl, icon("external"), "My MRs in GitLab") : null,
+            s.me ? h("div", { class: "me" }, avatar({ username: s.me.username, name: s.me.name }), h("span", {}, h("b", { style: "display:block;font-weight:650" }, firstName(s.me.name)), h("span", { class: "small muted" }, s.myFile.availability.state === "available" ? "Available" : s.myFile.availability.state === "away" ? "Away" : "At capacity"))) : null
+          ),
+          h("main", { class: "fv-main", style: "position:relative" }, content, undo, sheet, toast)
         )
       );
       return;
     }
-    const bottom = [["home", "\u2302", "Home"], ["inbox", "\u2709", "Inbox"], ["days", "\u25A6", "Days"], ["more", "\u22EF", "More"]];
+    const bottom = [["home", "home", "Home"], ["tree", "merge", "Overview"], ["inbox", "inbox", "Inbox"], ["days", "calendar", "Days"], ["more", "more", "More"]];
     mount(
       root2,
       h(
         "div",
         { class: "sidepanel balto" },
-        h("div", { class: "head" }, h("span", { class: "mark", "aria-hidden": "true" }), h("span", { class: "name" }, s.space?.name ?? "Balto"), h("span", { class: "grow" }), h("button", { class: "icon", title: "Open the full view", "aria-label": "Open the full view", onclick: () => a.openFull(ui2.route === "card" ? "home" : ui2.route) }, "\u2922")),
-        h("main", { class: "sp-scroll" }, content, sheet, toast),
-        ready ? h("nav", { class: "sp-nav", "aria-label": "Balto" }, ...bottom.map(([route, icon, label]) => h("button", { "aria-current": ui2.route === route || route === "home" && ui2.route === "card" || route === "more" && ["team", "projects", "agreement", "settings", "space"].includes(ui2.route) ? "page" : null, onclick: () => a.go(route) }, h("span", { "aria-hidden": "true" }, icon), label, route === "inbox" && s.unread > 0 ? h("i", { class: "dot", "aria-label": "unread" }) : null))) : null
+        h("div", { class: "head" }, h("span", { class: "mark", "aria-hidden": "true" }), h("span", { class: "name" }, s.space?.name ?? "Balto"), h("span", { class: "grow" }), ready ? myMrsLink(s, a.openUrl) : null, iconButton("expand", "Open the full view", { "data-fid": "full", onclick: () => a.openFull(ui2.route) })),
+        h("main", { class: "sp-scroll", "data-scroll": "main" }, back, content, undo, toast),
+        sheet,
+        ready ? h("nav", { class: "sp-nav", "aria-label": "Balto" }, ...bottom.map(([route, name, label]) => h("button", { "aria-current": ui2.route === route || route === "more" && UNDER_MORE.includes(ui2.route) ? "page" : null, "data-fid": `nav-${route}`, onclick: () => a.go(route) }, icon(name, { size: 18 }), h("span", {}, label), route === "inbox" && s.unread > 0 ? h("i", { class: "dot", role: "img", "aria-label": "unread" }) : null))) : null
       )
     );
   }
@@ -832,15 +1315,25 @@
   // extension-next/src/ui/app/app.ts
   var root = document.getElementById("root");
   var params = new URLSearchParams(location.search);
-  var ROUTES = ["home", "card", "inbox", "days", "more", "team", "projects", "agreement", "settings", "space"];
+  var ROUTES = ["home", "tree", "inbox", "days", "more", "team", "projects", "agreement", "settings", "space"];
   var initial = location.hash.slice(1) || "home";
+  var UNDO_MS = 8e3;
   var snapshot = null;
   var ui = {
     view: params.get("view") === "full" ? "full" : "panel",
     route: ROUTES.includes(initial) ? initial : "home",
     tab: "waiting",
-    cardKey: null,
+    openKey: null,
+    menu: null,
     sheet: null,
+    sheetKey: null,
+    showSnoozed: false,
+    showDismissed: false,
+    filter: "",
+    undo: null,
+    keysHelp: false,
+    inboxOnlyMine: false,
+    inboxEarlier: null,
     busy: null,
     error: null,
     toast: null,
@@ -850,6 +1343,7 @@
     agreement: EMPTY_AGREEMENT_FORM,
     note: null
   };
+  var views = () => snapshot ? [...snapshot.waiting, ...snapshot.mine, ...snapshot.needsReviewer, ...snapshot.team, ...snapshot.snoozed, ...snapshot.dismissed] : [];
   function syncDraft() {
     const t = snapshot?.teamFile?.agreement;
     if (!t || !snapshot?.space?.admin) {
@@ -859,8 +1353,11 @@
     if (ui.agreement.touched || ui.agreement.base === t.version) return;
     ui.agreement = { ...ui.agreement, draft: draftOf(t), base: t.version, check: null };
   }
+  var drawn = "";
+  var signature = () => JSON.stringify(snapshot, (key, value) => key === "now" || key === "commitChoices" ? void 0 : value);
   var draw = () => {
     syncDraft();
+    drawn = signature();
     renderApp(root, snapshot, ui, actions);
   };
   function drawAside() {
@@ -893,54 +1390,156 @@
     clearTimeout(toastTimer);
     if (text) toastTimer = setTimeout(() => (ui.toast = null, draw()), 4e3);
   }
+  var undoTimer;
+  function offerUndo(undo) {
+    ui.undo = undo;
+    clearTimeout(undoTimer);
+    if (undo) undoTimer = setTimeout(() => (ui.undo = null, draw()), UNDO_MS);
+  }
   async function call(message, toast) {
     ui.busy = "Asking GitLab\u2026";
     ui.error = null;
+    ui.menu = null;
+    offerUndo(null);
     draw();
     const answer = await send(message);
     snapshot = answer.snapshot;
     ui.busy = null;
     if (answer.ok) {
       ui.sheet = null;
+      ui.sheetKey = null;
       say(toast);
     } else ui.error = answer.error;
     draw();
     return answer.ok ? answer.data ?? true : null;
   }
+  function reveal(key) {
+    const row = Array.from(root.querySelectorAll("[data-row]")).find((r) => r.dataset.row === key);
+    row?.scrollIntoView?.({ block: "nearest" });
+    row?.querySelector(".rowlink")?.focus({ preventScroll: true });
+  }
+  var unreadKept = null;
+  function keepUnread() {
+    if (!snapshot || !unreadKept || ui.route !== "inbox") return;
+    for (const group of snapshot.inbox) if (unreadKept.has(group.mr ?? group.entries[0]?.id ?? "")) group.unread = true;
+  }
   var actions = {
     go(route) {
       ui.route = route;
       ui.sheet = null;
+      ui.sheetKey = null;
+      ui.menu = null;
       ui.error = null;
       ui.note = null;
+      unreadKept = null;
       if (ui.view === "full") history.replaceState(null, "", `#${route}`);
-      if (route === "inbox" && snapshot && snapshot.unread > 0) void send({ type: "inbox:read" }).then((a) => (snapshot = a.snapshot, draw()));
+      if (route === "inbox" && snapshot && snapshot.unread > 0) {
+        unreadKept = new Set(snapshot.inbox.filter((g) => g.unread).map((g) => g.mr ?? g.entries[0]?.id ?? ""));
+        void send({ type: "inbox:read" }).then((a) => (snapshot = a.snapshot, keepUnread(), draw()));
+      }
       draw();
     },
     tab(tab) {
       ui.tab = tab;
+      ui.menu = null;
       draw();
     },
-    openCard(key, sheet = null) {
-      ui.route = "card";
-      ui.cardKey = key;
-      ui.sheet = sheet;
-      ui.error = null;
-      draw();
-    },
-    back() {
+    show(key, sheet = null) {
+      if (!snapshot) return;
+      if (snapshot.snoozed.some((v) => v.key === key)) ui.showSnoozed = true;
+      else if (snapshot.dismissed.some((v) => v.key === key)) ui.showDismissed = true;
+      else if (snapshot.waiting.some((v) => v.key === key)) ui.tab = "waiting";
+      else if (snapshot.mine.some((v) => v.key === key)) ui.tab = "mine";
+      else ui.tab = "team";
       ui.route = "home";
-      ui.sheet = null;
-      ui.error = null;
-      draw();
-    },
-    sheet(sheet) {
+      ui.filter = "";
+      ui.openKey = key;
+      ui.menu = null;
       ui.sheet = sheet;
+      ui.sheetKey = sheet ? key : null;
+      ui.error = null;
+      if (ui.view === "full") history.replaceState(null, "", "#home");
+      draw();
+      reveal(key);
+    },
+    toggle(key) {
+      ui.openKey = ui.openKey === key ? null : key;
+      ui.menu = null;
       ui.error = null;
       draw();
     },
-    openMr: (view) => void openInGitLab(view.webUrl),
-    openUrl: (url) => void chrome.tabs.create({ url }),
+    menu(id) {
+      ui.menu = id;
+      draw();
+      if (id) focusMenu(root, id);
+    },
+    sheet(key, sheet) {
+      ui.sheet = sheet;
+      ui.sheetKey = key;
+      ui.menu = null;
+      ui.error = null;
+      draw();
+    },
+    closeSheet() {
+      ui.sheet = null;
+      ui.sheetKey = null;
+      ui.error = null;
+      draw();
+    },
+    section(which, open) {
+      if (which === "snoozed") ui.showSnoozed = open;
+      else ui.showDismissed = open;
+      draw();
+    },
+    setFilter(text) {
+      ui.filter = text;
+      draw();
+    },
+    keys(open) {
+      ui.keysHelp = open;
+      draw();
+    },
+    inboxOnlyMine(on) {
+      ui.inboxOnlyMine = on;
+      draw();
+    },
+    inboxEarlier(id) {
+      ui.inboxEarlier = id;
+      draw();
+    },
+    async dismiss(view) {
+      const held = view.onMe && view.role === "reviewer";
+      if (ui.openKey === view.key) ui.openKey = null;
+      if (!await call({ type: "act", act: "dismiss", key: view.key }, null)) return;
+      offerUndo({ text: held ? `!${view.iid} is dismissed. You are still its reviewer in GitLab.` : `!${view.iid} is dismissed.`, undo: { type: "act", act: "restore", key: view.key }, said: "Back in your list", handOffKey: held && view.actions.includes("cant_review") ? view.key : null });
+      draw();
+    },
+    restore: (view) => void call({ type: "act", act: "restore", key: view.key }, "Back in your list"),
+    async snooze(view, until) {
+      if (!await call({ type: "act", act: "snooze", key: view.key, until }, until ? null : "Back in your list")) return;
+      if (!until) return;
+      if (ui.openKey === view.key) ui.openKey = null;
+      offerUndo({ text: `!${view.iid} is hidden until ${dayAndTime(until)}.`, undo: { type: "act", act: "snooze", key: view.key, until: null }, said: "Back in your list", handOffKey: null });
+      draw();
+    },
+    undo() {
+      const undo = ui.undo;
+      if (undo) void call(undo.undo, undo.said);
+    },
+    async handOffInstead() {
+      const key = ui.undo?.handOffKey;
+      if (!key || !ui.undo) return;
+      if (await call(ui.undo.undo, null)) actions.show(key, "cant");
+    },
+    copy(text, said) {
+      void navigator.clipboard.writeText(text).then(
+        () => (say(said), draw()),
+        () => (ui.error = "Chrome did not allow copying. The link is still under the title.", draw())
+      );
+    },
+    open: (url) => void openInGitLab(url),
+    openMr: (view) => void openInGitLab(view.links.overview),
+    openUrl: (url) => void openInGitLab(url),
     openFull: (route) => void openFullView(route),
     refresh: () => void call({ type: "refresh" }, "Read from GitLab just now"),
     act: (message, toast) => void call(message, toast),
@@ -950,10 +1549,10 @@
       else ui.trackForm = { ...ui.trackForm, groups: groups ?? [] };
       draw();
     },
-    async pickGroup(form, groupId) {
-      const projects2 = await call({ type: "space:projects", groupId }, null);
-      if (form === "space") ui.space = { ...ui.space, groupId, projects: projects2 ?? [], chosen: [] };
-      else ui.trackForm = { ...ui.trackForm, groupId, projects: projects2 ?? [] };
+    async pickGroup(form, groupId2) {
+      const projects2 = await call({ type: "space:projects", groupId: groupId2 }, null);
+      if (form === "space") ui.space = { ...ui.space, groupId: groupId2, projects: projects2 ?? [], chosen: [] };
+      else ui.trackForm = { ...ui.trackForm, groupId: groupId2, projects: projects2 ?? [] };
       draw();
     },
     setSpaceForm(change) {
@@ -1007,9 +1606,7 @@
   async function followTab() {
     if (ui.view !== "panel" || !snapshot) return;
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-    const url = tab?.url?.split(/[?#]/)[0] ?? "";
-    const all = [...snapshot.waiting, ...snapshot.mine, ...snapshot.needsReviewer, ...snapshot.team];
-    const key = all.find((v) => url === v.webUrl || url.startsWith(`${v.webUrl}/`))?.key ?? null;
+    const key = views().find((v) => sameMr(tab?.url, v.links.overview))?.key ?? null;
     if (key !== ui.onTabKey) {
       ui.onTabKey = key;
       draw();
@@ -1018,19 +1615,75 @@
   async function load() {
     const answer = await send({ type: "snapshot" });
     snapshot = answer.snapshot;
+    keepUnread();
     if (snapshot.focus) {
-      if (snapshot.focus.key) actions.openCard(snapshot.focus.key, snapshot.focus.sheet ?? null);
+      const focus = snapshot.focus;
       await send({ type: "focus", key: null });
+      if (focus.key) {
+        actions.show(focus.key, focus.sheet ?? null);
+        void followTab();
+        return;
+      }
     }
-    if (ui.route === "space" && snapshot.spaces === null && snapshot.me) ui.space = { ...ui.space, name: ui.space.name };
-    draw();
+    if (signature() !== drawn) draw();
     void followTab();
   }
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !snapshot) return;
+    const target = e.target;
+    if (target.closest('[role="menu"], [role="dialog"]')) return;
+    const field2 = target.closest("input, textarea, select");
+    if (field2) {
+      if (e.key === "Escape" && field2 instanceof HTMLInputElement && field2.dataset.fid === "filter") actions.setFilter("");
+      return;
+    }
+    const rows = Array.from(root.querySelectorAll("[data-row]"));
+    const row = target.closest("[data-row]");
+    const focusRow = (r) => r?.querySelector(".rowlink")?.focus();
+    const done = () => (e.preventDefault(), void 0);
+    if (e.key === "/") {
+      const filter = root.querySelector('[data-fid="filter"]');
+      if (filter) return done(), filter.focus();
+      return;
+    }
+    if (e.key === "?") return done(), actions.keys(true);
+    if (e.key === "z" || e.key === "Z") return ui.undo ? (done(), actions.undo()) : void 0;
+    if (!row) {
+      if ((e.key === "j" || e.key === "ArrowDown") && target === document.body) return done(), focusRow(rows[0]);
+      return;
+    }
+    const at = rows.indexOf(row);
+    const key = row.dataset.row ?? "";
+    const view = views().find((v) => v.key === key);
+    if (e.key === "ArrowDown" || e.key === "j" || e.key === "J") return done(), focusRow(rows[Math.min(rows.length - 1, at + 1)]);
+    if (e.key === "ArrowUp" || e.key === "k" || e.key === "K") return done(), focusRow(rows[Math.max(0, at - 1)]);
+    if (!view) return;
+    const again = () => reveal(key);
+    if (e.key === "o" || e.key === "O") return done(), actions.open(view.links.overview);
+    if (e.key === "c" || e.key === "C") return done(), actions.open(view.links.changes);
+    if (e.key === "ArrowRight" && ui.openKey !== key && !view.dismissedAt) return done(), actions.toggle(key), again();
+    if ((e.key === "ArrowLeft" || e.key === "Escape") && ui.openKey === key) return done(), actions.toggle(key), again();
+    if ((e.key === "m" || e.key === "M") && row.dataset.rowid && row.querySelector("[data-menu-button]")) return done(), actions.menu(row.dataset.rowid);
+    if ((e.key === "s" || e.key === "S") && view.actions.includes("snooze") && !view.snoozedUntil) {
+      const until = snapshot.commitChoices[snapshot.commitChoices.length - 1]?.by;
+      if (until) return done(), void actions.snooze(view, until);
+    }
+    if ((e.key === "x" || e.key === "X") && view.actions.includes("dismiss")) return done(), void actions.dismiss(view);
+    return void 0;
+  });
+  document.addEventListener("click", (event) => {
+    if (!ui.menu) return;
+    const target = event.target;
+    if (target.closest?.('[role="menu"], [data-menu-button]')) return;
+    ui.menu = null;
+    draw();
+  });
   var pending;
   chrome.storage.onChanged.addListener(() => {
     clearTimeout(pending);
     pending = setTimeout(() => void load(), 300);
   });
+  setInterval(() => void load(), 3e4);
   chrome.tabs.onActivated.addListener(() => void followTab());
   chrome.tabs.onUpdated.addListener((_id, change) => {
     if (change.url || change.status === "complete") void followTab();

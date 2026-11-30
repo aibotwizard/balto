@@ -59,6 +59,8 @@ export interface GitLabPort {
   /** Open MRs of one project. */
   projectMergeRequests(projectPath: string): Promise<Result<MrRef[]>>;
   mergeRequest(projectPath: string, iid: number): Promise<Result<MrObservation>>;
+  /** Whether the project is archived in GitLab, from the project's own record. Its MRs can be neither merged nor closed. */
+  projectArchived(projectPath: string): Promise<Result<boolean>>;
   userId(username: string): Promise<Result<number>>;
   spaces(): Promise<Result<SpaceRef[]>>;
   space(path: string): Promise<Result<SpaceRef>>;

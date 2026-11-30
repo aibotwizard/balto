@@ -16,7 +16,7 @@ import { isReady, readOne, type Deps } from './sync';
 export type NoteButton = 'review' | 'commit' | 'cant_review' | 'set_reviewer' | 'choose' | 'reassign' | 'wait' | 'open' | 'queue';
 
 /** A notification: its words and the meaning of its buttons. */
-export type Note = { id: string; mr: string | null; title: string; context: string; buttons: { label: string; does: NoteButton }[]; urgent: boolean };
+export type Note = { id: string; mr: string | null; title: string; context: string; buttons: { label: string; does: NoteButton }[]; urgent: boolean; kind: string; event: string; mrTitle?: string };
 
 export const NOTE_PREFIX = 'balto|';
 const STALE_MS = 2 * 24 * 3600 * 1000;
@@ -25,44 +25,60 @@ const INBOX_DAYS = 14;
 
 const meta = (v: MrView) => `!${v.iid} · ${firstName(v.author.name)} · ${v.projectPath}`;
 
-/** The words of each moment (UX section 7). Pure, so the table is tested. */
-export function noteFor(step: string, v: MrView, now: Instant): Note | null {
-  const id = `${NOTE_PREFIX}${v.key}`;
-  const base = { id, mr: v.key, context: meta(v), urgent: false };
+/** The sentence of each moment without the MR's title (UX sections 7 and 12.13), and its buttons. Pure, so the table is tested. */
+function momentOf(step: string, v: MrView): { event: string; tail?: string; buttons: Note['buttons']; urgent?: boolean } | null {
   const review = [{ label: 'Review in GitLab', does: 'review' as const }, { label: 'Commit to a time', does: 'commit' as const }];
+  const open = [{ label: 'Open in GitLab', does: 'open' as const }];
   const holder = v.holders[0] ? firstName(v.holders[0].name) : 'The reviewer';
   switch (step) {
     case 'assigned':
-      return { ...base, title: `${firstName(v.author.name)} asks for your review: ${v.title}`, buttons: review };
+      return { event: `${firstName(v.author.name)} asks for your review`, buttons: review };
     case 'urgent':
-      return { ...base, urgent: true, title: `Urgent: ${firstName(v.author.name)} asks for your review: ${v.title}`, buttons: review };
+      return { urgent: true, event: `Urgent: ${firstName(v.author.name)} asks for your review`, buttons: review };
     case 'due_soon':
-      return { ...base, title: v.clock.kind === 'left' ? `Review due in ${duration(v.clock.minutes)}: ${v.title}` : `Review due now: ${v.title}`, buttons: review };
+      return { event: v.clock.kind === 'left' ? `Review due in ${duration(v.clock.minutes)}` : 'Review due now', buttons: review };
     case 'target_missed':
     case 'nudged':
-      return { ...base, title: `Review waiting ${duration(v.heldMinutes)}: ${v.title}`, buttons: review };
+      return { event: `Review waiting ${duration(v.heldMinutes)}`, buttons: review };
     case 'commitment_missed':
-      return { ...base, title: `You said by ${v.commitment ? timeOfDay(v.commitment) : 'now'}: ${v.title}`, buttons: [{ label: 'Review in GitLab', does: 'review' }, { label: 'Can\'t review', does: 'cant_review' }] };
+      return { event: `You said by ${v.commitment ? timeOfDay(v.commitment) : 'now'}`, buttons: [{ label: 'Review in GitLab', does: 'review' }, { label: 'Can\'t review', does: 'cant_review' }] };
     case 'needs_reviewer':
       return v.suggestion
-        ? { ...base, title: `No reviewer yet: ${v.title}. ${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: 'set_reviewer' }, { label: 'Choose', does: 'choose' }] }
-        : { ...base, title: `No reviewer yet: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+        ? { event: 'No reviewer yet', tail: `${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: 'set_reviewer' }, { label: 'Choose', does: 'choose' }] }
+        : { event: 'No reviewer yet', buttons: open };
     case 'reassign_offer':
       return v.suggestion
-        ? { ...base, title: `${holder} has not answered in ${duration(v.heldMinutes)}: ${v.title}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: 'reassign' }, { label: 'Wait', does: 'wait' }] }
-        : { ...base, title: `${holder} has not answered yet: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+        ? { event: `${holder} has not answered in ${duration(v.heldMinutes)}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: 'reassign' }, { label: 'Choose someone', does: 'choose' }] }
+        : { event: `${holder} has not answered yet`, buttons: open };
     case 'changes_requested':
-      return { ...base, title: `${holder} asked for changes: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+      return { event: `${holder} asked for changes`, buttons: open };
     case 'approved':
-      return { ...base, title: `Approved: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+      return { event: 'Approved', buttons: open };
     case 'author_idle':
-      return { ...base, title: `Waiting on you for a working day: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+      return { event: 'Waiting on you for a working day', buttons: open };
     case 'unmerged':
-      return { ...base, title: `Approved a working day ago, not merged: ${v.title}`, buttons: [{ label: 'Open in GitLab', does: 'open' }] };
+      return { event: 'Approved a working day ago, not merged', buttons: open };
     default:
-      void now;
       return null;
   }
+}
+
+/** The notification of a moment: "{what happened}: {the MR's title}". */
+export function noteFor(step: string, v: MrView, now: Instant): Note | null {
+  void now;
+  const moment = momentOf(step, v);
+  if (!moment) return null;
+  return {
+    id: `${NOTE_PREFIX}${v.key}`,
+    mr: v.key,
+    kind: step,
+    event: moment.tail ? `${moment.event}. ${moment.tail}` : moment.event,
+    mrTitle: v.title,
+    title: `${moment.event}: ${v.title}${moment.tail ? `. ${moment.tail}` : ''}`,
+    context: meta(v),
+    buttons: moment.buttons,
+    urgent: moment.urgent ?? false,
+  };
 }
 
 /** Whether a notification on screen still describes the MR (else it is withdrawn). */
@@ -101,11 +117,12 @@ export function wanted(prefs: NotificationPrefs, step: string): boolean {
   return REVIEW_STEPS.has(step) ? prefs.reviews : prefs.myMrs;
 }
 
-const allViews = (b: Board): MrView[] => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team];
-const findView = (b: Board, key: string): MrView | undefined => allViews(b).find((v) => v.key === key);
+// Only what the member's lists show: a snoozed or dismissed MR has no notification on screen.
+const listed = (b: Board): MrView[] => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team];
+const findView = (b: Board, key: string): MrView | undefined => listed(b).find((v) => v.key === key);
 
 function inboxed(log: Log, note: Note, now: Instant): Log {
-  const entry: InboxEntry = { id: `${note.id}|${now}`, at: now, mr: note.mr, title: note.title, message: note.context, read: false };
+  const entry: InboxEntry = { id: `${note.id}|${now}`, at: now, mr: note.mr, title: note.title, message: note.context, read: false, kind: note.kind, event: note.event, ...(note.mrTitle !== undefined ? { mrTitle: note.mrTitle } : {}) };
   const since = new Date(Date.parse(now) - INBOX_DAYS * 24 * 3600 * 1000).toISOString();
   return { ...log, inbox: [entry, ...log.inbox].filter((e) => e.at >= since).slice(0, 200) };
 }
@@ -270,7 +287,7 @@ export async function dispatch(deps: Deps): Promise<void> {
   if (working && !inSession && log.digestDay !== today && now >= digestAt && waitedBefore.length > 0) {
     const oldest = Math.max(...board.waiting.map((v) => (v.clock.kind === 'late' ? values.responseTargetMinutes + v.clock.minutes : v.clock.kind === 'left' ? values.responseTargetMinutes - v.clock.minutes : 0)));
     const n = board.waiting.length;
-    const note: Note = { id: `${NOTE_PREFIX}digest`, mr: null, title: `${n === 1 ? '1 review waits' : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}`, context: 'Balto · today', buttons: [{ label: 'Open the queue', does: 'queue' }], urgent: false };
+    const note: Note = { id: `${NOTE_PREFIX}digest`, mr: null, title: `${n === 1 ? '1 review waits' : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}`, context: 'Balto · today', buttons: [{ label: 'Open the queue', does: 'queue' }], urgent: false, kind: 'digest', event: `${n === 1 ? '1 review waits' : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}` };
     if (prefs.digest) {
       const failure = await show(deps, note, prefs);
       if (!failure) log.onScreen.digest = { step: 'digest', at: now };
@@ -283,7 +300,7 @@ export async function dispatch(deps: Deps): Promise<void> {
   const waitingOver = [...board.waiting, ...board.mine.filter((v) => v.onMe || v.state === 'needs_reviewer')];
   if (working && log.weekendDay !== today && bernTime(now) >= values.preWeekendCheckTime && waitingOver.length > 0 && lastWorkingDay(stored, now)) {
     const n = waitingOver.length;
-    const note: Note = { id: `${NOTE_PREFIX}weekend`, mr: null, title: `${n === 1 ? '1 MR would' : `${n} MRs would`} wait over the weekend`, context: waitingOver.slice(0, 3).map((v) => `!${v.iid}`).join(' · '), buttons: [{ label: 'Open the queue', does: 'queue' }], urgent: false };
+    const note: Note = { id: `${NOTE_PREFIX}weekend`, mr: null, title: `${n === 1 ? '1 MR would' : `${n} MRs would`} wait over the weekend`, context: waitingOver.slice(0, 3).map((v) => `!${v.iid}`).join(' · '), buttons: [{ label: 'Open the queue', does: 'queue' }], urgent: false, kind: 'weekend', event: `${n === 1 ? '1 MR would' : `${n} MRs would`} wait over the weekend` };
     if (prefs.weekend) {
       const failure = await show(deps, note, prefs);
       if (!failure) log.onScreen.weekend = { step: 'weekend', at: now };
@@ -314,7 +331,7 @@ export async function testNotification(deps: Deps): Promise<{ permission: 'grant
   const permission = await deps.chrome.notifications.getPermissionLevel();
   const { settings } = await load(deps.chrome);
   if (permission !== 'granted') return { permission, failure: null };
-  const failure = await show(deps, { id: `${NOTE_PREFIX}test`, mr: null, title: 'Balto can remind you here', context: 'This is a test. Nothing is waiting.', buttons: [], urgent: false }, settings.prefs);
+  const failure = await show(deps, { id: `${NOTE_PREFIX}test`, mr: null, title: 'Balto can remind you here', context: 'This is a test. Nothing is waiting.', buttons: [], urgent: false, kind: 'test', event: 'Balto can remind you here' }, settings.prefs);
   return { permission, failure };
 }
 

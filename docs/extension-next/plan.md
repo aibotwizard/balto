@@ -193,7 +193,7 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 
 **Size:** M to L · **Covers:** UC-31, UC-06 A6, UC-30 E1 and UC-07 A2 as proposed in [UX, section 12.9](ux.md#129-proposed-use-cases); UC-06, UC-08 · **Outcome:** GitLab is one click from every MR; every action is on the row; an MR can be dismissed and restored; MRs of archived projects are gone; the view holds still.
 
-**Asked for on 30 November 2026** by the person directing the work, as a plan only. The design, the findings behind it and the decisions Q1 to Q9 are in [UX, section 12](ux.md#12-proposed-the-queue-faster-phase-e4b). It changes only `extension-next/`. It adds no permission to the manifest, no write to GitLab and no field to the team space. The tasks are in the order to build them; E4b.1 is a defect and can ship alone, and so can E4b.10 (the icon opens the side panel).
+**Asked for on 30 November 2026** by the person directing the work, first as a plan, then built the same day ("implement the plan"); what is built and what differs is in [section 4](#4-status-of-the-build). The design, the findings behind it and the decisions Q1 to Q9 are in [UX, section 12](ux.md#12-proposed-the-queue-faster-phase-e4b). It changes only `extension-next/`. It adds no permission to the manifest, no write to GitLab and no field to the team space. The tasks are in the order to build them; E4b.1 is a defect and can ship alone, and so can E4b.10 (the icon opens the side panel).
 
 ### E4b.1 Projects archived in GitLab (defect)
 
@@ -264,6 +264,13 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 - **AC:** 1. An entry is laid out as section 12.13: the moment with its icon, the MR as a link, at most four pills, the fast actions. 2. The pills come from the MR's view at the last read; the words of the states are `STATE_WORDS` unchanged; every pill has an icon and words, and no pill is higher than 20 px. 3. The fast actions are the MR's current `actions` from the engine, through the same component as the row; an entry of a merged, closed or no longer shown MR has none and is dimmed. No entry ever offers to merge or approve. 4. Entries about one MR are one group, newest first, with "2 earlier". 5. "Only what needs me" keeps the groups whose MR the member holds. 6. A sheet opened from the Inbox returns to the Inbox. 7. The state pill and the "whose move" pill are also on rows of "My MRs", the team's lists, "Dismissed" and in a row's details (decision Q15). 8. The entry holds no text but the reminder's own sentence and the MR's title, which the cache already holds; it never leaves this browser.
 - **Tests first:** `it('X4 Inbox: an entry shows the state now, not the state of the reminder', …)`, `it('X4 Inbox: an entry of a review that waits on me offers Review and Commit to a time', …)`, `it('X4 Inbox: a merged MR\'s entry is dimmed and offers nothing', …)`, `it('X4 Inbox: three reminders about one MR are one entry with "2 earlier"', …)`, `it('rule 1: no entry offers to merge or approve', …)`; an end-to-end test that commits to a time from the Inbox and stays there.
 
+### E4b.12 The people to reassign to, and the Overview
+
+- **Asked for on 30 November 2026,** while the phase was being built ([UX, sections 12.14 and 12.15](ux.md#1214-when-the-time-has-passed-the-people-to-reassign-to)).
+- **Files:** `src/ui/app/sheets.ts`, `src/engine/service.ts` (`isOffToday`, `PersonRow.off`), `dispatcher.ts`; `src/engine/tree.ts` (new, pure), `src/gitlab/jira_keys.ts` (`ticketOfBranch`), `src/gitlab/links.ts` (`ticketLink`), `src/ui/app/tree.ts` (new)
+- **AC:** 1. The sheets "Reassign", "Can't review" and "Someone else" list the developers who can take the review, the next developer first; never the author and never the current holder. 2. Someone on time off, away, on a team holiday or on a day they do not work cannot be chosen, and the engine refuses such a write (rule 17); the reason is never shown. 3. The reassign notification's buttons are "Reassign to Ben" and "Choose someone". 4. The side panel and the full view read the board again every half minute. 5. The Overview draws an MR under the MR whose source branch is its target, groups the trees by the Jira key of the branch, and shows each MR's state, holder and working time in that state. 6. A ticket is a link only when a Jira address is set by the member (Settings) or the team (`team.json`); the address is checked to start with `http://` or `https://`.
+- **Tests:** `queue.test.ts` ("Reassigning when the time has passed", "The Overview"), `views.test.ts`.
+
 **Exit:** the two developers of E1 work a day's queue from the side panel. Opening an MR or its changes in GitLab takes one click from every list, and no MR of an archived project is shown. A list that jumped during use is a defect.
 
 ## E5 Plans, agreement and insights
@@ -310,6 +317,31 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 
 `npm run verify` runs the package's typecheck, lint, 294 unit tests and 7 end-to-end tests in Chromium against the stub GitLab.
 
+### Phase E4b (30 November 2026)
+
+| Task | Built | Tested by |
+|---|---|---|
+| E4b.1 Archived projects | Both list reads ask for non-archived projects; each project's own `archived` flag is read once a day and on Refresh and is the truth; an MR of an archived project is in no list, no count and no reminder, also when its page is opened; a tracked archived project is not read and Projects says so, with "Stop tracking" for an admin; a record without the flag is "reader out of date" | `src/engine/queue.test.ts` ("Projects archived in GitLab") |
+| E4b.2 Links | `src/gitlab/links.ts`; every MR carries its links; one tab per MR; the lint rule refuses GitLab page addresses outside `src/gitlab/` | `src/gitlab/links.test.ts`, `scripts/lint-rules.test.mjs`, e2e "UC-06 A6" |
+| E4b.3 Redraw and icons | A redraw keeps scroll, focus, the caret, open details and an open menu; a read that changed nothing redraws nothing; drawn icons replace the text characters | `src/ui/app/views.test.ts` |
+| E4b.4 Dismiss | `dismiss` and `restore`, kept in this browser; no reminder, no count; returns when it becomes the member's move anew; pruned when no longer open; "Snoozed" lists what a snooze hides | `queue.test.ts` ("Dismiss") |
+| E4b.5 The row | Title link, one next action, details in place, "More" as a menu, "Dismiss"; the card screen and "Back" are gone; `screens.ts` split into `home.ts`, `sheets.ts`, `inbox.ts`, `tree.ts`, `types.ts`, and the row into `ui/row.ts` and `ui/menu.ts` | `views.test.ts`, e2e "UC-07 A1", "UC-06 A6" |
+| E4b.6 Sections and Undo | "Snoozed" and "Dismissed" at the end of Home; the undo line for 8 seconds, with "Hand off instead" | `views.test.ts`, e2e "UC-31" |
+| E4b.7 Popup and pill | The popup uses the same row, without details; its line names what is snoozed and dismissed; the pill and its card offer Dismiss and Restore | `src/ui/popup/view.test.ts`, `src/content/pill.test.ts` |
+| E4b.8 Keys and filter | The keys of UX 12.7 while a row has the focus; the filter above long lists and always in the full view | e2e "UC-31" (X, Z, ↑, ?) |
+| E4b.10 The icon | The side panel by default once set up; the popup during Setup, when not signed in, and when chosen in Settings | `queue.test.ts` ("What the toolbar icon opens") |
+| E4b.11 Inbox | One entry per MR with the moment's icon, the MR as a link, pills for the state now, and the row's own fast actions; settled entries dimmed; "Only what needs me" | `queue.test.ts` ("The Inbox"), `views.test.ts`, e2e "X4 Inbox" |
+| E4b.12 Reassign list and Overview | As the task above | `queue.test.ts`, `views.test.ts`, e2e "X4 Inbox and the Overview" |
+
+Not done in E4b, and why:
+
+1. **`docs/use-cases.md` is unchanged (E4b.9 AC1).** UC-31, UC-32, UC-06 A6 and the additions to UC-07, UC-09, UC-28 and UC-30 stay in the UX specification, beside UC-28 to UC-30, which are not in `use-cases.md` either: that file describes the server product, and its use cases are checked against the Go tests. They move together at E6.4.
+2. **Sections 4 to 8 of the UX specification are not rewritten in place (E4b.9 AC2).** Section 12 says what the extension does and wins where they disagree.
+3. **Space does not open the details (UX 12.7):** on a link or a button Space already means "press it". The arrows open and close them.
+4. **The prototype is not updated;** it shows the surfaces as they were before E4b.
+5. **The Changes and Pipeline addresses are GitLab's own for the latest release, not yet checked on the team's GitLab** (E4b.2 AC4, with E0).
+6. **`chrome.sidePanel.setPanelBehavior` with an emptied popup is not covered end to end:** Playwright cannot click the toolbar icon. The unit tests check what Balto asks of Chrome; try it once by hand after loading `dist`.
+
 ### Where the build differs from this plan, and why
 
 1. **E0 was not run.** It needs the team's real GitLab. Both ways of E0.1 and E0.2 are built instead: reads go from the service worker with the session; writes go through a GitLab tab with the page's CSRF token, and Settings takes an access token for when the session is refused. If no GitLab tab is open, Balto opens one in the background for the write and closes it. E0 still decides which way stays.
@@ -325,5 +357,5 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 
 1. E0 on the team's GitLab, with `extension-next/dist` loaded unpacked: the session read, the session write through the tab, the token, the team space's permissions.
 2. Two developers use "Only my merge requests" for three days (the exit of E1), then a week of reminders (E2).
-3. Phase E4b, starting with its defect E4b.1 (MRs of archived projects). Planned on 30 November 2026, not built.
+3. Use phase E4b for a day (its exit), and fold UX section 12 into sections 4 to 8.
 4. The items of point 6, then E5 and E6.

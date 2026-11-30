@@ -17,7 +17,7 @@ export function myFileOf(stored: Stored): MemberFile {
   return stored.local ?? emptyMemberFile();
 }
 
-export const EMPTY_BOARD: Board = { waiting: [], mine: [], needsReviewer: [], team: [], offUntil: null, planned: [], holdersByKey: {}, alert: 'none' };
+export const EMPTY_BOARD: Board = { waiting: [], mine: [], needsReviewer: [], team: [], dismissed: [], snoozed: [], returnedKeys: [], offUntil: null, planned: [], holdersByKey: {}, alert: 'none' };
 
 export function boardOf(stored: Stored, now: Instant): Board {
   const { settings, cache } = stored;
@@ -32,7 +32,10 @@ export function boardOf(stored: Stored, now: Instant): Board {
     myFile: myFileOf(stored),
     firstSeen: cache.firstSeen,
     snoozes: stored.log.snoozes,
+    dismissed: stored.log.dismissed,
+    returned: stored.log.returned,
     own: settings.own,
+    jiraBase: jiraBaseOf(stored),
   });
 }
 
@@ -40,4 +43,9 @@ export function boardOf(stored: Stored, now: Instant): Board {
 export function valuesOf(stored: Stored): AgreementValues {
   const team = stored.settings.mode === 'team';
   return agreementValues(team ? stored.cache.space?.team.value?.agreement : null, team ? null : stored.settings.own);
+}
+
+/** Where tickets open: the address the member set in this browser, else the team's (rule 21: never a fixed one). */
+export function jiraBaseOf(stored: Stored): string | null {
+  return stored.settings.jiraUrl ?? (stored.settings.mode === 'team' ? (stored.cache.space?.team.value?.jiraUrl ?? null) : null);
 }

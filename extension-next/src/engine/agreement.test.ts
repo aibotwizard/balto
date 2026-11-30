@@ -189,7 +189,7 @@ describe('Settings, Notifications on the desktop', () => {
     const h = await waiting({ reviews: false });
     expect(h.chrome.history).toEqual([]);
     const { snapshot } = await h.send({ type: 'snapshot' });
-    expect(snapshot.inbox.map((e) => e.title)).toEqual(['Sam asks for your review: Retry failed webhooks']);
+    expect(snapshot.inbox.map((g) => g.entries[0]?.title)).toEqual(['Sam asks for your review: Retry failed webhooks']);
     expect(h.chrome.badge.text).toBe('1');
     // Settled, so it does not appear later when the kind is turned on again.
     await h.send({ type: 'settings', prefs: { reviews: true } });

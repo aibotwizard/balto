@@ -3,12 +3,14 @@
 import { detectInstallation } from '../../content/detect';
 import type { Snapshot } from '../../engine/service';
 import { applyTheme } from '../dom';
+import { dayAndTime } from '../../words';
+import { focusMenu } from '../menu';
 import { openFullView, openInGitLab, openSidePanel, send } from '../transport';
 import { renderPopup, type Detected, type PopupActions, type PopupState } from './view';
 
 const root = document.getElementById('root') as HTMLElement;
 let snapshot: Snapshot | null = null;
-const state: PopupState = { detected: null, denied: false, greeted: false, busy: null, error: null, toast: null };
+const state: PopupState = { detected: null, denied: false, greeted: false, busy: null, error: null, toast: null, menu: null, justSetUp: false };
 
 const draw = () => {
   applyTheme(snapshot?.theme);
@@ -17,6 +19,7 @@ const draw = () => {
 
 async function run(busy: string | null, work: () => ReturnType<typeof send>, toast?: string): Promise<boolean> {
   state.busy = busy;
+  state.menu = null;
   state.error = null;
   state.toast = null;
   draw();
@@ -58,11 +61,26 @@ const actions: PopupActions = {
     state.greeted = true;
     draw();
   },
-  chooseAlone: () => void run('Reading your merge requests…', () => send({ type: 'setup:alone' }), 'Showing only your merge requests'),
-  chooseSpace: (path) => void run(`Reading ${path}…`, () => send({ type: 'setup:space', path }), 'You are in your team'),
+  chooseAlone: () => void run('Reading your merge requests…', () => send({ type: 'setup:alone' }), 'Showing only your merge requests').then((ok) => ((state.justSetUp = ok), draw())),
+  chooseSpace: (path) => void run(`Reading ${path}…`, () => send({ type: 'setup:space', path }), 'You are in your team').then((ok) => ((state.justSetUp = ok), draw())),
   setUpSpace: () => void openFullView('space').then(() => window.close()),
-  openMr: (view) => void openInGitLab(view.webUrl).then(() => window.close()),
-  setReviewer: (view, username) => void run('Setting the reviewer in GitLab…', () => send({ type: 'act', act: view.actions.includes('reassign') ? 'reassign' : 'set_reviewer', key: view.key, username }), 'Set in GitLab'),
+  row: {
+    open: (url) => void openInGitLab(url).then(() => window.close()),
+    toggle: () => undefined,
+    menu(id) {
+      state.menu = id;
+      draw();
+      if (id) focusMenu(root, id);
+    },
+    act: (message, said) => void run('Asking GitLab…', () => send(message), said),
+    // The popup holds no sheet: what needs one continues in the side panel, on that MR.
+    sheet: (key) => void showInSidePanel(key),
+    inSidePanel: (key) => void showInSidePanel(key),
+    dismiss: (view) => void run(null, () => send({ type: 'act', act: 'dismiss', key: view.key }), view.onMe && view.role === 'reviewer' ? `!${view.iid} is dismissed. You are still its reviewer in GitLab.` : `!${view.iid} is dismissed. Restore it in the side panel.`),
+    restore: (view) => void run(null, () => send({ type: 'act', act: 'restore', key: view.key }), 'Back in your list'),
+    snooze: (view, until) => void run(null, () => send({ type: 'act', act: 'snooze', key: view.key, until }), until ? `Hidden until ${dayAndTime(until)}` : 'Back in your list'),
+    copy: (text, said) => void navigator.clipboard.writeText(text).then(() => ((state.toast = said), (state.menu = null), draw()), () => ((state.error = 'Chrome did not allow copying.'), draw())),
+  },
   openSidePanel: (tab) =>
     void (async () => {
       if (tab) await send({ type: 'focus', key: null });
@@ -73,6 +91,19 @@ const actions: PopupActions = {
   refresh: () => void run(null, () => send({ type: 'refresh' })),
   setAvailability: (value) => void run(null, () => send({ type: 'availability', availability: { state: value as 'available' | 'at_capacity' | 'away', until: null } }), snapshot?.mode === 'team' ? 'Saved for your team' : undefined),
 };
+
+async function showInSidePanel(key: string): Promise<void> {
+  await send({ type: 'focus', key });
+  if (await openSidePanel()) window.close();
+  else await openFullView('home');
+}
+
+// A click outside an open menu closes it.
+document.addEventListener('click', (event) => {
+  if (!state.menu || (event.target as HTMLElement).closest?.('[role="menu"], [data-menu-button]')) return;
+  state.menu = null;
+  draw();
+});
 
 async function start(): Promise<void> {
   draw();

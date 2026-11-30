@@ -1,10 +1,11 @@
 // A small helper to build the views without a framework, and the pieces every surface shares:
-// avatar, clock chip, MR row. Views render from a snapshot the service worker sends.
+// avatar, clock chip, pills, links to GitLab. The MR row is in row.ts. Views render from a snapshot the service worker sends.
 import type { MrView, PersonView } from '../engine/model';
-import { clockText, timeOfDay } from '../words';
+import { clockText, duration, timeOfDay } from '../words';
+import { icon, type IconName } from './icons';
 
-type Child = Node | string | null | undefined | false;
-type Attrs = Record<string, string | number | boolean | null | undefined | ((event: Event) => void)>;
+export type Child = Node | string | null | undefined | false;
+export type Attrs = Record<string, string | number | boolean | null | undefined | ((event: Event) => void)>;
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -22,8 +23,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
   return el;
 }
 
+/** An icon button: the drawing, with its name for screen readers and as a tooltip. */
+export function iconButton(name: IconName, label: string, attrs: Attrs = {}): HTMLButtonElement {
+  return h('button', { type: 'button', class: 'icon', title: label, 'aria-label': label, ...attrs }, icon(name));
+}
+
 const PALETTE = ['av1', 'av2', 'av3', 'av4', 'av5'];
-export function avatar(person: Pick<PersonView, 'username' | 'name'> | null, size: '' | 'sm' | 'lg' = ''): HTMLElement {
+export function avatar(person: Pick<PersonView, 'username' | 'name'> | null, size: '' | 'xs' | 'sm' | 'lg' = ''): HTMLElement {
   if (!person) return h('span', { class: `av nobody ${size}`, 'aria-hidden': 'true' }, '!');
   let hash = 0;
   for (const c of person.username) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
@@ -58,6 +64,72 @@ export const STATE_WORDS: Record<string, string> = {
   closed: 'Closed',
 };
 
+/** A small pill: an icon and words, never colour alone (UX section 12.13). */
+export function pill(tone: 'primary' | 'ok' | 'warn' | 'late' | 'neutral' | 'solid', iconName: IconName | null, words: string, title?: string): HTMLElement {
+  return h('span', { class: `pillx ${tone}`, title: title ?? null }, iconName ? icon(iconName, { size: 12 }) : null, words);
+}
+
+const STATE_PILL: Record<string, [Parameters<typeof pill>[0], IconName]> = {
+  waiting_for_review: ['primary', 'eye'],
+  ready_to_merge: ['ok', 'merge'],
+  needs_reviewer: ['warn', 'nobody'],
+  with_author: ['neutral', 'pencil'],
+  automated_checks: ['neutral', 'half'],
+  draft: ['neutral', 'draft'],
+  merged: ['neutral', 'merge'],
+  closed: ['neutral', 'cross'],
+  awaiting_verification: ['neutral', 'check'],
+};
+
+/** How the MR stands now, in the fixed words of the states. */
+export function statePill(view: Pick<MrView, 'state' | 'draft'>): HTMLElement {
+  const state = view.draft ? 'draft' : view.state;
+  const [tone, iconName] = STATE_PILL[state] ?? ['neutral', 'eye'];
+  return pill(tone, iconName, STATE_WORDS[state] ?? state);
+}
+
+/** Whose move it is: "Your move", the holder's first name, or "Nobody" (P1). */
+export function movePill(view: MrView, me: string): HTMLElement | null {
+  if (view.state === 'automated_checks' || view.draft) return null;
+  if (view.onMe) return pill('solid', null, 'Your move');
+  const who = holderWords(view, me);
+  const first = view.holders[0];
+  return h('span', { class: 'pillx neutral' }, first && who !== 'Nobody' ? avatar(first, 'xs') : null, who);
+}
+
+/** The clock in its short form, for a pill: "2 h left", "1 h late", "by 15:00". Null when no clock runs against a target. */
+export function clockPill(view: Pick<MrView, 'clock' | 'commitment' | 'level'>): HTMLElement | null {
+  const tone = view.level === 'late' ? 'late' : view.level === 'soon' ? 'warn' : 'ok';
+  if (view.commitment) return pill(view.level === 'ok' ? 'primary' : tone, 'flag', `by ${timeOfDay(view.commitment)}`, LEVEL_WORDS[view.level]);
+  if (view.clock.kind === 'left') return pill(tone, 'clock', `${duration(view.clock.minutes)} left`, LEVEL_WORDS[view.level]);
+  if (view.clock.kind === 'late') return pill('late', 'alarm', `${duration(view.clock.minutes)} late`, LEVEL_WORDS[view.level]);
+  return null;
+}
+
+/**
+ * A link to a page of GitLab. A real link, so Ctrl or Cmd with a click, the middle button and
+ * "Copy link address" work as in any page; a plain click goes through `open`, which uses the tab
+ * that already shows the MR.
+ */
+export function gitlabLink(url: string, attrs: Attrs, open: (url: string) => void, ...children: (Child | Child[])[]): HTMLAnchorElement {
+  return h(
+    'a',
+    {
+      href: url,
+      target: '_blank',
+      rel: 'noreferrer',
+      ...attrs,
+      onclick: (event: Event) => {
+        const e = event as MouseEvent;
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        open(url);
+      },
+    },
+    ...children,
+  );
+}
+
 /** Who holds it, in words: "You", "Ana", "Nobody", "Pipeline". */
 export function holderWords(view: MrView, me: string): string {
   if (view.holderKind === 'nobody' || view.state === 'needs_reviewer') return 'Nobody';
@@ -71,26 +143,32 @@ export function metaLine(view: MrView): string {
   return [view.author.name.split(' ')[0], view.projectPath, view.ticket].filter(Boolean).join(' · ');
 }
 
-/** The MR row (UX foundations 7.2), Compact. `onOpen` opens it; `action` is an optional button below. */
-export function mrRow(view: MrView, options: { onOpen: () => void; action?: HTMLElement | null; showHolder?: boolean; me: string }): HTMLElement {
-  const who = view.role === 'reviewer' ? view.author : (view.holders[0] ?? null);
-  return h(
-    'div',
-    { class: `row lvl-${view.level}`, role: 'listitem' },
-    avatar(view.state === 'needs_reviewer' ? null : who),
-    h(
-      'div',
-      { class: 'rowtext' },
-      h('button', { class: 'link rowlink', style: 'text-decoration:none;color:inherit;text-align:left', onclick: options.onOpen }, h('span', { class: 'rowtitle' }, h('b', {}, `!${view.iid} `), view.title)),
-      h('span', { class: 'small muted' }, options.showHolder ? `${holderWords(view, options.me)} · ${view.projectPath}` : metaLine(view)),
-      h('span', { class: 'rowfoot' }, chip(view), view.pipeline === 'success' ? h('span', { class: 'pipe', title: 'Pipeline passed' }, '✓') : view.pipeline === 'failed' ? h('span', { class: 'pipe', style: 'color:var(--color-late-text)', title: 'Pipeline failed' }, '✕') : null, view.urgent ? h('i', { class: 'flag' }, 'urgent') : null),
-      options.action ? h('span', { class: 'rowact' }, options.action) : null,
-    ),
-  );
-}
-
+/**
+ * Replaces the view, and holds it still (plan E4b.3): the scroll position of every scrolling area
+ * (`data-scroll`), the focused control (`data-fid`) and the caret of a field are the same after it.
+ */
 export function mount(root: HTMLElement, ...children: (Node | null)[]): void {
+  const scrolls = new Map<string, number>();
+  for (const el of root.querySelectorAll<HTMLElement>('[data-scroll]')) scrolls.set(el.dataset.scroll ?? '', el.scrollTop);
+  const active = root.ownerDocument.activeElement;
+  const fid = active instanceof HTMLElement && root.contains(active) ? (active.dataset.fid ?? null) : null;
+  const caret = active instanceof HTMLInputElement && fid ? [active.selectionStart, active.selectionEnd] : null;
   root.replaceChildren(...children.filter((c): c is Node => c !== null));
+  for (const el of root.querySelectorAll<HTMLElement>('[data-scroll]')) {
+    const top = scrolls.get(el.dataset.scroll ?? '');
+    if (top) el.scrollTop = top;
+  }
+  if (!fid) return;
+  const next = Array.from(root.querySelectorAll<HTMLElement>('[data-fid]')).find((el) => el.dataset.fid === fid);
+  if (!next) return;
+  next.focus({ preventScroll: true });
+  if (caret && next instanceof HTMLInputElement) {
+    try {
+      next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+    } catch {
+      // a field without a caret
+    }
+  }
 }
 
 /** Element.append, leaving out what is not there. */

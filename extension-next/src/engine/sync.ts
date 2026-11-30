@@ -42,6 +42,36 @@ async function readChanged(gitlab: GitLabPort, cache: Cache, refs: MrRef[], now:
   return { cache: { ...cache, mrs, firstSeen }, failure };
 }
 
+const ARCHIVED_FOR_MS = 24 * 3600 * 1000;
+
+/**
+ * Whether projects are archived in GitLab (UC-30 E1), from each project's own record: read once a
+ * day, and again on Refresh. An archived project is read-only, so its MRs are nobody's move.
+ * A record that does not say it is "reader out of date": that project's MRs are left out, not guessed.
+ */
+async function archivedOf(gitlab: GitLabPort, cache: Cache, paths: string[], now: Instant, force: boolean): Promise<{ archived: Cache['archived']; unknown: Set<string>; failure: ReaderFailure | null }> {
+  const archived = { ...cache.archived };
+  const unknown = new Set<string>();
+  let failure: ReaderFailure | null = null;
+  for (const path of new Set(paths)) {
+    const known = archived[path];
+    if (known && !force && Date.parse(now) - Date.parse(known.readAt) < ARCHIVED_FOR_MS) continue;
+    const answer = await gitlab.projectArchived(path);
+    if (!isFailure(answer)) {
+      archived[path] = { archived: answer, readAt: now };
+      continue;
+    }
+    // GitLab does not show the project's record, or cannot be reached: what was known stays.
+    if (answer.kind !== 'reader_out_of_date') continue;
+    failure = answer;
+    delete archived[path];
+    unknown.add(path);
+  }
+  return { archived, unknown, failure };
+}
+
+const isArchived = (archived: Cache['archived'], path: string): boolean => archived[path]?.archived === true;
+
 function prune(cache: Cache): Cache {
   const keep = new Set([...cache.mine, ...cache.team]);
   return {
@@ -52,7 +82,7 @@ function prune(cache: Cache): Cache {
 }
 
 /** Reads who is signed in and the member's own MRs (every 2 minutes, and on Refresh). */
-export async function syncMine(deps: Deps): Promise<void> {
+export async function syncMine(deps: Deps, options: { force?: boolean } = {}): Promise<void> {
   const stored = await load(deps.chrome);
   const { settings } = stored;
   if (!settings.base || !settings.me) return;
@@ -74,14 +104,16 @@ export async function syncMine(deps: Deps): Promise<void> {
     await save(deps.chrome, { cache: failed(cache, refs, now) });
     return;
   }
-  const read = await readChanged(gitlab, cache, refs, now);
-  cache = { ...read.cache, mine: refs.map((r) => mrKey(r.projectPath, r.iid)) };
-  cache = prune({ ...cache, watchingSince: cache.watchingSince ?? now, readAt: now, failure: read.failure, unreachableSince: read.failure?.kind === 'gitlab_unavailable' ? (cache.unreachableSince ?? now) : null, gitlabVersion: (await gitlab.version()) ?? cache.gitlabVersion });
+  const projects = await archivedOf(gitlab, cache, refs.map((r) => r.projectPath), now, options.force ?? false);
+  const open = refs.filter((r) => !isArchived(projects.archived, r.projectPath) && !projects.unknown.has(r.projectPath));
+  const read = await readChanged(gitlab, { ...cache, archived: projects.archived }, open, now);
+  cache = { ...read.cache, mine: open.map((r) => mrKey(r.projectPath, r.iid)) };
+  cache = prune({ ...cache, watchingSince: cache.watchingSince ?? now, readAt: now, failure: read.failure ?? projects.failure, unreachableSince: read.failure?.kind === 'gitlab_unavailable' ? (cache.unreachableSince ?? now) : null, gitlabVersion: (await gitlab.version()) ?? cache.gitlabVersion });
   await save(deps.chrome, { cache });
 }
 
 /** Reads the team space and the open MRs of the team's projects (every 5 and 10 minutes). */
-export async function syncTeam(deps: Deps): Promise<void> {
+export async function syncTeam(deps: Deps, options: { force?: boolean } = {}): Promise<void> {
   const stored = await load(deps.chrome);
   const { settings } = stored;
   if (!settings.base || !settings.me || settings.mode !== 'team' || !settings.space) return;
@@ -95,8 +127,13 @@ export async function syncTeam(deps: Deps): Promise<void> {
   }
   cache = { ...cache, space, spaceFailure: space.team.error ? `${settings.space.name}: team.json cannot be read (${space.team.error}).` : null };
   const refs: MrRef[] = [];
-  let failure: ReaderFailure | null = null;
+  const tracked = (space.team.value?.projects ?? []).map((p) => p.path);
+  const projects = await archivedOf(gitlab, cache, tracked, now, options.force ?? false);
+  cache = { ...cache, archived: projects.archived };
+  let failure: ReaderFailure | null = projects.failure;
   for (const project of space.team.value?.projects ?? []) {
+    // UC-21 A2: a tracked project that is archived in GitLab is not read.
+    if (isArchived(projects.archived, project.path) || projects.unknown.has(project.path)) continue;
     const list = await gitlab.projectMergeRequests(project.path);
     if (isFailure(list)) {
       if (list.kind !== 'not_visible') failure = list;
@@ -116,14 +153,22 @@ export async function readOne(deps: Deps, projectPath: string, iid: number): Pro
   if (!stored.settings.base || !stored.settings.me) return false;
   const key = mrKey(projectPath, iid);
   const known = stored.cache.mine.includes(key) || stored.cache.team.includes(key);
-  const observation = await deps.gitlab(stored.settings).mergeRequest(projectPath, iid);
+  // UC-30 E1: an MR of an archived project is not kept, also when its page is opened.
+  const gitlab = deps.gitlab(stored.settings);
+  const projects = await archivedOf(gitlab, stored.cache, [projectPath], deps.now(), false);
+  if (isArchived(projects.archived, projectPath) || projects.unknown.has(projectPath)) {
+    const fresh = await load(deps.chrome);
+    await save(deps.chrome, { cache: { ...fresh.cache, archived: { ...fresh.cache.archived, ...projects.archived }, mine: fresh.cache.mine.filter((k) => k !== key), team: fresh.cache.team.filter((k) => k !== key) } });
+    return false;
+  }
+  const observation = await gitlab.mergeRequest(projectPath, iid);
   if (isFailure(observation)) return false;
   const me = stored.settings.me.username;
   const involved = observation.author.username === me || observation.reviewers.some((r) => r.user.username === me);
   if (!known && !involved) return false;
   const now = deps.now();
   const fresh = await load(deps.chrome);
-  const cache = { ...fresh.cache, mrs: { ...fresh.cache.mrs, [key]: { observation, readAt: now } }, firstSeen: { ...fresh.cache.firstSeen, [key]: fresh.cache.firstSeen[key] ?? now } };
+  const cache = { ...fresh.cache, archived: { ...fresh.cache.archived, ...projects.archived }, mrs: { ...fresh.cache.mrs, [key]: { observation, readAt: now } }, firstSeen: { ...fresh.cache.firstSeen, [key]: fresh.cache.firstSeen[key] ?? now } };
   if (!known && observation.state === 'opened') cache.mine = [...cache.mine, key];
   await save(deps.chrome, { cache });
   return true;

@@ -1,16 +1,23 @@
 // The views talk to the service worker by message (plan E3.1: the transport of the extension).
 import type { Answer, Message } from '../engine/service';
+import { mrRootOf, sameMr } from '../gitlab/links';
 
 export async function send(message: Message): Promise<Answer> {
   return (await chrome.runtime.sendMessage(message)) as Answer;
 }
 
-/** Opens an MR in GitLab: the tab that shows it, the current tab when it is a GitLab page, else a new tab. */
+/**
+ * Opens a page of GitLab. One tab per MR (UX section 12.4): a tab that already shows the MR, on
+ * whatever part, comes forward and moves to the part asked for. Otherwise a new tab opens.
+ */
 export async function openInGitLab(url: string): Promise<void> {
-  const existing = await chrome.tabs.query({ url: `${url.split('#')[0]}*` }).catch(() => [] as chrome.tabs.Tab[]);
-  const tab = existing[0];
+  const root = mrRootOf(url);
+  const target = url.split('#')[0] ?? url;
+  const tabs = await chrome.tabs.query({ url: `${root ?? target}*` }).catch(() => [] as chrome.tabs.Tab[]);
+  const tab = tabs.find((t) => (root ? sameMr(t.url, url) : (t.url ?? '').split(/[?#]/)[0] === target));
   if (tab?.id !== undefined) {
-    await chrome.tabs.update(tab.id, { active: true });
+    const shown = (tab.url ?? '').split(/[?#]/)[0]?.replace(/\/+$/, '');
+    await chrome.tabs.update(tab.id, shown === target ? { active: true } : { active: true, url });
     if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
     return;
   }

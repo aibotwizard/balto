@@ -13,6 +13,11 @@ export function jiraKeysOf(parts: { title: string; sourceBranch: string; descrip
   return [...keys].slice(0, 20);
 }
 
+/** The ticket a branch is named after: "feat/ATK-102-retry" and "fix/ATK-102-typo" both belong to ATK-102. */
+export function ticketOfBranch(branch: string): string | null {
+  return new RegExp(KEY.source).exec(branch)?.[1] ?? null;
+}
+
 /**
  * The evidence block (workflow step 1): the author states the purpose, the tests run and the
  * proof it works. It counts as present when the description has all three as labelled lines.

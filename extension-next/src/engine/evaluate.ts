@@ -8,11 +8,13 @@ import { commitmentOf, responseTargetOf } from '../core/escalation/mr';
 import { planReminders, type LadderMr } from '../core/escalation/ladder';
 import type { AgreementValues, PublishedAgreement } from '../core/roster/agreement_rules';
 import { buildTimeline, type MrObservation, type Person, type ReplayResult, type TimelineEvent } from '../core/timeline';
+import { ticketOfBranch } from '../gitlab/jira_keys';
+import { mrLinks, ticketLink } from '../gitlab/links';
 import type { GitLabUser } from '../gitlab/port';
 import { DEFAULT_HOURS, type MemberFile } from '../teamspace/schemas';
 import { isDeveloper, type SpaceState } from '../teamspace/space';
 import { agreementValues, urgentLabelOf } from './agreement';
-import type { Board, Clock, Level, MrAction, MrView, OwnAgreement, PersonView, Planned, Suggestion } from './model';
+import type { Board, Clock, Dismissal, Level, MrAction, MrView, OwnAgreement, PersonView, Planned, Suggestion } from './model';
 
 export const mrKey = (projectPath: string, iid: number): string => `${projectPath}!${iid}`;
 const EPOCH = '1970-01-01T00:00:00.000Z';
@@ -28,6 +30,11 @@ export type EvalInput = {
   myFile: MemberFile;
   firstSeen: Record<string, Instant>;
   snoozes: Record<string, Instant>;
+  /** UC-31: what the member dismissed in this browser, and what came back by itself. */
+  dismissed?: Record<string, Dismissal>;
+  returned?: Record<string, Instant>;
+  /** The Jira address tickets open at: the member's, or the team's. Null: no ticket is a link. */
+  jiraBase?: string | null;
   /** Only my merge requests: the member's own way of working. A team's agreement replaces it. */
   own?: OwnAgreement | null;
 };
@@ -252,6 +259,7 @@ export function evaluate(input: EvalInput): Board {
   const views: MrView[] = [];
   const planned: Planned[] = [];
   const holdersByKey: Record<string, string> = {};
+  const returnedKeys: string[] = [];
   for (const [key, result] of replays) {
     const observation = byKey.get(key) as MrObservation;
     const ladder = ladderOf(ctx, result, observation);
@@ -298,14 +306,27 @@ export function evaluate(input: EvalInput): Board {
       actions.push('take');
     }
 
+    // UC-31: a dismissed MR is hidden until restored. A2: it returns by itself when it becomes the
+    // member's move anew: they hold it and did not when dismissing, or a new round began.
+    const dismissal = input.dismissed?.[key];
+    const back = dismissal !== undefined && onMe && (!dismissal.held || result.round > dismissal.round);
+    if (back) returnedKeys.push(key);
+    const dismissedAt = dismissal && !back ? dismissal.at : null;
+    if (dismissedAt) actions.splice(0, actions.length, 'restore');
+    else actions.push('dismiss');
+
+    // The ticket: the one the branch is named after, else the first the MR names.
+    const ticket = ticketOfBranch(observation.sourceBranch) ?? observation.jiraKeys[0] ?? null;
     const view: MrView = {
       key,
       projectPath: observation.projectPath,
       iid: observation.iid,
       title: observation.title,
       webUrl: observation.webUrl,
+      sourceBranch: observation.sourceBranch,
+      targetBranch: observation.targetBranch,
       author: personView(ctx, result.accountableHuman ?? { username: observation.author.username, name: observation.author.name }),
-      ticket: observation.jiraKeys[0] ?? null,
+      ticket,
       pipeline: observation.pipeline,
       draft: observation.draft,
       urgent: ladder.urgent !== null,
@@ -321,13 +342,17 @@ export function evaluate(input: EvalInput): Board {
       round: result.round,
       suggestion,
       snoozedUntil: input.snoozes[key] && input.snoozes[key] > input.now ? input.snoozes[key] : null,
+      dismissedAt,
+      returned: onMe && (back || input.returned?.[key] !== undefined),
+      links: mrLinks(observation, ticketLink(ticket, input.jiraBase ?? null)),
       readAt: observation.gitlabUpdatedAt,
       actions,
     };
     views.push(view);
     holdersByKey[key] = `${result.state}:${holders.map((p) => p.gitlabUsername).join(',')}`;
 
-    if (input.mine.has(key) || isAuthor || isReviewer) {
+    // UC-31 step 2: no reminder about a dismissed MR.
+    if (!dismissedAt && (input.mine.has(key) || isAuthor || isReviewer)) {
       const since = input.firstSeen[key] ?? input.now;
       for (const p of planReminders(ladder, { hours: ctx.hours, agreements: ctx.agreements, since })) {
         if (p.recipient === me && p.step !== 'holder_away' && p.step !== 'away_reassigned') planned.push({ key: p.key, mr: key, step: p.step, dueAt: p.dueAt, urgent: p.urgent });
@@ -341,15 +366,21 @@ export function evaluate(input: EvalInput): Board {
     }
   }
 
-  const watched = views.filter((v) => (v.onMe && v.role === 'reviewer' && !(input.snoozes[v.key] && input.snoozes[v.key]! > input.now)) || (v.role === 'author' && v.state === 'waiting_for_review'));
+  const shown = views.filter((v) => !v.dismissedAt);
+  const snoozed = shown.filter((v) => v.snoozedUntil && v.onMe && v.role === 'reviewer' && v.state === 'waiting_for_review').sort((a, b) => ((a.snoozedUntil ?? '') < (b.snoozedUntil ?? '') ? -1 : 1));
+  const watched = shown.filter((v) => (v.onMe && v.role === 'reviewer' && !(input.snoozes[v.key] && input.snoozes[v.key]! > input.now)) || (v.role === 'author' && v.state === 'waiting_for_review'));
   const alert = watched.reduce<Level>((worst, v) => worse(worst, v.level), 'none');
   const byClock = (a: MrView, b: MrView) => minutesLeft(a) - minutesLeft(b) || (a.key < b.key ? -1 : 1);
   const clock = createWorkingClock(ctx.hours);
   return {
-    waiting: views.filter((v) => v.onMe && v.role === 'reviewer' && v.state === 'waiting_for_review' && !v.snoozedUntil).sort(byClock),
-    mine: views.filter((v) => v.role === 'author').sort((a, b) => Number(b.onMe || b.state === 'needs_reviewer') - Number(a.onMe || a.state === 'needs_reviewer') || byClock(a, b)),
-    needsReviewer: views.filter((v) => v.state === 'needs_reviewer' && v.role !== 'author').sort(byClock),
-    team: views.filter((v) => v.role === 'other').sort(byClock),
+    waiting: shown.filter((v) => v.onMe && v.role === 'reviewer' && v.state === 'waiting_for_review' && !v.snoozedUntil).sort(byClock),
+    mine: shown.filter((v) => v.role === 'author').sort((a, b) => Number(b.onMe || b.state === 'needs_reviewer') - Number(a.onMe || a.state === 'needs_reviewer') || byClock(a, b)),
+    needsReviewer: shown.filter((v) => v.state === 'needs_reviewer' && v.role !== 'author' && !snoozed.includes(v)).sort(byClock),
+    // An MR without a reviewer is in "Needs reviewer", not in both lists.
+    team: shown.filter((v) => v.role === 'other' && v.state !== 'needs_reviewer').sort(byClock),
+    dismissed: views.filter((v) => v.dismissedAt).sort((a, b) => ((a.dismissedAt ?? '') > (b.dismissedAt ?? '') ? -1 : 1)),
+    snoozed,
+    returnedKeys,
     offUntil: clock.isWorkingAt(me, input.now) ? null : clock.nextDeliveryMoment(me, input.now, true),
     planned,
     holdersByKey,

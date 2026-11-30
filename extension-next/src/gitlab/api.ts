@@ -168,8 +168,9 @@ export function createGitLab(options: { base: string; http: GitLabHttp; jiraBase
       attempt(async () => {
         const user = encodeURIComponent(username);
         const [asReviewer, asAuthor] = await Promise.all([
-          getAll(`/api/v4/merge_requests?scope=all&state=opened&reviewer_username=${user}`),
-          getAll(`/api/v4/merge_requests?scope=all&state=opened&author_username=${user}`),
+          // GitLab lists the MRs of archived projects too, unless asked not to (UC-30 E1).
+          getAll(`/api/v4/merge_requests?scope=all&state=opened&non_archived=true&reviewer_username=${user}`),
+          getAll(`/api/v4/merge_requests?scope=all&state=opened&non_archived=true&author_username=${user}`),
         ]);
         const seen = new Map<string, MrRef>();
         for (const ref of [...refsOf(asReviewer), ...refsOf(asAuthor)]) seen.set(`${ref.projectPath}!${ref.iid}`, ref);
@@ -181,6 +182,15 @@ export function createGitLab(options: { base: string; http: GitLabHttp; jiraBase
     async mergeRequest(projectPath, iid): Promise<Result<MrObservation>> {
       return reader.readMergeRequest(projectPath, iid, 'background');
     },
+
+    projectArchived: (projectPath) =>
+      attempt(async () => {
+        const answer = await getJson(`/api/v4/projects/${encodeProject(projectPath)}`);
+        const archived = isObject(answer?.body) ? answer.body.archived : undefined;
+        // Rule 19: a record that does not say it is never guessed.
+        if (typeof archived !== 'boolean') throw outOfDate('whether the project is archived');
+        return archived;
+      }),
 
     userId: (username) =>
       attempt(async () => {

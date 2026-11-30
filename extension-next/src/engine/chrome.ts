@@ -50,6 +50,8 @@ export interface ChromeApi {
     setBadgeBackgroundColor(details: { color: string }): Promise<void>;
     setTitle(details: { title: string }): Promise<void>;
     setIcon(details: { path: Record<string, string> }): Promise<void>;
+    /** An empty popup lets a click on the icon reach the side panel. */
+    setPopup?(details: { popup: string }): Promise<void>;
   };
   tabs: {
     query(query: { url?: string | string[]; active?: boolean; currentWindow?: boolean }): Promise<Tab[]>;

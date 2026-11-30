@@ -11,7 +11,7 @@ The current product is not changed by anything here.
 | Document | What it answers |
 |---|---|
 | [Specification](specification.md) | What it is, where every kind of data lives, what happens to each of the 27 use cases, which rules change, the open decisions and the risks |
-| [UX specification](ux.md) | The five surfaces of the extension, their layout, actions, states and words; three proposed use cases; section 12 proposes the rework of the queue (phase E4b, 30 November 2026) |
+| [UX specification](ux.md) | The five surfaces of the extension, their layout, actions, states and words; three proposed use cases; section 12 is the rework of the queue built on 30 November 2026 (phase E4b): the row, shortcuts to GitLab, Dismissed, the Inbox, the Overview |
 | [Prototype](prototype/index.html) | Every surface in one page, clickable. Open the file in a browser. Invented data, no product code |
 | [Plan](plan.md) | Seven phases with acceptance criteria, starting with spikes on the team's real GitLab |
 

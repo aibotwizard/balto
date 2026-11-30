@@ -53,7 +53,7 @@ describe('The evaluator, alone (plan E1.5, UC-30)', () => {
     expect(b.waiting.map((v) => v.key)).toEqual(['payments/api!131']);
     // 09:00 to 10:00 in Bern: one working hour of four. The member's default day starts at 08:00.
     expect(b.waiting[0]).toMatchObject({ state: 'waiting_for_review', onMe: true, role: 'reviewer', clock: { kind: 'left', minutes: 180 } });
-    expect(b.waiting[0]?.actions).toEqual(['review', 'commit', 'cant_review', 'snooze']);
+    expect(b.waiting[0]?.actions).toEqual(['review', 'commit', 'cant_review', 'snooze', 'dismiss']);
   });
 
   it('UC-04: past the target the clock says by how much', async () => {
@@ -79,7 +79,7 @@ describe('The evaluator, alone (plan E1.5, UC-30)', () => {
     const s = scenario(at('08:00'));
     s.model.mr(s.web, 140, s.people.teo, { title: 'Idempotency keys', createdAt: at('08:00') });
     const b = await board(s, at('09:00'));
-    expect(b.mine[0]).toMatchObject({ key: 'payments/web!140', state: 'needs_reviewer', role: 'author', suggestion: null, actions: ['open'] });
+    expect(b.mine[0]).toMatchObject({ key: 'payments/web!140', state: 'needs_reviewer', role: 'author', suggestion: null, actions: ['open', 'dismiss'] });
     expect(b.planned).toContainEqual(expect.objectContaining({ step: 'needs_reviewer', mr: 'payments/web!140' }));
   });
 
@@ -126,7 +126,7 @@ describe('The evaluator, in a team (plan E4.5, UC-05, UC-06)', () => {
     const b = await board(s, at('09:00'), { space });
     const mine = b.mine.find((v) => v.key === 'payments/web!140');
     expect(mine?.suggestion).toEqual({ username: 'ben', name: 'Ben Weber', today: 0, week: 0 });
-    expect(mine?.actions).toEqual(['set_reviewer', 'open']);
+    expect(mine?.actions).toEqual(['set_reviewer', 'open', 'dismiss']);
   });
 
   it('E4.5 AC2: two browsers with the same data name the same person, whatever order they read it in', async () => {
@@ -143,7 +143,7 @@ describe('The evaluator, in a team (plan E4.5, UC-05, UC-06)', () => {
     expect(one).toEqual(two);
     expect(one?.username).toBe('lea');
     // Sam's browser offers the same MR to take.
-    expect((await board(s, at('09:00'), { space, me: 'sam' })).needsReviewer.map((v) => [v.key, v.actions])).toEqual([['payments/web!140', ['take']]]);
+    expect((await board(s, at('09:00'), { space, me: 'sam' })).needsReviewer.map((v) => [v.key, v.actions])).toEqual([['payments/web!140', ['take', 'dismiss']]]);
   });
 
   it('UC-05 A1: someone on time off or away is not suggested', async () => {
@@ -163,8 +163,8 @@ describe('The evaluator, in a team (plan E4.5, UC-05, UC-06)', () => {
     const { sam, ana } = s.people;
     s.model.requestReview(s.model.mr(s.api, 131, sam, { createdAt: at('07:00') }), sam, ana, at('08:00'));
     const space = await teamSpace(s);
-    expect((await board(s, at('10:00'), { space })).team[0]?.actions).toEqual([]);
-    expect((await board(s, at('13:00'), { space })).team[0]?.actions).toEqual(['take']);
+    expect((await board(s, at('10:00'), { space })).team[0]?.actions).toEqual(['dismiss']);
+    expect((await board(s, at('13:00'), { space })).team[0]?.actions).toEqual(['take', 'dismiss']);
   });
 
   it('UC-06 A5: never while a commitment stands', async () => {
@@ -172,7 +172,7 @@ describe('The evaluator, in a team (plan E4.5, UC-05, UC-06)', () => {
     const { sam, ana } = s.people;
     s.model.requestReview(s.model.mr(s.api, 131, sam, { createdAt: at('07:00') }), sam, ana, at('08:00'));
     const space = await teamSpace(s, { ana: (f) => ({ ...f, commitments: [{ project: 'payments/api', iid: 131, round: 1, by: at('15:00'), made: at('09:00') }] }) });
-    expect((await board(s, at('13:00'), { space })).team[0]?.actions).toEqual([]);
+    expect((await board(s, at('13:00'), { space })).team[0]?.actions).toEqual(['dismiss']);
   });
 
   it('UC-09 step 3: the author is offered to reassign after the target plus the buffer', async () => {
@@ -180,9 +180,9 @@ describe('The evaluator, in a team (plan E4.5, UC-05, UC-06)', () => {
     const { teo, ana } = s.people;
     s.model.requestReview(s.model.mr(s.web, 140, teo, { createdAt: at('07:00') }), teo, ana, at('08:00'));
     const space = await teamSpace(s);
-    expect((await board(s, at('13:00'), { space })).mine[0]?.actions).toEqual(['open']);
+    expect((await board(s, at('13:00'), { space })).mine[0]?.actions).toEqual(['open', 'dismiss']);
     const late = (await board(s, at('14:30'), { space })).mine[0];
-    expect(late?.actions).toEqual(['reassign', 'open']);
+    expect(late?.actions).toEqual(['reassign', 'open', 'dismiss']);
     expect(late?.suggestion?.username).not.toBe('ana');
   });
 });

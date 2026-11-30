@@ -4,12 +4,14 @@ import type { MrView } from '../engine/model';
 import { clockText, firstName } from '../words';
 
 export type PillInput = { view: MrView | null; me: string; mode: 'alone' | 'team' | null; tracked: boolean };
-export type PillActions = { act(act: 'set_reviewer' | 'take' | 'reassign', username: string): Promise<string | null>; openSidePanel(): void; reload(): void };
+export type PillActions = { act(act: 'set_reviewer' | 'take' | 'reassign', username: string): Promise<string | null>; hide(act: 'dismiss' | 'restore'): Promise<string | null>; openSidePanel(): void; reload(): void };
 
 /** The pill's words for each state (UX section 6). Null: nothing is shown. */
 export function pillText(input: PillInput): { text: string; late: boolean } | null {
   const v = input.view;
   if (!v) return null;
+  // UC-31: a dismissed MR still says whose move it is (P1), and that the member hid it.
+  if (v.dismissedAt) return { text: `Dismissed · ${v.onMe ? 'you hold it' : v.holders.length > 0 && v.state !== 'needs_reviewer' ? `${v.holders.map((p) => firstName(p.name)).join(', ')} ${v.holders.length > 1 ? 'hold' : 'holds'} it` : 'nobody holds it'}`, late: false };
   if (v.draft || v.state === 'draft') return { text: 'Draft · no clock', late: false };
   if (v.state === 'automated_checks') return { text: 'Pipeline holds it', late: false };
   if (v.state === 'needs_reviewer') return { text: `Nobody holds it · ${v.role === 'author' ? 'Set one' : v.actions.includes('take') ? 'Take it' : 'needs a reviewer'}`, late: false };
@@ -77,7 +79,8 @@ export function renderPill(host: ShadowRoot, input: PillInput, state: { open: bo
     return b;
   };
   if (!state.open) {
-    const pill = button(`pill ${words.late || input.view?.level === 'late' ? 'late' : input.view?.level === 'soon' ? 'soon' : ''}`, '', () => ((state.open = true), redraw()));
+    const calm = Boolean(input.view?.dismissedAt);
+    const pill = button(`pill ${calm ? '' : words.late || input.view?.level === 'late' ? 'late' : input.view?.level === 'soon' ? 'soon' : ''}`, '', () => ((state.open = true), redraw()));
     const mark = document.createElement('span');
     mark.className = 'mark';
     mark.setAttribute('aria-hidden', 'true');
@@ -114,6 +117,16 @@ export function renderPill(host: ShadowRoot, input: PillInput, state: { open: bo
     state.message = error ?? 'Done in GitLab. Reload the page to see it in GitLab\'s Reviewers.';
     redraw();
   };
+  const hide = (act: 'dismiss' | 'restore') => async () => {
+    state.busy = true;
+    state.message = null;
+    redraw();
+    const error = await actions.hide(act);
+    state.busy = false;
+    state.message = error;
+    redraw();
+  };
+  if (v.actions.includes('restore')) body.append(button('btn primary', 'Restore', hide('restore'), state.busy));
   const next = v.suggestion;
   if (next && v.actions.includes('set_reviewer')) {
     const why = document.createElement('p');
@@ -138,6 +151,7 @@ export function renderPill(host: ShadowRoot, input: PillInput, state: { open: bo
     if (state.message.startsWith('Done')) body.append(button('btn', 'Reload the page', actions.reload));
   }
   body.append(button('link', 'Open in the side panel', actions.openSidePanel));
+  if (v.actions.includes('dismiss')) body.append(button('link', 'Dismiss: hide from my lists', hide('dismiss'), state.busy));
   card.append(head, body);
   dock.append(card);
 }

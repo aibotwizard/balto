@@ -42,7 +42,7 @@ The current product (the Go server, the web app and the current extension) is no
 | Working agreement, tracked projects, public holidays, Jira address | `team.json` in the team space, on the protected default branch | An admin's extension, as a commit | Everyone |
 | A member's working hours, time off, availability, general sparring partner, commitments, declined MRs, the review plans of tickets they lead, and their answers as a sparring partner | `members/<username>.json` in the team space, on the branch `members` | That member's extension only, as a commit | Everyone |
 | The agreement's history, and who changed what | The team space's commit history | GitLab | Everyone |
-| Notification log, daily cap counter, snoozes, review session, panel position, theme | `chrome.storage.local` in that browser | The extension | That browser only |
+| Notification log, daily cap counter, snoozes, dismissed MRs (a key, a time, a round and a flag), review session, what the icon opens, the member's Jira address, theme | `chrome.storage.local` in that browser | The extension | That browser only |
 | Cache of MRs, timelines and the 90-day history for Insights | `chrome.storage.local` in that browser (as built; IndexedDB if the 90-day history of E5 outgrows it). It can be deleted at any time and is rebuilt from GitLab | The extension | That browser only |
 
 Three rules follow from the table.

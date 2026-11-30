@@ -3,15 +3,18 @@
 // here, from a message a view sent after a click; no alarm reaches a writer (plan E3.4 AC4).
 import type { Instant } from '../core/clock';
 import { ACCESS, isFailure, isWriteFailure, type GroupRef, type ProjectRef, type SpaceRef, type WriteFailure } from '../gitlab/port';
+import { localDateOfInstant } from '../core/calendar/days';
 import { emptyMemberFile, type Availability, type MemberFile, type TeamAgreement, type TeamFile } from '../teamspace/schemas';
 import { createSpace, isAdmin, isDeveloper, memberOf, prune, updateMyFile, updateTeamFile } from '../teamspace/space';
 import { agreementHistory, changesBetween, checkAgreement, checkOwn, normalisedInput, type AgreementInput, type Refusal } from './agreement';
 import { applyBadge, badgeOf } from './badge';
 import { commitChoices, type CommitChoice } from './choices';
-import { boardOf, myFileOf, valuesOf } from './board';
+import { boardOf, jiraBaseOf, myFileOf, valuesOf } from './board';
+import { treeOf, type TicketGroup } from './tree';
 import { deliveryStatus, dispatch, testNotification, type DeliveryStatus } from './dispatcher';
 import { mrKey } from './evaluate';
-import { DEFAULT_OWN, type Board, type InboxEntry, type Mode, type MrView, type NotificationPrefs, type OwnAgreement, type Settings, type Stored, type Theme } from './model';
+import { homeLinks, type HomeLinks } from '../gitlab/links';
+import { allViews, DEFAULT_OWN, type Board, type IconOpens, type InboxGroup, type Log, type Mode, type MrView, type NotificationPrefs, type OwnAgreement, type Settings, type Stored, type Theme } from './model';
 import { forget, load, save } from './store';
 import { readOne, syncMine, syncTeam, type Deps } from './sync';
 
@@ -26,6 +29,8 @@ export type PersonRow = {
   awayUntil: Instant | null;
   openReviews: number;
   fileError: string | null;
+  /** On time off, away, or on a day they do not work: Balto assigns them no review (rule 17). Never the reason. */
+  off: boolean;
 };
 
 export type Snapshot = {
@@ -40,6 +45,19 @@ export type Snapshot = {
   mine: MrView[];
   needsReviewer: MrView[];
   team: MrView[];
+  /** UC-31 and UC-07 A2: hidden by the member, each in no other list. */
+  dismissed: MrView[];
+  snoozed: MrView[];
+  /** GitLab's own pages (UC-06 A6); null before an address is allowed. */
+  links: HomeLinks | null;
+  /** Tracked projects that are archived in GitLab, and so not read (UC-21 A2). */
+  archivedProjects: string[];
+  /** What a click on the toolbar icon opens (UC-28 A1). */
+  iconOpens: IconOpens;
+  /** The Overview: the open MRs as trees of branches, under their Jira ticket. */
+  tree: TicketGroup[];
+  /** The Jira address in force, and whether the member set it in this browser. */
+  jira: { url: string | null; own: boolean };
   offUntil: Instant | null;
   readAt: Instant | null;
   failure: Stored['cache']['failure'];
@@ -49,7 +67,8 @@ export type Snapshot = {
   myFile: MemberFile;
   people: PersonRow[];
   teamFile: TeamFile | null;
-  inbox: InboxEntry[];
+  /** One group for each MR, newest first, with the MR as it stands now (UX section 12.13). */
+  inbox: InboxGroup[];
   unread: number;
   notifications: { enabled: boolean; permission: 'granted' | 'denied'; prefs: NotificationPrefs; status: DeliveryStatus };
   /** The most pressing level of the MRs the member watches; the icon glows red at soon and late. */
@@ -79,11 +98,12 @@ export type Message =
   | { type: 'act'; act: 'hand_off'; key: string; username: string | null; wrongPerson: boolean }
   | { type: 'act'; act: 'commit'; key: string; by: Instant }
   | { type: 'act'; act: 'snooze'; key: string; until: Instant | null }
+  | { type: 'act'; act: 'dismiss' | 'restore'; key: string }
   | { type: 'availability'; availability: Availability }
   | { type: 'hours'; workingHours: MemberFile['workingHours'] }
   | { type: 'timeoff:add'; from: Instant; to: Instant }
   | { type: 'timeoff:remove'; index: number }
-  | { type: 'settings'; notifications?: boolean; token?: string | null; prefs?: Partial<NotificationPrefs>; theme?: Theme; own?: OwnAgreement | null }
+  | { type: 'settings'; notifications?: boolean; token?: string | null; prefs?: Partial<NotificationPrefs>; theme?: Theme; own?: OwnAgreement | null; iconOpens?: IconOpens; jiraUrl?: string | null }
   | { type: 'notify:test' }
   | { type: 'forget' }
   | { type: 'inbox:read' }
@@ -110,6 +130,19 @@ export function setupOf(stored: Stored): Setup {
   return 'ready';
 }
 
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/** Rule 17: whether a member is off today: away, on time off, on a team holiday, or on a day they do not work. */
+export function isOffToday(file: MemberFile | null, holidays: string[], now: Instant): boolean {
+  if (!file) return false;
+  if (file.availability.state === 'away') return true;
+  if (file.timeOff.some((t) => t.from <= now && t.to > now)) return true;
+  const day = localDateOfInstant(now);
+  if (holidays.includes(day)) return true;
+  const weekday = WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()] as (typeof WEEKDAYS)[number];
+  return file.workingHours[weekday] === undefined;
+}
+
 /** UC-03 A1: a prompt, not a block. Counts the member's own MRs that wait for a reviewer or a review. */
 function authorLimitOf(stored: Stored, board: Board): Snapshot['authorLimit'] {
   const limit = valuesOf(stored).authorOpenMrLimit;
@@ -125,10 +158,10 @@ function checkVersion(current: TeamAgreement | undefined, input: AgreementInput)
   return { refusal, changes };
 }
 
-function people(stored: Stored, board: Board): PersonRow[] {
+function people(stored: Stored, board: Board, now: Instant): PersonRow[] {
   const space = stored.cache.space;
   if (!space || stored.settings.mode !== 'team') return [];
-  const all = [...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team];
+  const all = allViews(board);
   return space.members.map((m) => ({
     username: m.username,
     name: m.name,
@@ -139,6 +172,7 @@ function people(stored: Stored, board: Board): PersonRow[] {
     // Counts only, never speed (rule 3).
     openReviews: all.filter((v) => v.state === 'waiting_for_review' && v.holders.some((h) => h.username === m.username)).length,
     fileError: m.file.error,
+    off: isOffToday(m.file.value, space.team.value?.holidays ?? [], now),
   }));
 }
 
@@ -168,6 +202,13 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
     mine: board.mine,
     needsReviewer: board.needsReviewer,
     team: board.team,
+    dismissed: board.dismissed,
+    snoozed: board.snoozed,
+    links: s.settings.base ? homeLinks(s.settings.base, s.settings.mode === 'team' ? (s.settings.space?.path ?? null) : null) : null,
+    archivedProjects: s.settings.mode === 'team' ? (s.cache.space?.team.value?.projects ?? []).map((p) => p.path).filter((path) => s.cache.archived[path]?.archived === true) : [],
+    iconOpens: s.settings.iconOpens,
+    tree: treeOf([...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team, ...board.snoozed], jiraBaseOf(s)),
+    jira: { url: jiraBaseOf(s), own: s.settings.jiraUrl !== null },
     offUntil: board.offUntil,
     readAt: s.cache.readAt,
     failure: s.cache.failure,
@@ -175,9 +216,9 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
     gitlabVersion: s.cache.gitlabVersion,
     spaceFailure: s.cache.spaceFailure,
     myFile: myFileOf(s),
-    people: people(s, board),
+    people: people(s, board, now),
     teamFile: s.settings.mode === 'team' ? (s.cache.space?.team.value ?? null) : null,
-    inbox: s.log.inbox,
+    inbox: inboxOf(s.log, board),
     unread: s.log.inbox.filter((e) => !e.read).length,
     notifications: { enabled: s.settings.notifications, permission, prefs: s.settings.prefs, status: deliveryStatus(s, now, permission) },
     alert: board.alert,
@@ -191,14 +232,72 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
   };
 }
 
+/** The entries of the Inbox, one group for each MR, each with the MR as it stands now and nothing older (UX section 12.13). */
+export function inboxOf(log: Log, board: Board): InboxGroup[] {
+  const views = allViews(board);
+  const groups = new Map<string, InboxGroup>();
+  for (const entry of log.inbox) {
+    // The digest and the list before the weekend are about no single MR: each is its own group.
+    const id = entry.mr ?? entry.id;
+    const group = groups.get(id);
+    if (group) {
+      group.entries.push(entry);
+      group.unread ||= !entry.read;
+      continue;
+    }
+    const view = entry.mr ? (views.find((v) => v.key === entry.mr) ?? null) : null;
+    const needsMe = view !== null && !view.dismissedAt && (view.onMe || (view.role === 'author' && view.state === 'needs_reviewer') || view.actions.includes('reassign'));
+    groups.set(id, { mr: entry.mr, entries: [entry], view, settled: entry.mr !== null && view === null, needsMe, unread: !entry.read });
+  }
+  return [...groups.values()];
+}
+
+/**
+ * What a click on the toolbar icon opens (UC-28 A1, plan E4b.10): the side panel once Setup is
+ * done, unless the member chose the popup. Until then, and when the sign-in is lost, the popup:
+ * Setup lives there. Chrome opens the panel itself, so the member's click is not lost.
+ */
+export async function applyIconClick(deps: Deps, stored: Stored): Promise<void> {
+  const allowed = stored.settings.base ? await deps.chrome.permissions.contains({ origins: [`${stored.settings.base}/*`] }) : true;
+  const panel = allowed && setupOf(stored) === 'ready' && stored.settings.iconOpens === 'panel' && Boolean(deps.chrome.sidePanel?.setPanelBehavior) && Boolean(deps.chrome.action.setPopup);
+  try {
+    await deps.chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: panel });
+    await deps.chrome.action.setPopup?.({ popup: panel ? '' : POPUP });
+  } catch {
+    // A browser that refuses the side panel keeps the popup.
+    await deps.chrome.action.setPopup?.({ popup: POPUP }).catch(() => undefined);
+  }
+}
+const POPUP = 'ui/popup/popup.html';
+
+/**
+ * UC-31: keeps what the member hid in step with GitLab. A dismissed MR that became their move anew
+ * returns (A2); what is no longer open is forgotten (A3), and so is a snooze whose moment has passed.
+ */
+export async function settleHidden(deps: Deps): Promise<void> {
+  const stored = await load(deps.chrome);
+  const now = deps.now();
+  const { log, cache } = stored;
+  const board = boardOf(stored, now);
+  const open = (key: string) => cache.mrs[key]?.observation.state === 'opened' && (cache.mine.includes(key) || cache.team.includes(key));
+  const dismissed = Object.fromEntries(Object.entries(log.dismissed).filter(([key]) => open(key) && !board.returnedKeys.includes(key)));
+  const returned = Object.fromEntries([...Object.entries(log.returned), ...board.returnedKeys.map((key) => [key, now] as [string, Instant])].filter(([key]) => open(key)));
+  const snoozes = Object.fromEntries(Object.entries(log.snoozes).filter(([key, until]) => until > now && open(key)));
+  const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+  if (same(dismissed, log.dismissed) && same(returned, log.returned) && same(snoozes, log.snoozes)) return;
+  await save(deps.chrome, { log: { ...log, dismissed, returned, snoozes } });
+}
+
 /** After anything changed: the icon, the notifications, and the panels on GitLab pages. */
 export async function refreshSurfaces(deps: Deps): Promise<void> {
+  await settleHidden(deps);
   await dispatch(deps);
   const stored = await load(deps.chrome);
   const badge = badgeOf(stored, boardOf(stored, deps.now()));
   if (!badge.glow) deps.pulse?.(false);
   await applyBadge(deps.chrome, badge);
   if (badge.glow) deps.pulse?.(true);
+  await applyIconClick(deps, stored);
   if (stored.settings.base) {
     const tabs = await deps.chrome.tabs.query({ url: `${stored.settings.base}/*` });
     for (const tab of tabs) if (tab.id !== undefined) deps.chrome.tabs.sendMessage(tab.id, { type: 'balto:changed' }).catch(() => undefined);
@@ -214,8 +313,8 @@ export async function registerContentScript(deps: Deps, base: string): Promise<v
   await deps.chrome.scripting.registerContentScripts([{ id: CONTENT_SCRIPT_ID, js: ['content/content.js'], matches: [`${base}/*`], runAt: 'document_idle', persistAcrossSessions: true }]);
 }
 
-function findView(snapshot: { waiting: MrView[]; mine: MrView[]; needsReviewer: MrView[]; team: MrView[] }, key: string): MrView | undefined {
-  return [...snapshot.waiting, ...snapshot.mine, ...snapshot.needsReviewer, ...snapshot.team].find((v) => v.key === key);
+function findView(board: Board, key: string): MrView | undefined {
+  return allViews(board).find((v) => v.key === key);
 }
 
 const splitKey = (key: string): { projectPath: string; iid: number } => ({ projectPath: key.slice(0, key.lastIndexOf('!')), iid: Number(key.slice(key.lastIndexOf('!') + 1)) });
@@ -274,6 +373,9 @@ async function act(deps: Deps, message: Extract<Message, { type: 'act' }>): Prom
   const view = findView(boardOf(stored, deps.now()), message.key);
   if (!view) return 'Balto does not know this MR any more. Refresh and try again.';
   const others = view.holders.filter((h) => h.username !== me).map((h) => h.username);
+  // Rule 17: a review is never assigned to someone on time off or on a day they do not work.
+  const target = 'username' in message && message.username && message.username !== me ? stored.cache.space?.members.find((m) => m.username === message.username) : undefined;
+  if (target && isOffToday(target.file.value, stored.cache.space?.team.value?.holidays ?? [], deps.now())) return `${target.name} is off. Balto does not assign a review to someone who is off.`;
   switch (message.act) {
     case 'set_reviewer':
       // UC-05, UC-25: the author sets the reviewer Balto suggested, or another.
@@ -308,6 +410,21 @@ async function act(deps: Deps, message: Extract<Message, { type: 'act' }>): Prom
       if (message.until) log.snoozes[message.key] = message.until;
       else delete log.snoozes[message.key];
       await save(deps.chrome, { log });
+      return null;
+    }
+    case 'dismiss': {
+      // UC-31: private to this browser. Nothing is sent to GitLab and nothing is saved for the team.
+      if (view.dismissedAt) return null;
+      const returned = { ...stored.log.returned };
+      delete returned[message.key];
+      await save(deps.chrome, { log: { ...stored.log, returned, dismissed: { ...stored.log.dismissed, [message.key]: { at: deps.now(), round: view.round, held: view.onMe } } } });
+      return null;
+    }
+    case 'restore': {
+      // UC-31 A1.
+      const dismissed = { ...stored.log.dismissed };
+      delete dismissed[message.key];
+      await save(deps.chrome, { log: { ...stored.log, dismissed } });
       return null;
     }
   }
@@ -389,8 +506,9 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
       break;
     }
     case 'refresh':
-      await syncMine(deps);
-      await syncTeam(deps);
+      // Refresh also asks again which projects are archived.
+      await syncMine(deps, { force: true });
+      await syncTeam(deps, { force: true });
       break;
     case 'page:mr':
       await readOne(deps, message.projectPath, message.iid);
@@ -424,11 +542,19 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
         error = refusal.message;
         break;
       }
+      // Rule 21: the Jira address is the member's own entry, never a fixed one.
+      const jira = message.jiraUrl?.trim().replace(/\/+$/, '') || null;
+      if (jira && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(jira)) {
+        error = 'A Jira address starts with https:// or http://.';
+        break;
+      }
       const next: Settings = { ...stored.settings };
+      if (message.jiraUrl !== undefined) next.jiraUrl = jira;
       if (message.notifications !== undefined) next.notifications = message.notifications;
       if (message.token !== undefined) next.token = message.token?.trim() || null;
       if (message.prefs !== undefined) next.prefs = { ...stored.settings.prefs, ...message.prefs };
       if (message.theme !== undefined) next.theme = message.theme;
+      if (message.iconOpens !== undefined) next.iconOpens = message.iconOpens;
       if (message.own !== undefined) next.own = message.own ? { ...message.own, urgentLabel: message.own.urgentLabel.trim() } : null;
       await save(deps.chrome, { settings: next });
       break;

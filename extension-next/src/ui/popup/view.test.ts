@@ -6,8 +6,8 @@ import type { Snapshot } from '../../engine/service';
 import { renderPopup, type PopupActions, type PopupState } from './view';
 
 const at = (time: string, day = 23) => `2026-11-${day}T${time}:00.000Z`;
-const state = (over: Partial<PopupState> = {}): PopupState => ({ detected: null, denied: false, greeted: false, busy: null, error: null, toast: null, ...over });
-const actions = (): PopupActions => ({ useGitLab: vi.fn(), retrySignIn: vi.fn(), openGitLab: vi.fn(), greet: vi.fn(), chooseAlone: vi.fn(), chooseSpace: vi.fn(), setUpSpace: vi.fn(), openMr: vi.fn(), setReviewer: vi.fn(), openSidePanel: vi.fn(), openFullView: vi.fn(), refresh: vi.fn(), setAvailability: vi.fn() });
+const state = (over: Partial<PopupState> = {}): PopupState => ({ detected: null, denied: false, greeted: false, busy: null, error: null, toast: null, menu: null, justSetUp: false, ...over });
+const actions = (): PopupActions => ({ useGitLab: vi.fn(), retrySignIn: vi.fn(), openGitLab: vi.fn(), greet: vi.fn(), chooseAlone: vi.fn(), chooseSpace: vi.fn(), setUpSpace: vi.fn(), row: { open: vi.fn(), toggle: vi.fn(), menu: vi.fn(), act: vi.fn(), sheet: vi.fn(), dismiss: vi.fn(), restore: vi.fn(), snooze: vi.fn(), copy: vi.fn(), inSidePanel: vi.fn() }, openSidePanel: vi.fn(), openFullView: vi.fn(), refresh: vi.fn(), setAvailability: vi.fn() });
 
 function render(s: Snapshot | null, st = state(), a = actions()) {
   const root = document.createElement('div');
@@ -55,8 +55,11 @@ describe('The popup (UX section 4)', () => {
     expect(text).toContain('Retry failed webhooks');
     expect(text).toContain('3 h left');
     expect(text).toContain('Read just now');
-    (root.querySelector('.rowlink') as HTMLButtonElement).click();
-    expect(a.openMr).toHaveBeenCalledWith(expect.objectContaining({ iid: 131 }));
+    // UC-06 A6: the title is a real link to the MR in GitLab; a plain click uses the tab that shows it.
+    const title = root.querySelector('.rowlink') as HTMLAnchorElement;
+    expect(title.href).toBe('https://gitlab.company.test/payments/api/-/merge_requests/131');
+    title.click();
+    expect(a.row.open).toHaveBeenCalledWith('https://gitlab.company.test/payments/api/-/merge_requests/131');
   });
 
   it('nothing waits: it says so', async () => {
@@ -76,6 +79,31 @@ describe('The popup (UX section 4)', () => {
     const { root, text } = render(s);
     expect(text).toContain('GitLab cannot be reached. Showing what was read 25 min ago.');
     expect(root.querySelector('.card.dim')).not.toBeNull();
+  });
+
+  it('UC-31: a row can be dismissed from the popup, and the footer line names what is hidden', async () => {
+    const s = await snapshotAfter(async (h) => {
+      const { teo, sam } = h.s.people;
+      h.s.model.requestReview(h.s.model.mr(h.s.api, 131, sam, { createdAt: at('07:00') }), sam, teo, at('08:00'));
+      h.s.model.requestReview(h.s.model.mr(h.s.api, 132, sam, { createdAt: at('07:00') }), sam, teo, at('08:00'));
+      await setUp(h);
+      await h.send({ type: 'act', act: 'dismiss', key: 'payments/api!132' });
+    });
+    const { root, a, text } = render(s);
+    expect(text).toContain('Waiting on me1');
+    expect(text).toContain('1 dismissed · Open in the side panel');
+    (root.querySelector('button[aria-label="Dismiss: hide from my lists"]') as HTMLButtonElement).click();
+    expect(a.row.dismiss).toHaveBeenCalledWith(expect.objectContaining({ iid: 131 }));
+    // The popup holds no card: a row has no details to open.
+    expect(root.querySelector('button[aria-label^="Details of"]')).toBeNull();
+  });
+
+  it('UC-28 step 5: after Setup it says that the icon now opens the side panel', async () => {
+    const s = await snapshotAfter((h) => setUp(h));
+    const { root, a, text } = render(s, state({ justSetUp: true }));
+    expect(text).toContain('Balto is ready. From now on the icon opens the side panel.');
+    (Array.from(root.querySelectorAll('button')).find((b) => b.textContent === 'Open the side panel') as HTMLButtonElement).click();
+    expect(a.openSidePanel).toHaveBeenCalled();
   });
 
   it('never: a field to type in', async () => {

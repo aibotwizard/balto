@@ -8,6 +8,8 @@ export type FakeChrome = ChromeApi & {
   badge: { text: string; colour: string; title: string };
   /** The 16-pixel file of the toolbar icon now. */
   icon: string;
+  /** What a click on the toolbar icon opens now: the action's popup, and whether Chrome opens the side panel. */
+  iconClick: { popup: string; panel: boolean };
   /** Makes notifications.create fail, as Chrome does with a refused option. */
   refuseNotifications?: string;
   tabsOpen: Tab[];
@@ -26,6 +28,7 @@ export function fakeChrome(): FakeChrome {
     history: [],
     badge: { text: '', colour: '', title: '' },
     icon: '/icons/icon-16.png',
+    iconClick: { popup: 'ui/popup/popup.html', panel: false },
     tabsOpen: [],
     messagesToTabs: [],
     registered: [],
@@ -82,6 +85,9 @@ export function fakeChrome(): FakeChrome {
       async setIcon({ path }) {
         fake.icon = path['16'] ?? '';
       },
+      async setPopup({ popup }) {
+        fake.iconClick.popup = popup;
+      },
     },
     tabs: {
       async query(q) {
@@ -103,6 +109,12 @@ export function fakeChrome(): FakeChrome {
       async sendMessage(tabId, message) {
         fake.messagesToTabs.push({ tabId, message });
         return fake.tabAnswer ? fake.tabAnswer(tabId, message) : undefined;
+      },
+    },
+    sidePanel: {
+      async open() {},
+      async setPanelBehavior({ openPanelOnActionClick }) {
+        fake.iconClick.panel = openPanelOnActionClick;
       },
     },
     permissions: { contains: async () => true, onRemoved: { addListener() {} } },

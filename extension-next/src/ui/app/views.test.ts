@@ -1,0 +1,323 @@
+// @vitest-environment jsdom
+// The side panel and the full view of phase E4b: the row, "More", the details, "Snoozed" and
+// "Dismissed", the sheets with the people to choose, the Inbox, the Overview, and Settings.
+import { describe, expect, it, vi } from 'vitest';
+import { harness, setUp } from '../../../test/harness';
+import { scenario } from '../../../test/scenario';
+import { dispatch } from '../../engine/dispatcher';
+import type { Snapshot } from '../../engine/service';
+import { syncMine } from '../../engine/sync';
+import { EMPTY_AGREEMENT_FORM } from './agreement';
+import { renderApp, type AppActions, type UiState } from './screens';
+
+const at = (time: string, day = 23) => `2026-11-${day}T${time}:00.000Z`;
+const KEY = 'payments/api!131';
+const MR = 'https://gitlab.company.test/payments/api/-/merge_requests/131';
+
+const uiOf = (over: Partial<UiState> = {}): UiState => ({ view: 'panel', route: 'home', tab: 'waiting', openKey: null, menu: null, sheet: null, sheetKey: null, showSnoozed: false, showDismissed: false, filter: '', undo: null, keysHelp: false, inboxOnlyMine: false, inboxEarlier: null, busy: null, error: null, toast: null, onTabKey: null, space: { groups: null, groupId: null, projects: null, chosen: [], name: '', created: null }, trackForm: { groups: null, groupId: null, projects: null, chosen: null }, agreement: EMPTY_AGREEMENT_FORM, note: null, ...over });
+
+// Every action is a spy. `inSidePanel` is left out: only the popup, which has no sheets, has it.
+const actionsOf = (): AppActions => new Proxy({}, { get: (target: Record<string, unknown>, name: string) => (name === 'inSidePanel' ? undefined : (target[name] ??= vi.fn())) }) as unknown as AppActions;
+
+function render(s: Snapshot, ui = uiOf(), a = actionsOf(), root = document.createElement('div')) {
+  if (!root.isConnected) document.body.append(root);
+  renderApp(root, s, ui, a);
+  const button = (name: string | RegExp) => Array.from(root.querySelectorAll<HTMLElement>('button, a')).find((b) => (typeof name === 'string' ? (b.getAttribute('aria-label') ?? b.textContent) === name : name.test(b.getAttribute('aria-label') ?? b.textContent ?? '')));
+  return { root, a, ui, button, text: () => root.textContent ?? '' };
+}
+
+function teamSpace(h: ReturnType<typeof harness>, projects: string[]) {
+  const space = h.s.model.project('payments/balto-team', [], { topics: ['balto-team'] });
+  h.s.model.putFile(space, 'main', 'team.json', JSON.stringify({ schema: 1, name: 'Payments', projects: projects.map((path) => ({ path })), agreement: { version: 1, publishedAt: at('07:00'), publishedBy: 'teo', responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, openReviewLimit: 5, sparringLimit: 2, hintSizeLines: 400, digestTime: '09:00', preWeekendTime: '15:00', urgentLabel: 'urgent' }, holidays: [], jiraUrl: null }));
+  space.branches.members = {};
+}
+
+/** A review of !131 asked of Teo at 08:05. */
+async function waiting() {
+  const h = harness(scenario(at('08:00')));
+  const { teo, sam } = h.s.people;
+  const mr = h.s.model.mr(h.s.api, 131, sam, { title: 'Retry failed webhooks', createdAt: at('07:00') });
+  await setUp(h);
+  h.s.clock.set(at('08:05'));
+  h.s.model.requestReview(mr, sam, teo, at('08:05'));
+  const { snapshot } = await h.send({ type: 'refresh' });
+  return { h, mr, snapshot };
+}
+
+describe('The MR row (plan E4b.5, UX section 12.3)', () => {
+  it('UC-06 A6: the title of a row is a link to the MR in GitLab', async () => {
+    const { snapshot } = await waiting();
+    const { root, a } = render(snapshot);
+    const title = root.querySelector('[role="listitem"] a.rowlink') as HTMLAnchorElement;
+    expect(title.href).toBe(MR);
+    expect(title.textContent).toBe('!131 Retry failed webhooks');
+    title.click();
+    expect(a.open).toHaveBeenCalledWith(MR);
+    // Ctrl or Cmd with a click is the browser's own: Balto does not take it.
+    title.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+    expect(a.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('UC-08: a row carries one next action, the rest is in More', async () => {
+    const { snapshot } = await waiting();
+    const { root, a, button } = render(snapshot);
+    const row = root.querySelector('[role="listitem"]') as HTMLElement;
+    expect(Array.from(row.querySelectorAll('.btn')).map((b) => b.textContent)).toEqual(['Review']);
+    // "Review" opens the changes, where a review is written.
+    expect((row.querySelector('.btn') as HTMLAnchorElement).href).toBe(`${MR}/diffs`);
+    button('More for !131')?.click();
+    expect(a.menu).toHaveBeenCalledWith(`Waiting on me|${KEY}`);
+  });
+
+  it('UC-06 A6: a failed pipeline on the row is itself the link to the pipeline', async () => {
+    const h = harness(scenario(at('08:00')));
+    h.s.model.mr(h.s.web, 140, h.s.people.teo, { title: 'Idempotency keys', createdAt: at('07:00'), pipeline: 'failed' });
+    const { snapshot } = await setUp(h);
+    const { root, a } = render(snapshot, uiOf({ tab: 'mine' }));
+    const link = root.querySelector('[role="listitem"] a.pillx.late') as HTMLAnchorElement;
+    expect(link.textContent).toBe('Pipeline');
+    expect(link.href).toBe('https://gitlab.company.test/payments/web/-/merge_requests/140/pipelines');
+    link.click();
+    expect(a.open).toHaveBeenCalledWith('https://gitlab.company.test/payments/web/-/merge_requests/140/pipelines');
+  });
+
+  it('UC-06 A6: More lists the shortcuts to GitLab, copying, and only the actions the engine allows', async () => {
+    const { snapshot } = await waiting();
+    const { root, a } = render(snapshot, uiOf({ menu: `Waiting on me|${KEY}` }));
+    const menu = root.querySelector('[role="menu"]') as HTMLElement;
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((i) => i.textContent)).toEqual(['Overview', 'Changes', 'Pipeline', 'payments/api: all MRs', 'Copy link', 'Copy reference', 'Commit to a time…', 'Can\'t review…', expect.stringMatching(/^Snooze until /), 'Dismiss']);
+    expect(items.slice(0, 4).map((i) => (i as HTMLAnchorElement).href)).toEqual([MR, `${MR}/diffs`, `${MR}/pipelines`, 'https://gitlab.company.test/payments/api/-/merge_requests']);
+    items[5]?.click();
+    expect(a.copy).toHaveBeenCalledWith('payments/api!131', 'Copied the reference');
+    items[9]?.click();
+    expect(a.dismiss).toHaveBeenCalledWith(expect.objectContaining({ key: KEY }));
+    // By the rules for a menu: the arrows move, Esc closes.
+    items[0]?.focus();
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(document.activeElement).toBe(items[9]);
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(a.menu).toHaveBeenCalledWith(null);
+  });
+
+  it('the details open under the row, in place, with what the card held', async () => {
+    const { snapshot } = await waiting();
+    const closed = render(snapshot);
+    closed.button('Details of !131')?.click();
+    expect(closed.a.toggle).toHaveBeenCalledWith(KEY);
+    const { root, a, button, text } = render(snapshot, uiOf({ openKey: KEY }));
+    expect(root.querySelector('[role="group"][aria-label="Details of !131"]')).not.toBeNull();
+    expect(text()).toContain('You hold it · Waiting for review');
+    expect(text()).toContain('Round 1');
+    button('Commit to a time')?.click();
+    expect(a.sheet).toHaveBeenCalledWith(KEY, 'commit');
+    expect(Array.from(root.querySelectorAll<HTMLAnchorElement>('.shortcuts a')).map((l) => [l.textContent, l.href])).toEqual([['Overview', MR], ['Changes', `${MR}/diffs`], ['Pipeline', `${MR}/pipelines`]]);
+    // There is no card screen and no "Back".
+    expect(text()).not.toContain('Back');
+  });
+
+  it('plan E4b.3: a redraw keeps the focused control and the scroll position', async () => {
+    const { h, snapshot } = await waiting();
+    const first = render(snapshot);
+    const scroll = first.root.querySelector('[data-scroll="main"]') as HTMLElement;
+    scroll.scrollTop = 140;
+    (first.button('More for !131') as HTMLElement).focus();
+    h.s.clock.set(at('08:45'));
+    const later = (await h.send({ type: 'snapshot' })).snapshot;
+    render(later, first.ui, first.a, first.root);
+    expect(first.root.textContent).toContain('3 h 20 min left');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('More for !131');
+    expect((first.root.querySelector('[data-scroll="main"]') as HTMLElement).scrollTop).toBe(140);
+  });
+
+  it('plan E4b.3: no text character stands in for an icon', async () => {
+    const { snapshot } = await waiting();
+    expect(render(snapshot).text()).not.toMatch(/[⌂✉▦⋯⤢▣☺▤⚙§]/);
+    expect(render(snapshot, uiOf({ view: 'full' })).text()).not.toMatch(/[⌂✉▦⋯⤢▣☺▤⚙§]/);
+  });
+});
+
+describe('"Snoozed" and "Dismissed" (plan E4b.6, UC-31)', () => {
+  it('UC-31: a dismissed MR is under Dismissed, closed until opened, with Restore', async () => {
+    const { h } = await waiting();
+    const { snapshot } = await h.send({ type: 'act', act: 'dismiss', key: KEY });
+    const closed = render(snapshot);
+    expect(closed.text()).toContain('Waiting 0');
+    expect(closed.text()).toContain('Dismissed1');
+    expect(closed.text()).not.toContain('Retry failed webhooks');
+    closed.button(/^Dismissed/)?.click();
+    expect(closed.a.section).toHaveBeenCalledWith('dismissed', true);
+    const open = render(snapshot, uiOf({ showDismissed: true }));
+    // Dimmed, and still whose move it is (P1); its title is still a link.
+    expect(open.root.querySelector('.row.dimrow')).not.toBeNull();
+    expect(open.text()).toContain('You hold it · Waiting for review · payments/api');
+    expect(open.text()).toContain('Dismissed just now');
+    expect((open.root.querySelector('.dimrow a.rowlink') as HTMLAnchorElement).href).toBe(MR);
+    open.button('Restore')?.click();
+    expect(open.a.restore).toHaveBeenCalledWith(expect.objectContaining({ key: KEY }));
+  });
+
+  it('UC-31 E1: after dismissing a review I hold, the line says I am still its reviewer and offers to hand off', async () => {
+    const { snapshot } = await waiting();
+    const undo = { text: '!131 is dismissed. You are still its reviewer in GitLab.', undo: { type: 'act', act: 'restore', key: KEY } as const, said: 'Back in your list', handOffKey: KEY };
+    const { root, a, button } = render(snapshot, uiOf({ undo }));
+    expect(root.querySelector('.undo[role="status"]')?.textContent).toContain('You are still its reviewer in GitLab.');
+    button('Hand off instead')?.click();
+    expect(a.handOffInstead).toHaveBeenCalled();
+    button('Undo')?.click();
+    expect(a.undo).toHaveBeenCalled();
+  });
+
+  it('UC-07 A2: a snoozed MR is under Snoozed with the moment it returns and "Wake now"', async () => {
+    const { h } = await waiting();
+    const { snapshot } = await h.send({ type: 'act', act: 'snooze', key: KEY, until: at('14:00') });
+    const { a, button, text } = render(snapshot, uiOf({ showSnoozed: true }));
+    expect(text()).toContain('Snoozed1');
+    expect(text()).toContain('until Mon 15:00');
+    button('Wake now')?.click();
+    expect(a.snooze).toHaveBeenCalledWith(expect.objectContaining({ key: KEY }), null);
+  });
+});
+
+describe('Reassigning when the time has passed', () => {
+  it('UC-09: the sheet lists the people who can take the review; someone off cannot be chosen', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    const mr = h.s.model.mr(h.s.web, 140, teo, { title: 'Idempotency keys', createdAt: at('07:00') });
+    teamSpace(h, ['payments/api', 'payments/web']);
+    h.s.model.requestReview(mr, teo, sam, at('08:00'));
+    await setUp(h, 'payments/balto-team');
+    h.s.clock.set(at('15:30'));
+    const { snapshot } = await h.send({ type: 'refresh' });
+    const key = 'payments/web!140';
+    // The row's next action leads to the list.
+    const row = render(snapshot, uiOf({ tab: 'mine' }));
+    row.button(/^Reassign to \w+…$/)?.click();
+    expect(row.a.sheet).toHaveBeenCalledWith(key, 'reassign');
+    const off = { ...snapshot, people: snapshot.people.map((p) => (p.username === 'ana' ? { ...p, off: true } : p)) };
+    const { root, a } = render(off, uiOf({ tab: 'mine', sheet: 'reassign', sheetKey: key }));
+    const options = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="dialog"] .opt'));
+    // Never the author, never who holds it now; the next developer first.
+    expect(options.map((o) => o.querySelector('b')?.textContent).sort()).toEqual(['Ana Rossi', 'Ben Weber', 'Lea Meier']);
+    expect(options[0]?.textContent).toContain('next:');
+    expect(options.find((o) => o.textContent?.includes('Ana'))?.disabled).toBe(true);
+    const ben = options.find((o) => o.textContent?.includes('Ben')) as HTMLButtonElement;
+    ben.click();
+    expect(a.act).toHaveBeenCalledWith({ type: 'act', act: 'reassign', key, username: 'ben' }, 'Ben is the reviewer of !140 in GitLab now');
+  });
+});
+
+describe('The Inbox (plan E4b.11, UX section 12.13)', () => {
+  it('X4 Inbox: an entry shows what happened, the MR as a link, the state now as pills, and fast actions', async () => {
+    const { h } = await waiting();
+    h.s.clock.set(at('12:10'));
+    await syncMine(h.deps);
+    await dispatch(h.deps);
+    const { snapshot } = await h.send({ type: 'snapshot' });
+    const { root, a, button, text } = render(snapshot, uiOf({ route: 'inbox' }));
+    const entry = root.querySelector('.inbox [role="listitem"]') as HTMLElement;
+    expect(entry.querySelector('.evline b')?.textContent).toBe('Review waiting 4 h 5 min');
+    expect((entry.querySelector('a.rowlink') as HTMLAnchorElement).href).toBe(MR);
+    expect(Array.from(entry.querySelectorAll('.rowfoot > .pillx')).map((p) => p.textContent)).toEqual(['Waiting for review', 'Your move', '5 min late']);
+    // Every pill has an icon beside its words, except "Your move", which is filled.
+    expect(entry.querySelectorAll('.rowfoot > .pillx svg').length).toBe(2);
+    expect(Array.from(entry.querySelectorAll('.rowbar .btn')).map((b) => b.textContent)).toEqual(['Review']);
+    expect(text()).toContain('1 earlier');
+    button(/^1 earlier/)?.click();
+    expect(a.inboxEarlier).toHaveBeenCalledWith(KEY);
+    button('More for !131')?.click();
+    expect(a.menu).toHaveBeenCalledWith(`inbox|${KEY}`);
+  });
+
+  it('X4 Inbox: a merged MR\'s entry is dimmed and offers nothing', async () => {
+    const { h, mr } = await waiting();
+    mr.state = 'merged';
+    const { snapshot } = await h.send({ type: 'refresh' });
+    const { root } = render(snapshot, uiOf({ route: 'inbox' }));
+    const entry = root.querySelector('.inbox [role="listitem"]') as HTMLElement;
+    expect(entry.classList.contains('dimrow')).toBe(true);
+    expect(entry.textContent).toContain('no longer open');
+    expect(entry.querySelectorAll('button, a')).toHaveLength(0);
+  });
+
+  it('rule 1: no entry, row or menu offers to merge or approve', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    const mr = h.s.model.mr(h.s.web, 140, teo, { title: 'Idempotency keys', createdAt: at('07:00') });
+    h.s.model.requestReview(mr, teo, sam, at('07:05'));
+    await setUp(h);
+    h.s.model.approve(mr, sam, at('08:10'));
+    h.s.clock.set(at('08:11'));
+    const { snapshot } = await h.send({ type: 'refresh' });
+    expect(snapshot.inbox[0]?.view?.state).toBe('ready_to_merge');
+    for (const ui of [uiOf({ route: 'inbox', menu: 'inbox|payments/web!140' }), uiOf({ tab: 'mine', openKey: 'payments/web!140', menu: 'My MRs|payments/web!140' })]) {
+      const { root, text } = render(snapshot, ui);
+      expect(text()).toContain('Ready to merge');
+      for (const control of root.querySelectorAll('button, a')) expect(`${control.textContent} ${control.getAttribute('aria-label') ?? ''}`).not.toMatch(/\b(merge it|merge now|approve)\b|^Merge\b/i);
+    }
+  });
+
+  it('"Only what needs me" keeps the entries that are my move', async () => {
+    const { h, mr } = await waiting();
+    const { snapshot } = await h.send({ type: 'snapshot' });
+    expect(render(snapshot, uiOf({ route: 'inbox', inboxOnlyMine: true })).text()).toContain('Sam asks for your review');
+    h.s.model.approve(mr, h.s.people.teo, at('08:20'));
+    h.s.clock.set(at('08:21'));
+    const after = (await h.send({ type: 'refresh' })).snapshot;
+    expect(render(after, uiOf({ route: 'inbox', inboxOnlyMine: true })).text()).toContain('Nothing in the Inbox needs you now.');
+  });
+});
+
+describe('The Overview and Settings', () => {
+  it('the Overview draws a branch that follows another under it, under the Jira ticket, which is a link once the address is set', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo } = h.s.people;
+    h.s.model.mr(h.s.api, 1, teo, { title: 'Retry', sourceBranch: 'feat/ATK-102-retry', createdAt: at('07:00') });
+    h.s.model.mr(h.s.api, 2, teo, { title: 'Retry, the tests', sourceBranch: 'feat/ATK-102-tests', targetBranch: 'feat/ATK-102-retry', createdAt: at('07:00') });
+    h.s.model.mr(h.s.api, 3, teo, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') });
+    await setUp(h);
+    h.s.clock.set(at('09:00'));
+    const plain = render((await h.send({ type: 'refresh' })).snapshot, uiOf({ route: 'tree' }));
+    expect(plain.root.querySelector('.tgroup a.ticket')).toBeNull();
+    expect(plain.text()).toContain('Tickets become links once a Jira address is set.');
+    const { snapshot } = await h.send({ type: 'settings', jiraUrl: 'https://jira.company.test' });
+    const { root, a } = render(snapshot, uiOf({ route: 'tree' }));
+    const group = root.querySelector('.tgroup') as HTMLElement;
+    const ticket = group.querySelector('a.ticket') as HTMLAnchorElement;
+    expect(ticket.href).toBe('https://jira.company.test/browse/ATK-102');
+    ticket.click();
+    expect(a.openUrl).toHaveBeenCalledWith('https://jira.company.test/browse/ATK-102');
+    expect(group.textContent).toContain('3 MRs');
+    // !1 and !3 are roots; !2 hangs under !1.
+    const roots = Array.from(group.querySelectorAll(':scope > .tree > .tnode'));
+    expect(roots.map((n) => n.querySelector('.rowlink b')?.textContent?.trim())).toEqual(['!1', '!3']);
+    expect(roots[0]?.querySelector('.tbranch .rowlink b')?.textContent?.trim()).toBe('!2');
+    // Each says its state and for how long.
+    expect(roots[0]?.querySelector('.tcard')?.textContent).toContain('Needs reviewer');
+    expect(roots[0]?.querySelector('.tcard')?.textContent).toContain('for 2 h');
+    expect(roots[0]?.querySelector('.tcard code')?.textContent).toBe('feat/ATK-102-retry');
+  });
+
+  it('UC-28 A1: Settings offers what the Balto icon opens, and says which side is Chrome\'s choice', async () => {
+    const { snapshot } = await waiting();
+    const { root, a, text } = render(snapshot, uiOf({ view: 'full', route: 'settings' }));
+    const choices = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="iconOpens"]'));
+    expect(choices.map((c) => [c.value, c.checked])).toEqual([['panel', true], ['popup', false]]);
+    expect(text()).toContain('Chrome shows its side panel on the right.');
+    choices[1]!.checked = true;
+    choices[1]!.dispatchEvent(new Event('change'));
+    expect(a.act).toHaveBeenCalledWith({ type: 'settings', iconOpens: 'popup' }, 'Saved in this browser');
+  });
+
+  it('UC-21 A2: Projects says when a tracked project is archived in GitLab', async () => {
+    const h = harness(scenario(at('08:00')));
+    h.s.web.archived = true;
+    teamSpace(h, ['payments/api', 'payments/web']);
+    const { snapshot } = await setUp(h, 'payments/balto-team');
+    const { text, button } = render(snapshot, uiOf({ view: 'full', route: 'projects' }));
+    expect(text()).toContain('Archived in GitLab · not read');
+    expect(button('Stop tracking')).toBeDefined();
+  });
+});

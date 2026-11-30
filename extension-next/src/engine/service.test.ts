@@ -199,7 +199,7 @@ describe('Actions that change GitLab (E3.4)', () => {
     space.branches.members = {};
     await setUp(h, 'payments/balto-team');
     const before = await h.send({ type: 'snapshot' });
-    expect(before.snapshot.needsReviewer.map((v) => [v.iid, v.actions])).toEqual([[131, ['take']]]);
+    expect(before.snapshot.needsReviewer.map((v) => [v.iid, v.actions])).toEqual([[131, ['take', 'dismiss']]]);
     const answer = await h.send({ type: 'act', act: 'take', key: 'payments/api!131', username: 'teo' });
     expect(answer.ok).toBe(true);
     expect(answer.snapshot.waiting.map((v) => v.iid)).toEqual([131]);

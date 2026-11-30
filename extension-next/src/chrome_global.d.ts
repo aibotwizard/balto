@@ -68,5 +68,6 @@ declare namespace chrome {
     function setBadgeBackgroundColor(details: { color: string }): Promise<void>;
     function setTitle(details: { title: string }): Promise<void>;
     function setIcon(details: { path: Record<string, string> }): Promise<void>;
+    function setPopup(details: { popup: string }): Promise<void>;
   }
 }

@@ -3,7 +3,9 @@
 import type { Snapshot } from '../../engine/service';
 import type { MrView } from '../../engine/model';
 import { ago, dayAndTime, firstName, hostOf } from '../../words';
-import { append, avatar, h, mrRow, mount } from '../dom';
+import { append, avatar, gitlabLink, h, iconButton, mount } from '../dom';
+import { icon } from '../icons';
+import { mrRow, type RowActions, type RowContext } from '../row';
 
 export type Detected = { base: string } | { notGitLab: true } | null;
 
@@ -15,15 +17,15 @@ export type PopupActions = {
   chooseAlone(): void;
   chooseSpace(path: string): void;
   setUpSpace(): void;
-  openMr(view: MrView): void;
-  setReviewer(view: MrView, username: string): void;
+  /** What a row asks for: opening GitLab, the menu, Dismiss, Snooze, the writes. */
+  row: RowActions;
   openSidePanel(tab?: string): void;
   openFullView(screen?: string): void;
   refresh(): void;
   setAvailability(value: string): void;
 };
 
-export type PopupState = { detected: Detected; denied: boolean; greeted: boolean; busy: string | null; error: string | null; toast: string | null };
+export type PopupState = { detected: Detected; denied: boolean; greeted: boolean; busy: string | null; error: string | null; toast: string | null; menu: string | null; justSetUp: boolean };
 
 const MAX_WAITING = 5;
 const MAX_MINE = 3;
@@ -36,8 +38,9 @@ function header(s: Snapshot, a: PopupActions): HTMLElement {
     h('span', { class: 'name' }, 'Balto'),
     s.space ? h('span', { class: 'team' }, `· ${s.space.name}`) : s.mode === 'alone' ? h('span', { class: 'team' }, '· My merge requests') : null,
     h('span', { class: 'grow' }),
-    s.setup === 'ready' ? h('button', { class: 'icon', title: 'Open the side panel', 'aria-label': 'Open the side panel', onclick: () => a.openSidePanel() }, '▣') : null,
-    s.setup === 'ready' ? h('button', { class: 'icon', title: 'Open the full view', 'aria-label': 'Open the full view', onclick: () => a.openFullView() }, '⤢') : null,
+    s.setup === 'ready' && s.links ? gitlabLink(s.links.myMrs, { class: 'icon', title: 'My merge requests in GitLab', 'aria-label': 'My merge requests in GitLab' }, a.row.open, icon('external')) : null,
+    s.setup === 'ready' ? iconButton('panel', 'Open the side panel', { onclick: () => a.openSidePanel() }) : null,
+    s.setup === 'ready' ? iconButton('expand', 'Open the full view', { onclick: () => a.openFullView() }) : null,
   );
 }
 
@@ -104,11 +107,15 @@ function readyView(s: Snapshot, st: PopupState, a: PopupActions): HTMLElement {
   const me = s.me?.username ?? '';
   const body = h('div', { class: `body ${s.unreachableSince ? '' : ''}` });
   append(body, ...banners(s));
-  const list = (views: MrView[], max: number, action?: (v: MrView) => HTMLElement | null) =>
-    h('div', { class: `card ${s.unreachableSince ? 'dim' : ''}`, role: 'list' }, ...views.slice(0, max).map((v) => mrRow(v, { me, onOpen: () => a.openMr(v), action: action?.(v) ?? null, showHolder: v.role === 'author' })));
+  // The same row as in the side panel (UX section 12.8), without the details: the popup holds no card and no sheet.
+  const ctx: RowContext = { me, now: s.now, team: s.mode === 'team', busy: st.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: null, menu: st.menu, onTabKey: null };
+  const list = (name: string, views: MrView[], max: number) =>
+    h('div', { class: `card ${s.unreachableSince ? 'dim' : ''}`, role: 'list', 'aria-label': name }, ...views.slice(0, max).map((v) => mrRow(v, ctx, a.row, { list: name, variant: 'popup', showHolder: v.role === 'author' })));
+  // UC-28 step 5: the last step of Setup says where the icon leads from now on.
+  if (st.justSetUp && s.iconOpens === 'panel') append(body, h('p', { class: 'banner going', role: 'status' }, h('b', {}, 'Balto is ready. '), 'From now on the icon opens the side panel. ', h('button', { class: 'link', onclick: () => a.openSidePanel() }, 'Open the side panel')));
 
   append(body, h('div', { class: 'sect' }, h('h2', {}, 'Waiting on me'), h('span', { class: 'count' }, String(s.waiting.length))));
-  if (s.waiting.length > 0) append(body, list(s.waiting, MAX_WAITING));
+  if (s.waiting.length > 0) append(body, list('Waiting on me', s.waiting, MAX_WAITING));
   else {
     append(body, h('p', { class: 'banner' }, 'Nothing is waiting on you.'));
     if (s.needsReviewer.length > 0) append(body, h('p', { class: 'small', style: 'margin-top:6px' }, `${s.needsReviewer.length} ${s.needsReviewer.length === 1 ? 'MR needs' : 'MRs need'} a reviewer · `, h('button', { class: 'link', onclick: () => a.openSidePanel('team') }, 'Open')));
@@ -117,16 +124,11 @@ function readyView(s: Snapshot, st: PopupState, a: PopupActions): HTMLElement {
   const mineShown = mine.length > 0 ? mine : s.mine;
   if (mineShown.length > 0) {
     append(body, h('div', { class: 'sect' }, h('h2', {}, 'My MRs'), h('span', { class: 'count' }, String(s.mine.length))));
-    append(body, 
-      list(mineShown, MAX_MINE, (v) =>
-        v.suggestion && (v.actions.includes('set_reviewer') || v.actions.includes('reassign'))
-          ? h('button', { class: 'btn sm gitlab-mark', onclick: () => a.setReviewer(v, v.suggestion?.username ?? ''), disabled: st.busy !== null }, `${v.actions.includes('reassign') ? 'Reassign to' : 'Set'} ${firstName(v.suggestion.name)}${v.actions.includes('reassign') ? '' : ' as reviewer'}`)
-          : null,
-      ),
-    );
+    append(body, list('My MRs', mineShown, MAX_MINE));
   }
   const more = Math.max(0, s.waiting.length - MAX_WAITING) + Math.max(0, mineShown.length - MAX_MINE);
-  if (more > 0) append(body, h('p', { class: 'small', style: 'margin-top:8px' }, `${more} more · `, h('button', { class: 'link', onclick: () => a.openSidePanel() }, 'Open in the side panel')));
+  const hidden = [more > 0 ? `${more} more` : null, s.snoozed.length > 0 ? `${s.snoozed.length} snoozed` : null, s.dismissed.length > 0 ? `${s.dismissed.length} dismissed` : null].filter(Boolean);
+  if (hidden.length > 0) append(body, h('p', { class: 'small', style: 'margin-top:8px' }, `${hidden.join(' · ')} · `, h('button', { class: 'link', onclick: () => a.openSidePanel() }, 'Open in the side panel')));
   if (st.error) append(body, h('p', { class: 'error', role: 'alert' }, st.error));
   if (st.toast) append(body, h('p', { class: 'toast', role: 'status' }, st.toast));
   return body;

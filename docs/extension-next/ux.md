@@ -12,8 +12,8 @@ The [prototype](prototype/index.html) shows every surface of this document in on
 | | Surface | Clicks to reach | Its one job | Size |
 |---|---|---|---|---|
 | X0 | **Toolbar icon** with a number | 0 | "Is something waiting on me?" | 16 px mark, a number |
-| X1 | **Popup** | 1 | "What is waiting, and how long?" A glance, then on to GitLab | 380 px wide, up to 560 px high |
-| X2 | **Side panel** | 1 from the popup, or a keyboard shortcut | Work the queue beside GitLab: the card, the actions, the inbox | Chrome's side panel, from 320 px |
+| X1 | **Popup** | 1, during Setup and when chosen in Settings ([section 12.12](#1212-the-icon-opens-the-side-panel)) | "What is waiting, and how long?" A glance, then on to GitLab | 380 px wide, up to 560 px high |
+| X2 | **Side panel** | 1: a click on the icon | Work the queue beside GitLab: the card, the actions, the inbox | Chrome's side panel, from 320 px |
 | X3 | **Panel on the MR page** | 0 on an MR page | "Whose move is it on this MR?" and the one next action | A pill; a 320 px card when opened |
 | X4 | **Notification** | 0 | One person, one MR, at most two actions | Chrome's own |
 | X5 | **Full view** | 1 from the popup or the side panel | What needs room and is done rarely: calendar, team, agreement, plans, insights, settings | A browser tab |
@@ -414,7 +414,7 @@ As [foundations, section 11](../ux/foundations.md#11-accessibility). In addition
 
 ## 12. Proposed: the queue, faster (phase E4b)
 
-**Status:** proposal of 30 November 2026, asked for by the person directing the work. Not built. Tasks and acceptance criteria are in [plan, phase E4b](plan.md#e4b-the-queue-faster-shortcuts-to-gitlab-dismissed-archived-projects). When it is built, sections 4, 5, 6 and 8 are rewritten in place and this section is removed.
+**Status:** asked for and built on 30 November 2026 ("implement the plan"). Tasks, acceptance criteria and what differs are in [plan, phase E4b](plan.md#e4b-the-queue-faster-shortcuts-to-gitlab-dismissed-archived-projects). **Where this section and sections 4 to 8 disagree, this section is what the extension does:** the side panel has no card screen, a row's title opens GitLab, and the icon opens the side panel. Folding this section into sections 4 to 8 is still to do.
 
 ### 12.1 What is wrong today
 
@@ -755,4 +755,73 @@ The words of the states are the fixed ones (`STATE_WORDS`); none is new. Ticket,
 - The keys of section 12.7 work on an entry as on a row.
 
 > **UX section 7, "The Inbox", changed:** The Inbox lists what was shown in the last 14 days, one entry for each MR, newest first. Each entry shows what happened, the MR, how it stands now as small pills with icons (its state, whose move it is, its clock), and the actions the MR allows the member now. An entry with nothing left to do is dimmed.
+
+### 12.14 When the time has passed: the people to reassign to
+
+**Asked for on 30 November 2026.** When a review is past its target plus the buffer, or a commitment was missed, the author is not only offered the next developer. They are shown the people who can take it.
+
+```text
+Notification                               The sheet, from "Reassign…" or "Choose someone"
+┌──────────────────────────────────────┐   ┌────────────────────────────────────────┐
+│ ◖ Balto                         now  │   │ Reassign !140                          │
+│ Sam has not answered in 6 h:         │   │ Sam has not answered. Choose who       │
+│ Idempotency keys                     │   │ reviews it; Sam's Balto will show that │
+│ [ Reassign to Ben ] [Choose someone] │   │ they took over.                        │
+└──────────────────────────────────────┘   │ ┌────────────────────────────────────┐ │
+                                           │ │ Ben Weber                          │ │
+                                           │ │ 1 open · Available · next: 0 today │ │
+                                           │ ├────────────────────────────────────┤ │
+                                           │ │ Lea Meier      2 open · Available  │ │
+                                           │ ├────────────────────────────────────┤ │
+                                           │ │ Ana Rossi      0 open · Off today  │ │  cannot be chosen
+                                           │ └────────────────────────────────────┘ │
+                                           │ A choice sets the reviewer in GitLab ↗ │
+                                           └────────────────────────────────────────┘
+```
+
+- **Who is listed:** the developers of the team, never the author, never whoever holds the review now. The next developer comes first, with the reason for the pick; then the others, those with fewer open reviews first.
+- **What each line says:** the name, how many reviews they hold open, and their availability. A count, never a speed (rule 3).
+- **Someone who is off cannot be chosen** and the line says "Off today", "Away" or "Away until 2 Dec", never why (rule 17). The engine refuses it too: "Ana Rossi is off. Balto does not assign a review to someone who is off."
+- **The notification's second button is "Choose someone"** instead of "Wait": it opens the side panel on that MR with the list. To wait, the member closes the notification.
+- **The reviewer gets the same list in "Can't review"**: hand off to anyone who can take it, or "Remove me as reviewer in GitLab".
+- **The views follow the time.** The side panel and the full view read the board again every half minute, so a clock that turns amber or red, and an action that becomes allowed, appear without a click.
+
+> **UC-09 step 3, added:** the author may reassign to the next developer or choose another developer of the team from a list. **UC-07 step 3, added:** the reviewer may hand off to any developer who can take it. *E: the person chosen is off:* Balto refuses and says so; nothing changes in GitLab.
+
+### 12.15 The Overview: MRs as a tree under their Jira ticket
+
+**Asked for on 30 November 2026.** A new screen, "Overview", in the bottom bar of the side panel and in the sidebar of the full view.
+
+```text
+Overview
+[ Filter: ticket, !131, title, branch, project, author ]
+
+ATK-102 ↗                                             3 MRs      the ticket opens in Jira
+┌──────────────────────────────────────────────────────┐
+│ !1 Retry                                              │
+│ ⑂ feat/ATK-102-retry → main · payments/api            │
+│ (◉ Waiting for review) (Ana) (◷ for 2 h) (◔ 2 h left) │
+└──────────────────────────────────────────────────────┘
+   │ ┌──────────────────────────────────────────────────┐
+   └─│ !2 Retry, the tests                               │  its branch follows !1's branch
+     │ ⑂ feat/ATK-102-tests → feat/ATK-102-retry         │
+     │ (Draft)                                           │
+     └──────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────┐
+│ !3 Typo                                               │  another branch of the same ticket
+│ ⑂ fix/ATK-102-typo → main · payments/api              │
+│ (▲ Needs reviewer) (Nobody) (◷ for 40 min)            │
+└──────────────────────────────────────────────────────┘
+
+No ticket                                              1 MR
+```
+
+- **A branch that follows another branch hangs under it.** An MR whose target branch is the source branch of another open MR of the same project is drawn under that MR, at any depth.
+- **Each MR says what state it is in and for how long:** the state pill, whose move it is, "for 2 h" (working time in this state with this holder), and the clock against the target when one runs. The title opens GitLab; "Actions" shows the MR on Home with its details open.
+- **Branches of one ticket are bound together.** The ticket is the Jira key the branch is named after, as in `feat/ATK-102-retry` and `fix/ATK-102-typo`; without one in the branch name, the first key the MR's title or description names. A key is upper case, as GitLab's own Jira integration reads it. Tickets are listed in the order of their keys; MRs that name none are under "No ticket", last.
+- **A click on the ticket opens it in Jira,** at the address set in Settings, "Jira": `{address}/browse/ATK-102`. The member sets the address in this browser; without it, a team's own address from `team.json` is used. With no address, a ticket is plain text and the screen says where to set one (rule 21: never a guessed address). Balto opens the page and reads nothing from Jira.
+- **What is listed:** every open MR Balto shows the member, also the snoozed ones; not the dismissed ones and not those of archived projects.
+- The filter narrows by ticket, reference, title, branch, project and author, in this browser.
+
+> **UC-32 See my merge requests as a tree (proposed).** *Actor:* any member. *Trigger:* "Overview". 1. Balto lists the open MRs it shows the member under their Jira ticket. 2. An MR whose branch follows another MR's branch is drawn under it. 3. Each MR shows its state, whose move it is, and how long it has been so, in working time. 4. A click on a ticket opens it in Jira at the address the member or the team set. *E1 No Jira address is set:* tickets are not links, and the screen says where to set one.
 

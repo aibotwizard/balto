@@ -24,3 +24,12 @@ test('the design system knows no feature, platform code or API', async () => {
   await refused('app/src/design_system/x.tsx', "import { client } from '../api/client';\nexport const a = client;");
   await refused('app/src/design_system/x.tsx', "import { x } from '../platform/session';\nexport const a = x;");
 });
+
+test('extension-next: only src/gitlab/ holds a GitLab path or builds the address of a GitLab page', async () => {
+  await refused('extension-next/src/engine/x.ts', "export const a = '/api/v4/user';");
+  await refused('extension-next/src/ui/x.ts', "export const a = (url: string) => `${url}/diffs`;");
+  await refused('extension-next/src/ui/x.ts', "export const a = (base: string, p: string) => `${base}/${p}/-/project_members`;");
+  await refused('extension-next/src/ui/x.ts', "export const a = (base: string) => base + '/dashboard/merge_requests';");
+  await allowed('extension-next/src/gitlab/x.ts', "export const a = (url: string) => `${url}/pipelines`;");
+  await allowed('extension-next/src/ui/x.ts', "export const a = (links: { changes: string }) => links.changes;");
+});

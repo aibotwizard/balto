@@ -91,17 +91,77 @@ test('UC-28 and UC-30: set up alone, then the popup shows what waits on me', asy
   await gitlab.close();
 });
 
-test('UC-07 A1: in the side panel, a commitment to a time shows on the card', async () => {
+const sidePanel = async (hash = ''): Promise<Page> => {
   const page = await context.newPage();
   await page.setViewportSize({ width: 380, height: 760 });
-  await page.goto(`chrome-extension://${extensionId}/ui/app.html`);
-  await page.getByRole('button', { name: /Retry failed webhooks/ }).click();
+  await page.goto(`chrome-extension://${extensionId}/ui/app.html${hash}`);
+  return page;
+};
+
+test('UC-07 A1: in the side panel, the details open under the row and a commitment to a time shows on it', async () => {
+  const page = await sidePanel();
+  await page.getByRole('button', { name: 'Details of !131' }).click();
   await expect(page.getByText('You hold it')).toBeVisible();
   await page.getByRole('button', { name: 'Commit to a time' }).click();
   await page.getByRole('dialog').getByRole('button').first().click();
   await expect(page.getByRole('status')).toHaveText('Kept in this browser');
   await expect(page.locator('.chip.committed')).toContainText('You: by');
-  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-card.png') });
+  // The details stay open under the row: there is no card screen and no "Back".
+  await expect(page.getByRole('group', { name: 'Details of !131' })).toBeVisible();
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-details.png') });
+  await page.close();
+});
+
+test('UC-06 A6: from the side panel one click opens the MR in GitLab, and one click its changes', async () => {
+  const page = await sidePanel();
+  const row = page.getByRole('listitem').filter({ hasText: '!128' });
+  const [overview] = await Promise.all([context.waitForEvent('page'), row.getByRole('link', { name: /!128 Add rate limit headers/ }).click()]);
+  expect(overview.url()).toBe(`${BASE}/payments/web/-/merge_requests/128`);
+  // One tab per MR: "Review" moves that tab to the changes instead of opening another.
+  const before = context.pages().length;
+  await row.getByRole('link', { name: 'Review' }).click();
+  await expect.poll(() => overview.url()).toBe(`${BASE}/payments/web/-/merge_requests/128/diffs`);
+  expect(context.pages().length).toBe(before);
+  // "More" lists the shortcuts.
+  await row.getByRole('button', { name: 'More for !128' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toContainText(['Overview', 'Changes', 'Pipeline', 'payments/web: all MRs', 'Copy link', 'Copy reference']);
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-more.png') });
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await overview.close();
+  await page.close();
+});
+
+test('UC-31: dismiss from the side panel, find it under Dismissed, restore it', async () => {
+  const page = await sidePanel();
+  const before = Number(await badge());
+  const row = page.getByRole('listitem').filter({ hasText: '!128' });
+  await row.hover();
+  await row.getByRole('button', { name: 'Dismiss: hide from my lists' }).click();
+  await expect(page.locator('.undo')).toContainText('!128 is dismissed. You are still its reviewer in GitLab.');
+  await expect(page.getByRole('list', { name: 'Waiting on me' }).getByRole('listitem')).toHaveCount(before - 1);
+  await expect.poll(badge).toBe(String(before - 1));
+  // Nothing went to GitLab for it.
+  expect(model.log.filter((r) => r.method !== 'GET' && r.path.includes('merge_requests/128'))).toEqual([]);
+  await page.getByRole('button', { name: /^Dismissed/ }).click();
+  const dismissed = page.getByRole('list', { name: 'Dismissed' }).getByRole('listitem');
+  await expect(dismissed).toContainText('You hold it · Waiting for review');
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-dismissed.png') });
+  await dismissed.getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByRole('list', { name: 'Waiting on me' }).getByRole('listitem')).toHaveCount(before);
+  await expect.poll(badge).toBe(String(before));
+  // Keys, while a row has the focus (UX section 12.7): X dismisses, Z undoes, ? lists them.
+  await page.getByRole('link', { name: /!128 Add rate limit headers/ }).focus();
+  await page.keyboard.press('x');
+  await expect(page.locator('.undo')).toContainText('!128 is dismissed.');
+  await page.keyboard.press('z');
+  await expect(page.getByRole('list', { name: 'Waiting on me' }).getByRole('listitem')).toHaveCount(before);
+  await page.getByRole('link', { name: /!128 Add rate limit headers/ }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('link', { name: /!131 Retry failed webhooks/ })).toBeFocused();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keys' })).toBeVisible();
   await page.close();
 });
 
@@ -201,6 +261,21 @@ test('X4: a reminder reaches Chrome\'s notification centre, with sound; the red 
     return results;
   });
   expect(frames16).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+  await page.close();
+});
+
+test('X4 Inbox and the Overview: entries with pills and fast actions; MRs as a tree under their ticket', async () => {
+  const page = await sidePanel('#inbox');
+  await page.getByRole('button', { name: 'Inbox' }).click();
+  const entry = page.getByRole('list', { name: 'Inbox' }).getByRole('listitem').filter({ hasText: '!150' });
+  await expect(entry.locator('.pillx').first()).toHaveText('Waiting for review');
+  await expect(entry.locator('.pillx.solid')).toHaveText('Your move');
+  await expect(entry.getByRole('link', { name: 'Review' })).toBeVisible();
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-inbox.png') });
+  await page.getByRole('button', { name: 'Overview' }).click();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('tree').first().getByRole('treeitem').first()).toBeVisible();
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-overview.png') });
   await page.close();
 });
 

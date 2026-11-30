@@ -3,6 +3,7 @@
 // through the team space.
 import type { Instant } from '../core/clock';
 import type { MrState, MrObservation } from '../core/timeline';
+import type { MrLinks } from '../gitlab/links';
 import type { GitLabUser, ReaderFailure, SpaceRef } from '../gitlab/port';
 import type { MemberFile } from '../teamspace/schemas';
 import type { SpaceState } from '../teamspace/space';
@@ -23,7 +24,13 @@ export type Settings = {
   theme: Theme;
   /** Only my merge requests: the member's own way of working. Null uses the defaults. A team's agreement replaces it. */
   own: OwnAgreement | null;
+  /** What a click on the toolbar icon opens once Setup is done (UC-28 A1). */
+  iconOpens: IconOpens;
+  /** The Jira address tickets open at, set by the member in this browser. A team's own address is used when this is empty. */
+  jiraUrl: string | null;
 };
+
+export type IconOpens = 'panel' | 'popup';
 
 export type NotificationPrefs = {
   /** Reviews waiting on me: asked, past the target, my commitment missed. */
@@ -53,7 +60,7 @@ export type OwnAgreement = {
 
 export const DEFAULT_OWN: OwnAgreement = { responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, digestTime: '09:00', preWeekendTime: '15:00', urgentLabel: 'urgent' };
 
-export const NO_SETTINGS: Settings = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: 'system', own: null };
+export const NO_SETTINGS: Settings = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: 'system', own: null, iconOpens: 'panel', jiraUrl: null };
 
 export type CachedMr = { observation: MrObservation; readAt: Instant };
 
@@ -79,11 +86,33 @@ export type Cache = {
    */
   watchingSince: Instant | null;
   teamWatchingSince: Instant | null;
+  /** Whether each project is archived in GitLab, from its own record, and when that was read (UC-30 E1). */
+  archived: Record<string, { archived: boolean; readAt: Instant }>;
 };
 
-export const EMPTY_CACHE: Cache = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null };
+export const EMPTY_CACHE: Cache = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {} };
 
-export type InboxEntry = { id: string; at: Instant; mr: string | null; title: string; message: string; read: boolean };
+/**
+ * One reminder as the Inbox keeps it. `kind` is the reminder's step, `event` its sentence without the
+ * MR's title. An entry kept before these existed has neither and is shown with its old sentence.
+ */
+export type InboxEntry = { id: string; at: Instant; mr: string | null; title: string; message: string; read: boolean; kind?: string; event?: string; mrTitle?: string };
+
+/** The entries about one MR, newest first, with the MR as it stands now (UX section 12.13). */
+export type InboxGroup = {
+  mr: string | null;
+  entries: InboxEntry[];
+  /** The MR now; null when it is merged, closed or no longer shown to the member. */
+  view: MrView | null;
+  /** Nothing is left to do: the entry is dimmed and offers nothing. */
+  settled: boolean;
+  /** It is the member's move now. */
+  needsMe: boolean;
+  unread: boolean;
+};
+
+/** An MR the member dismissed (UC-31): when, in which round, and whether they held it then. No text. */
+export type Dismissal = { at: Instant; round: number; held: boolean };
 
 export type Log = {
   /** Reminder keys already decided: shown, or held for good, with when. */
@@ -95,12 +124,16 @@ export type Log = {
   digestDay: string | null;
   weekendDay: string | null;
   snoozes: Record<string, Instant>;
+  /** UC-31: hidden from this member's lists in this browser until restored or asked again. */
+  dismissed: Record<string, Dismissal>;
+  /** UC-31 A2: dismissed MRs that came back by themselves, and when. */
+  returned: Record<string, Instant>;
   session: { until: Instant } | null;
   /** The last notification Chrome refused to show, for Settings. */
   lastFailure: { at: Instant; detail: string } | null;
 };
 
-export const EMPTY_LOG: Log = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, session: null, lastFailure: null };
+export const EMPTY_LOG: Log = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null };
 
 export type Stored = { settings: Settings; cache: Cache; log: Log; local: MemberFile | null };
 
@@ -120,7 +153,7 @@ export type Clock =
  */
 export type Level = 'none' | 'ok' | 'soon' | 'late';
 
-export type MrAction = 'review' | 'commit' | 'cant_review' | 'snooze' | 'take' | 'set_reviewer' | 'reassign' | 'answer' | 'open';
+export type MrAction = 'review' | 'commit' | 'cant_review' | 'snooze' | 'take' | 'set_reviewer' | 'reassign' | 'answer' | 'open' | 'dismiss' | 'restore';
 
 export type Suggestion = { username: string; name: string; today: number; week: number };
 
@@ -130,6 +163,9 @@ export type MrView = {
   iid: number;
   title: string;
   webUrl: string;
+  /** The branches: an MR whose target is another MR's source follows it (the Overview's tree). */
+  sourceBranch: string;
+  targetBranch: string;
   author: PersonView;
   ticket: string | null;
   pipeline: MrObservation['pipeline'];
@@ -152,6 +188,12 @@ export type MrView = {
   round: number;
   suggestion: Suggestion | null;
   snoozedUntil: Instant | null;
+  /** UC-31: when the member dismissed it; null when it is in their lists. */
+  dismissedAt: Instant | null;
+  /** UC-31 A2: it was dismissed and came back because it became the member's move anew. */
+  returned: boolean;
+  /** GitLab's own pages for this MR (UC-06 A6). */
+  links: MrLinks;
   readAt: Instant;
   actions: MrAction[];
 };
@@ -161,6 +203,12 @@ export type Board = {
   mine: MrView[];
   needsReviewer: MrView[];
   team: MrView[];
+  /** UC-31: dismissed by the member; in no other list. */
+  dismissed: MrView[];
+  /** UC-07 A2: reviews hidden until a moment; in no other list. */
+  snoozed: MrView[];
+  /** UC-31 A2: dismissed MRs that became the member's move anew at this evaluation. */
+  returnedKeys: string[];
   /** Outside the member's working hours, on time off, or away: until when. */
   offUntil: Instant | null;
   /** Each MR's reminders for the member, for the dispatcher. */
@@ -171,3 +219,6 @@ export type Board = {
 };
 
 export type Planned = { key: string; mr: string; step: string; dueAt: Instant; urgent: boolean };
+
+/** Every MR of a board, also the snoozed and the dismissed ones. */
+export const allViews = (b: Pick<Board, 'waiting' | 'mine' | 'needsReviewer' | 'team' | 'dismissed' | 'snoozed'>): MrView[] => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team, ...b.snoozed, ...b.dismissed];

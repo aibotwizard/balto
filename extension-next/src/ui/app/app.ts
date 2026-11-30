@@ -1,24 +1,38 @@
 // The side panel (?view=panel) and the full view (?view=full): one bundle, two widths (plan E3.1).
-import type { Message, Snapshot } from '../../engine/service';
-import type { GroupRef, ProjectRef } from '../../gitlab/port';
-import { openFullView, openInGitLab, send } from '../transport';
+// It keeps what is open (details, a menu, a sheet, the sections) and passes clicks and keys on.
 import type { AgreementVersion } from '../../engine/agreement';
-import type { AgreementCheck } from '../../engine/service';
+import type { MrView } from '../../engine/model';
+import type { AgreementCheck, Message, Snapshot } from '../../engine/service';
+import { sameMr } from '../../gitlab/links';
+import type { GroupRef, ProjectRef } from '../../gitlab/port';
+import { dayAndTime } from '../../words';
+import { focusMenu } from '../menu';
+import { openFullView, openInGitLab, send } from '../transport';
 import { agreementAside, draftOf, EMPTY_AGREEMENT_FORM, inputOf } from './agreement';
 import { renderApp, type AppActions, type Route, type UiState } from './screens';
 
 const root = document.getElementById('root') as HTMLElement;
 const params = new URLSearchParams(location.search);
-const ROUTES: Route[] = ['home', 'card', 'inbox', 'days', 'more', 'team', 'projects', 'agreement', 'settings', 'space'];
+const ROUTES: Route[] = ['home', 'tree', 'inbox', 'days', 'more', 'team', 'projects', 'agreement', 'settings', 'space'];
 const initial = (location.hash.slice(1) || 'home') as Route;
+const UNDO_MS = 8000;
 
 let snapshot: Snapshot | null = null;
 const ui: UiState = {
   view: params.get('view') === 'full' ? 'full' : 'panel',
   route: ROUTES.includes(initial) ? initial : 'home',
   tab: 'waiting',
-  cardKey: null,
+  openKey: null,
+  menu: null,
   sheet: null,
+  sheetKey: null,
+  showSnoozed: false,
+  showDismissed: false,
+  filter: '',
+  undo: null,
+  keysHelp: false,
+  inboxOnlyMine: false,
+  inboxEarlier: null,
   busy: null,
   error: null,
   toast: null,
@@ -28,6 +42,8 @@ const ui: UiState = {
   agreement: EMPTY_AGREEMENT_FORM,
   note: null,
 };
+
+const views = (): MrView[] => (snapshot ? [...snapshot.waiting, ...snapshot.mine, ...snapshot.needsReviewer, ...snapshot.team, ...snapshot.snoozed, ...snapshot.dismissed] : []);
 
 /** An admin's draft starts from the version in force, and follows a newer one read from GitLab until the admin types. */
 function syncDraft(): void {
@@ -40,8 +56,13 @@ function syncDraft(): void {
   ui.agreement = { ...ui.agreement, draft: draftOf(t), base: t.version, check: null };
 }
 
+/** What the last drawing showed: a read that changed nothing redraws nothing (plan E4b.3). */
+let drawn = '';
+const signature = (): string => JSON.stringify(snapshot, (key, value: unknown) => (key === 'now' || key === 'commitChoices' ? undefined : value));
+
 const draw = () => {
   syncDraft();
+  drawn = signature();
   renderApp(root, snapshot, ui, actions);
 };
 
@@ -71,6 +92,7 @@ function scheduleCheck(): void {
     drawAside();
   }, 250);
 }
+
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 function say(text: string | null) {
   ui.toast = text;
@@ -78,55 +100,166 @@ function say(text: string | null) {
   if (text) toastTimer = setTimeout(() => ((ui.toast = null), draw()), 4000);
 }
 
+let undoTimer: ReturnType<typeof setTimeout> | undefined;
+function offerUndo(undo: UiState['undo']): void {
+  ui.undo = undo;
+  clearTimeout(undoTimer);
+  if (undo) undoTimer = setTimeout(() => ((ui.undo = null), draw()), UNDO_MS);
+}
+
 async function call(message: Message, toast: string | null): Promise<unknown> {
   ui.busy = 'Asking GitLab…';
   ui.error = null;
+  ui.menu = null;
+  // The next action ends the offer to undo the last one.
+  offerUndo(null);
   draw();
   const answer = await send(message);
   snapshot = answer.snapshot;
   ui.busy = null;
   if (answer.ok) {
     ui.sheet = null;
+    ui.sheetKey = null;
     say(toast);
   } else ui.error = answer.error;
   draw();
   return answer.ok ? (answer.data ?? true) : null;
 }
 
+/** Brings a row into view, with the focus on its title, after the next drawing. */
+function reveal(key: string): void {
+  const row = Array.from(root.querySelectorAll<HTMLElement>('[data-row]')).find((r) => r.dataset.row === key);
+  row?.scrollIntoView?.({ block: 'nearest' });
+  row?.querySelector<HTMLElement>('.rowlink')?.focus({ preventScroll: true });
+}
+
+/** The Inbox's unread dots stay while the member looks at it, although it is marked read at once. */
+let unreadKept: Set<string> | null = null;
+function keepUnread(): void {
+  if (!snapshot || !unreadKept || ui.route !== 'inbox') return;
+  for (const group of snapshot.inbox) if (unreadKept.has(group.mr ?? group.entries[0]?.id ?? '')) group.unread = true;
+}
+
 const actions: AppActions = {
   go(route) {
     ui.route = route;
     ui.sheet = null;
+    ui.sheetKey = null;
+    ui.menu = null;
     ui.error = null;
     ui.note = null;
+    unreadKept = null;
     if (ui.view === 'full') history.replaceState(null, '', `#${route}`);
-    if (route === 'inbox' && snapshot && snapshot.unread > 0) void send({ type: 'inbox:read' }).then((a) => ((snapshot = a.snapshot), draw()));
+    if (route === 'inbox' && snapshot && snapshot.unread > 0) {
+      unreadKept = new Set(snapshot.inbox.filter((g) => g.unread).map((g) => g.mr ?? g.entries[0]?.id ?? ''));
+      void send({ type: 'inbox:read' }).then((a) => ((snapshot = a.snapshot), keepUnread(), draw()));
+    }
     draw();
   },
   tab(tab) {
     ui.tab = tab;
+    ui.menu = null;
     draw();
   },
-  openCard(key, sheet = null) {
-    ui.route = 'card';
-    ui.cardKey = key;
-    ui.sheet = sheet;
-    ui.error = null;
-    draw();
-  },
-  back() {
+  show(key, sheet = null) {
+    if (!snapshot) return;
+    // Where the MR is listed: the tab of the side panel, or one of the sections at the end.
+    if (snapshot.snoozed.some((v) => v.key === key)) ui.showSnoozed = true;
+    else if (snapshot.dismissed.some((v) => v.key === key)) ui.showDismissed = true;
+    else if (snapshot.waiting.some((v) => v.key === key)) ui.tab = 'waiting';
+    else if (snapshot.mine.some((v) => v.key === key)) ui.tab = 'mine';
+    else ui.tab = 'team';
     ui.route = 'home';
-    ui.sheet = null;
-    ui.error = null;
-    draw();
-  },
-  sheet(sheet) {
+    ui.filter = '';
+    ui.openKey = key;
+    ui.menu = null;
     ui.sheet = sheet;
+    ui.sheetKey = sheet ? key : null;
+    ui.error = null;
+    if (ui.view === 'full') history.replaceState(null, '', '#home');
+    draw();
+    reveal(key);
+  },
+  toggle(key) {
+    ui.openKey = ui.openKey === key ? null : key;
+    ui.menu = null;
     ui.error = null;
     draw();
   },
-  openMr: (view) => void openInGitLab(view.webUrl),
-  openUrl: (url) => void chrome.tabs.create({ url }),
+  menu(id) {
+    ui.menu = id;
+    draw();
+    if (id) focusMenu(root, id);
+  },
+  sheet(key, sheet) {
+    ui.sheet = sheet;
+    ui.sheetKey = key;
+    ui.menu = null;
+    ui.error = null;
+    draw();
+  },
+  closeSheet() {
+    ui.sheet = null;
+    ui.sheetKey = null;
+    ui.error = null;
+    draw();
+  },
+  section(which, open) {
+    if (which === 'snoozed') ui.showSnoozed = open;
+    else ui.showDismissed = open;
+    draw();
+  },
+  setFilter(text) {
+    ui.filter = text;
+    draw();
+  },
+  keys(open) {
+    ui.keysHelp = open;
+    draw();
+  },
+  inboxOnlyMine(on) {
+    ui.inboxOnlyMine = on;
+    draw();
+  },
+  inboxEarlier(id) {
+    ui.inboxEarlier = id;
+    draw();
+  },
+  async dismiss(view) {
+    const held = view.onMe && view.role === 'reviewer';
+    if (ui.openKey === view.key) ui.openKey = null;
+    if (!(await call({ type: 'act', act: 'dismiss', key: view.key }, null))) return;
+    // UC-31 E1: dismissing a review that waits on me says that I stay its reviewer.
+    offerUndo({ text: held ? `!${view.iid} is dismissed. You are still its reviewer in GitLab.` : `!${view.iid} is dismissed.`, undo: { type: 'act', act: 'restore', key: view.key }, said: 'Back in your list', handOffKey: held && view.actions.includes('cant_review') ? view.key : null });
+    draw();
+  },
+  restore: (view) => void call({ type: 'act', act: 'restore', key: view.key }, 'Back in your list'),
+  async snooze(view, until) {
+    if (!(await call({ type: 'act', act: 'snooze', key: view.key, until }, until ? null : 'Back in your list'))) return;
+    if (!until) return;
+    if (ui.openKey === view.key) ui.openKey = null;
+    offerUndo({ text: `!${view.iid} is hidden until ${dayAndTime(until)}.`, undo: { type: 'act', act: 'snooze', key: view.key, until: null }, said: 'Back in your list', handOffKey: null });
+    draw();
+  },
+  undo() {
+    const undo = ui.undo;
+    if (undo) void call(undo.undo, undo.said);
+  },
+  async handOffInstead() {
+    const key = ui.undo?.handOffKey;
+    if (!key || !ui.undo) return;
+    // Back in the list first: a hand-off is made on an MR the member sees.
+    if (await call(ui.undo.undo, null)) actions.show(key, 'cant');
+  },
+  copy(text, said) {
+    void navigator.clipboard.writeText(text).then(
+      () => (say(said), draw()),
+      () => ((ui.error = 'Chrome did not allow copying. The link is still under the title.'), draw()),
+    );
+  },
+  open: (url) => void openInGitLab(url),
+  openMr: (view) => void openInGitLab(view.links.overview),
+  openUrl: (url) => void openInGitLab(url),
   openFull: (route) => void openFullView(route),
   refresh: () => void call({ type: 'refresh' }, 'Read from GitLab just now'),
   act: (message, toast) => void call(message, toast),
@@ -195,9 +328,7 @@ const actions: AppActions = {
 async function followTab(): Promise<void> {
   if (ui.view !== 'panel' || !snapshot) return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-  const url = tab?.url?.split(/[?#]/)[0] ?? '';
-  const all = [...snapshot.waiting, ...snapshot.mine, ...snapshot.needsReviewer, ...snapshot.team];
-  const key = all.find((v) => url === v.webUrl || url.startsWith(`${v.webUrl}/`))?.key ?? null;
+  const key = views().find((v) => sameMr(tab?.url, v.links.overview))?.key ?? null;
   if (key !== ui.onTabKey) {
     ui.onTabKey = key;
     draw();
@@ -207,21 +338,84 @@ async function followTab(): Promise<void> {
 async function load(): Promise<void> {
   const answer = await send({ type: 'snapshot' });
   snapshot = answer.snapshot;
-  // A notification or the page asked to open a card here.
+  keepUnread();
+  // A notification or the page asked to show an MR here.
   if (snapshot.focus) {
-    if (snapshot.focus.key) actions.openCard(snapshot.focus.key, (snapshot.focus.sheet as UiState['sheet']) ?? null);
+    const focus = snapshot.focus;
     await send({ type: 'focus', key: null });
+    if (focus.key) {
+      actions.show(focus.key, (focus.sheet as UiState['sheet']) ?? null);
+      void followTab();
+      return;
+    }
   }
-  if (ui.route === 'space' && snapshot.spaces === null && snapshot.me) ui.space = { ...ui.space, name: ui.space.name };
-  draw();
+  // A read that changed nothing redraws nothing: the list, the focus and an open menu stay as they are.
+  if (signature() !== drawn) draw();
   void followTab();
 }
+
+// Keys (UX section 12.7): only while a row has the focus, never while the member types.
+// On the document: after Dismiss the row is gone and the focus is on the page, where Z must still undo.
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !snapshot) return;
+  const target = e.target as HTMLElement;
+  if (target.closest('[role="menu"], [role="dialog"]')) return;
+  const field = target.closest('input, textarea, select');
+  if (field) {
+    if (e.key === 'Escape' && field instanceof HTMLInputElement && field.dataset.fid === 'filter') actions.setFilter('');
+    return;
+  }
+  const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-row]'));
+  const row = target.closest<HTMLElement>('[data-row]');
+  const focusRow = (r: HTMLElement | undefined) => r?.querySelector<HTMLElement>('.rowlink')?.focus();
+  const done = () => (e.preventDefault(), undefined);
+  if (e.key === '/') {
+    const filter = root.querySelector<HTMLElement>('[data-fid="filter"]');
+    if (filter) return done(), filter.focus();
+    return;
+  }
+  if (e.key === '?') return done(), actions.keys(true);
+  if (e.key === 'z' || e.key === 'Z') return ui.undo ? (done(), actions.undo()) : undefined;
+  if (!row) {
+    if ((e.key === 'j' || e.key === 'ArrowDown') && target === document.body) return done(), focusRow(rows[0]);
+    return;
+  }
+  const at = rows.indexOf(row);
+  const key = row.dataset.row ?? '';
+  const view = views().find((v) => v.key === key);
+  if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'J') return done(), focusRow(rows[Math.min(rows.length - 1, at + 1)]);
+  if (e.key === 'ArrowUp' || e.key === 'k' || e.key === 'K') return done(), focusRow(rows[Math.max(0, at - 1)]);
+  if (!view) return;
+  const again = () => reveal(key);
+  if (e.key === 'o' || e.key === 'O') return done(), actions.open(view.links.overview);
+  if (e.key === 'c' || e.key === 'C') return done(), actions.open(view.links.changes);
+  if (e.key === 'ArrowRight' && ui.openKey !== key && !view.dismissedAt) return done(), actions.toggle(key), again();
+  if ((e.key === 'ArrowLeft' || e.key === 'Escape') && ui.openKey === key) return done(), actions.toggle(key), again();
+  if ((e.key === 'm' || e.key === 'M') && row.dataset.rowid && row.querySelector('[data-menu-button]')) return done(), actions.menu(row.dataset.rowid);
+  if ((e.key === 's' || e.key === 'S') && view.actions.includes('snooze') && !view.snoozedUntil) {
+    const until = snapshot.commitChoices[snapshot.commitChoices.length - 1]?.by;
+    if (until) return done(), void actions.snooze(view, until);
+  }
+  if ((e.key === 'x' || e.key === 'X') && view.actions.includes('dismiss')) return done(), void actions.dismiss(view);
+  return undefined;
+});
+
+// A click outside an open menu closes it.
+document.addEventListener('click', (event) => {
+  if (!ui.menu) return;
+  const target = event.target as HTMLElement;
+  if (target.closest?.('[role="menu"], [data-menu-button]')) return;
+  ui.menu = null;
+  draw();
+});
 
 let pending: ReturnType<typeof setTimeout> | undefined;
 chrome.storage.onChanged.addListener(() => {
   clearTimeout(pending);
   pending = setTimeout(() => void load(), 300);
 });
+// As time passes the clocks move and a review becomes due soon or late: the view follows every half minute.
+setInterval(() => void load(), 30_000);
 chrome.tabs.onActivated.addListener(() => void followTab());
 chrome.tabs.onUpdated.addListener((_id, change) => {
   if (change.url || change.status === 'complete') void followTab();

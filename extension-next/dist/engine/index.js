@@ -52,6 +52,9 @@
     for (const text2 of [parts.title, parts.sourceBranch, parts.description ?? ""]) for (const m of text2.matchAll(KEY)) if (m[1]) keys.add(m[1]);
     return [...keys].slice(0, 20);
   }
+  function ticketOfBranch(branch) {
+    return new RegExp(KEY.source).exec(branch)?.[1] ?? null;
+  }
   var EVIDENCE_LABELS = [/^\W*purpose\W*:/im, /^\W*tests run\W*:/im, /^\W*proof it works\W*:/im];
   function hasEvidenceBlock(description) {
     if (!description) return false;
@@ -311,15 +314,15 @@
         }
       },
       async readOverview(projectPath2, opts = {}) {
-        let listed;
+        let listed2;
         try {
-          listed = await fetchAll(`${project(projectPath2)}/merge_requests?state=opened&order_by=updated_at`);
+          listed2 = await fetchAll(`${project(projectPath2)}/merge_requests?state=opened&order_by=updated_at`);
         } catch (error) {
           return failureOf(error);
         }
         const result = { observations: [], complete: true, failures: [] };
         let done = 0;
-        for (const raw of listed) {
+        for (const raw of listed2) {
           const entry = isObject(raw) ? raw : {};
           const iid = isNumber(entry.iid) ? entry.iid : null;
           const updatedAt = isTime(entry.updated_at) ? entry.updated_at : null;
@@ -336,7 +339,7 @@
             result.failures.push({ iid, failure: failureOf(error) });
           }
           done += 1;
-          opts.onProgress?.(done, listed.length);
+          opts.onProgress?.(done, listed2.length);
         }
         return result;
       }
@@ -484,8 +487,9 @@
       myMergeRequests: (username) => attempt(async () => {
         const user = encodeURIComponent(username);
         const [asReviewer, asAuthor] = await Promise.all([
-          getAll(`/api/v4/merge_requests?scope=all&state=opened&reviewer_username=${user}`),
-          getAll(`/api/v4/merge_requests?scope=all&state=opened&author_username=${user}`)
+          // GitLab lists the MRs of archived projects too, unless asked not to (UC-30 E1).
+          getAll(`/api/v4/merge_requests?scope=all&state=opened&non_archived=true&reviewer_username=${user}`),
+          getAll(`/api/v4/merge_requests?scope=all&state=opened&non_archived=true&author_username=${user}`)
         ]);
         const seen = /* @__PURE__ */ new Map();
         for (const ref of [...refsOf(asReviewer), ...refsOf(asAuthor)]) seen.set(`${ref.projectPath}!${ref.iid}`, ref);
@@ -495,6 +499,12 @@
       async mergeRequest(projectPath2, iid) {
         return reader.readMergeRequest(projectPath2, iid, "background");
       },
+      projectArchived: (projectPath2) => attempt(async () => {
+        const answer = await getJson(`/api/v4/projects/${encodeProject(projectPath2)}`);
+        const archived = isObject2(answer?.body) ? answer.body.archived : void 0;
+        if (typeof archived !== "boolean") throw outOfDate("whether the project is archived");
+        return archived;
+      }),
       userId: (username) => attempt(async () => {
         const answer = await getJson(`/api/v4/users?username=${encodeURIComponent(username)}`);
         const first = Array.isArray(answer?.body) ? userOf(answer.body[0]) : null;
@@ -1646,6 +1656,34 @@
     };
   }
 
+  // extension-next/src/gitlab/links.ts
+  var clean = (url) => (url.split(/[?#]/)[0] ?? url).replace(/\/+$/, "");
+  function ticketLink(key, jiraBase) {
+    return key && jiraBase ? `${jiraBase.replace(/\/+$/, "")}/browse/${encodeURIComponent(key)}` : null;
+  }
+  function mrLinks(mr, ticket) {
+    const overview = clean(mr.webUrl);
+    return {
+      overview,
+      changes: `${overview}/diffs`,
+      pipeline: mr.pipeline === "none" ? null : `${overview}/pipelines`,
+      ticket,
+      projectMrs: overview.replace(/\/\d+$/, "")
+    };
+  }
+  function homeLinks(base, spacePath) {
+    const root = base.replace(/\/+$/, "");
+    return { myMrs: `${root}/dashboard/merge_requests`, members: spacePath ? `${root}/${spacePath}/-/project_members` : null };
+  }
+  function mrRootOf(url) {
+    const match = /^(.*\/-\/merge_requests\/\d+)(?:[/?#].*)?$/.exec(url);
+    return match ? match[1] : null;
+  }
+  function sameMr(tabUrl, link) {
+    const root = mrRootOf(link);
+    return root !== null && tabUrl !== void 0 && mrRootOf(tabUrl) === root;
+  }
+
   // extension-next/src/teamspace/schemas.ts
   var SchemaError = class extends Error {
   };
@@ -1927,9 +1965,10 @@
   // extension-next/src/engine/model.ts
   var DEFAULT_PREFS = { reviews: true, myMrs: true, digest: true, weekend: true, sound: true, keep: false };
   var DEFAULT_OWN = { responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, digestTime: "09:00", preWeekendTime: "15:00", urgentLabel: "urgent" };
-  var NO_SETTINGS = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: "system", own: null };
-  var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null };
-  var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, session: null, lastFailure: null };
+  var NO_SETTINGS = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: "system", own: null, iconOpens: "panel", jiraUrl: null };
+  var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {} };
+  var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null };
+  var allViews = (b) => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team, ...b.snoozed, ...b.dismissed];
 
   // extension-next/src/engine/agreement.ts
   var minutes = (hours) => Math.round(hours * 60);
@@ -2254,6 +2293,7 @@
     const views = [];
     const planned = [];
     const holdersByKey = {};
+    const returnedKeys = [];
     for (const [key, result] of replays) {
       const observation = byKey.get(key);
       const ladder = ladderOf(ctx, result, observation);
@@ -2297,14 +2337,23 @@
       } else if (ctx.team && amDeveloper && result.state === "waiting_for_review" && clock2.kind === "late" && !standing && !onMe) {
         actions.push("take");
       }
+      const dismissal = input.dismissed?.[key];
+      const back = dismissal !== void 0 && onMe && (!dismissal.held || result.round > dismissal.round);
+      if (back) returnedKeys.push(key);
+      const dismissedAt = dismissal && !back ? dismissal.at : null;
+      if (dismissedAt) actions.splice(0, actions.length, "restore");
+      else actions.push("dismiss");
+      const ticket = ticketOfBranch(observation.sourceBranch) ?? observation.jiraKeys[0] ?? null;
       const view = {
         key,
         projectPath: observation.projectPath,
         iid: observation.iid,
         title: observation.title,
         webUrl: observation.webUrl,
+        sourceBranch: observation.sourceBranch,
+        targetBranch: observation.targetBranch,
         author: personView(ctx, result.accountableHuman ?? { username: observation.author.username, name: observation.author.name }),
-        ticket: observation.jiraKeys[0] ?? null,
+        ticket,
         pipeline: observation.pipeline,
         draft: observation.draft,
         urgent: ladder.urgent !== null,
@@ -2320,12 +2369,15 @@
         round: result.round,
         suggestion,
         snoozedUntil: input.snoozes[key] && input.snoozes[key] > input.now ? input.snoozes[key] : null,
+        dismissedAt,
+        returned: onMe && (back || input.returned?.[key] !== void 0),
+        links: mrLinks(observation, ticketLink(ticket, input.jiraBase ?? null)),
         readAt: observation.gitlabUpdatedAt,
         actions
       };
       views.push(view);
       holdersByKey[key] = `${result.state}:${holders.map((p) => p.gitlabUsername).join(",")}`;
-      if (input.mine.has(key) || isAuthor || isReviewer) {
+      if (!dismissedAt && (input.mine.has(key) || isAuthor || isReviewer)) {
         const since = input.firstSeen[key] ?? input.now;
         for (const p of planReminders(ladder, { hours: ctx.hours, agreements: ctx.agreements, since })) {
           if (p.recipient === me && p.step !== "holder_away" && p.step !== "away_reassigned") planned.push({ key: p.key, mr: key, step: p.step, dueAt: p.dueAt, urgent: p.urgent });
@@ -2337,15 +2389,21 @@
         }
       }
     }
-    const watched = views.filter((v) => v.onMe && v.role === "reviewer" && !(input.snoozes[v.key] && input.snoozes[v.key] > input.now) || v.role === "author" && v.state === "waiting_for_review");
+    const shown = views.filter((v) => !v.dismissedAt);
+    const snoozed = shown.filter((v) => v.snoozedUntil && v.onMe && v.role === "reviewer" && v.state === "waiting_for_review").sort((a, b) => (a.snoozedUntil ?? "") < (b.snoozedUntil ?? "") ? -1 : 1);
+    const watched = shown.filter((v) => v.onMe && v.role === "reviewer" && !(input.snoozes[v.key] && input.snoozes[v.key] > input.now) || v.role === "author" && v.state === "waiting_for_review");
     const alert = watched.reduce((worst, v) => worse(worst, v.level), "none");
     const byClock = (a, b) => minutesLeft(a) - minutesLeft(b) || (a.key < b.key ? -1 : 1);
     const clock = createWorkingClock(ctx.hours);
     return {
-      waiting: views.filter((v) => v.onMe && v.role === "reviewer" && v.state === "waiting_for_review" && !v.snoozedUntil).sort(byClock),
-      mine: views.filter((v) => v.role === "author").sort((a, b) => Number(b.onMe || b.state === "needs_reviewer") - Number(a.onMe || a.state === "needs_reviewer") || byClock(a, b)),
-      needsReviewer: views.filter((v) => v.state === "needs_reviewer" && v.role !== "author").sort(byClock),
-      team: views.filter((v) => v.role === "other").sort(byClock),
+      waiting: shown.filter((v) => v.onMe && v.role === "reviewer" && v.state === "waiting_for_review" && !v.snoozedUntil).sort(byClock),
+      mine: shown.filter((v) => v.role === "author").sort((a, b) => Number(b.onMe || b.state === "needs_reviewer") - Number(a.onMe || a.state === "needs_reviewer") || byClock(a, b)),
+      needsReviewer: shown.filter((v) => v.state === "needs_reviewer" && v.role !== "author" && !snoozed.includes(v)).sort(byClock),
+      // An MR without a reviewer is in "Needs reviewer", not in both lists.
+      team: shown.filter((v) => v.role === "other" && v.state !== "needs_reviewer").sort(byClock),
+      dismissed: views.filter((v) => v.dismissedAt).sort((a, b) => (a.dismissedAt ?? "") > (b.dismissedAt ?? "") ? -1 : 1),
+      snoozed,
+      returnedKeys,
       offUntil: clock.isWorkingAt(me, input.now) ? null : clock.nextDeliveryMoment(me, input.now, true),
       planned,
       holdersByKey,
@@ -2368,7 +2426,7 @@
     }
     return stored.local ?? emptyMemberFile();
   }
-  var EMPTY_BOARD = { waiting: [], mine: [], needsReviewer: [], team: [], offUntil: null, planned: [], holdersByKey: {}, alert: "none" };
+  var EMPTY_BOARD = { waiting: [], mine: [], needsReviewer: [], team: [], dismissed: [], snoozed: [], returnedKeys: [], offUntil: null, planned: [], holdersByKey: {}, alert: "none" };
   function boardOf(stored, now) {
     const { settings, cache } = stored;
     if (!settings.me || !settings.mode) return EMPTY_BOARD;
@@ -2382,12 +2440,18 @@
       myFile: myFileOf(stored),
       firstSeen: cache.firstSeen,
       snoozes: stored.log.snoozes,
-      own: settings.own
+      dismissed: stored.log.dismissed,
+      returned: stored.log.returned,
+      own: settings.own,
+      jiraBase: jiraBaseOf(stored)
     });
   }
   function valuesOf(stored) {
     const team = stored.settings.mode === "team";
     return agreementValues(team ? stored.cache.space?.team.value?.agreement : null, team ? null : stored.settings.own);
+  }
+  function jiraBaseOf(stored) {
+    return stored.settings.jiraUrl ?? (stored.settings.mode === "team" ? stored.cache.space?.team.value?.jiraUrl ?? null : null);
   }
 
   // extension-next/src/engine/store.ts
@@ -2443,6 +2507,27 @@
     }
     return { cache: { ...cache, mrs, firstSeen }, failure };
   }
+  var ARCHIVED_FOR_MS = 24 * 3600 * 1e3;
+  async function archivedOf(gitlab, cache, paths, now, force) {
+    const archived = { ...cache.archived };
+    const unknown = /* @__PURE__ */ new Set();
+    let failure = null;
+    for (const path of new Set(paths)) {
+      const known = archived[path];
+      if (known && !force && Date.parse(now) - Date.parse(known.readAt) < ARCHIVED_FOR_MS) continue;
+      const answer = await gitlab.projectArchived(path);
+      if (!isFailure(answer)) {
+        archived[path] = { archived: answer, readAt: now };
+        continue;
+      }
+      if (answer.kind !== "reader_out_of_date") continue;
+      failure = answer;
+      delete archived[path];
+      unknown.add(path);
+    }
+    return { archived, unknown, failure };
+  }
+  var isArchived = (archived, path) => archived[path]?.archived === true;
   function prune2(cache) {
     const keep = /* @__PURE__ */ new Set([...cache.mine, ...cache.team]);
     return {
@@ -2451,7 +2536,7 @@
       firstSeen: Object.fromEntries(Object.entries(cache.firstSeen).filter(([k]) => keep.has(k)))
     };
   }
-  async function syncMine(deps2) {
+  async function syncMine(deps2, options = {}) {
     const stored = await load(deps2.chrome);
     const { settings } = stored;
     if (!settings.base || !settings.me) return;
@@ -2472,12 +2557,14 @@
       await save(deps2.chrome, { cache: failed(cache, refs, now) });
       return;
     }
-    const read = await readChanged(gitlab, cache, refs, now);
-    cache = { ...read.cache, mine: refs.map((r) => mrKey(r.projectPath, r.iid)) };
-    cache = prune2({ ...cache, watchingSince: cache.watchingSince ?? now, readAt: now, failure: read.failure, unreachableSince: read.failure?.kind === "gitlab_unavailable" ? cache.unreachableSince ?? now : null, gitlabVersion: await gitlab.version() ?? cache.gitlabVersion });
+    const projects = await archivedOf(gitlab, cache, refs.map((r) => r.projectPath), now, options.force ?? false);
+    const open = refs.filter((r) => !isArchived(projects.archived, r.projectPath) && !projects.unknown.has(r.projectPath));
+    const read = await readChanged(gitlab, { ...cache, archived: projects.archived }, open, now);
+    cache = { ...read.cache, mine: open.map((r) => mrKey(r.projectPath, r.iid)) };
+    cache = prune2({ ...cache, watchingSince: cache.watchingSince ?? now, readAt: now, failure: read.failure ?? projects.failure, unreachableSince: read.failure?.kind === "gitlab_unavailable" ? cache.unreachableSince ?? now : null, gitlabVersion: await gitlab.version() ?? cache.gitlabVersion });
     await save(deps2.chrome, { cache });
   }
-  async function syncTeam(deps2) {
+  async function syncTeam(deps2, options = {}) {
     const stored = await load(deps2.chrome);
     const { settings } = stored;
     if (!settings.base || !settings.me || settings.mode !== "team" || !settings.space) return;
@@ -2491,8 +2578,12 @@
     }
     cache = { ...cache, space, spaceFailure: space.team.error ? `${settings.space.name}: team.json cannot be read (${space.team.error}).` : null };
     const refs = [];
-    let failure = null;
+    const tracked = (space.team.value?.projects ?? []).map((p) => p.path);
+    const projects = await archivedOf(gitlab, cache, tracked, now, options.force ?? false);
+    cache = { ...cache, archived: projects.archived };
+    let failure = projects.failure;
     for (const project of space.team.value?.projects ?? []) {
+      if (isArchived(projects.archived, project.path) || projects.unknown.has(project.path)) continue;
       const list = await gitlab.projectMergeRequests(project.path);
       if (isFailure(list)) {
         if (list.kind !== "not_visible") failure = list;
@@ -2510,14 +2601,21 @@
     if (!stored.settings.base || !stored.settings.me) return false;
     const key = mrKey(projectPath2, iid);
     const known = stored.cache.mine.includes(key) || stored.cache.team.includes(key);
-    const observation = await deps2.gitlab(stored.settings).mergeRequest(projectPath2, iid);
+    const gitlab = deps2.gitlab(stored.settings);
+    const projects = await archivedOf(gitlab, stored.cache, [projectPath2], deps2.now(), false);
+    if (isArchived(projects.archived, projectPath2) || projects.unknown.has(projectPath2)) {
+      const fresh2 = await load(deps2.chrome);
+      await save(deps2.chrome, { cache: { ...fresh2.cache, archived: { ...fresh2.cache.archived, ...projects.archived }, mine: fresh2.cache.mine.filter((k) => k !== key), team: fresh2.cache.team.filter((k) => k !== key) } });
+      return false;
+    }
+    const observation = await gitlab.mergeRequest(projectPath2, iid);
     if (isFailure(observation)) return false;
     const me = stored.settings.me.username;
     const involved = observation.author.username === me || observation.reviewers.some((r) => r.user.username === me);
     if (!known && !involved) return false;
     const now = deps2.now();
     const fresh = await load(deps2.chrome);
-    const cache = { ...fresh.cache, mrs: { ...fresh.cache.mrs, [key]: { observation, readAt: now } }, firstSeen: { ...fresh.cache.firstSeen, [key]: fresh.cache.firstSeen[key] ?? now } };
+    const cache = { ...fresh.cache, archived: { ...fresh.cache.archived, ...projects.archived }, mrs: { ...fresh.cache.mrs, [key]: { observation, readAt: now } }, firstSeen: { ...fresh.cache.firstSeen, [key]: fresh.cache.firstSeen[key] ?? now } };
     if (!known && observation.state === "opened") cache.mine = [...cache.mine, key];
     await save(deps2.chrome, { cache });
     return true;
@@ -2529,39 +2627,53 @@
   var FRESH_MS = 60 * 1e3;
   var INBOX_DAYS = 14;
   var meta = (v) => `!${v.iid} \xB7 ${firstName(v.author.name)} \xB7 ${v.projectPath}`;
-  function noteFor(step, v, now) {
-    const id = `${NOTE_PREFIX}${v.key}`;
-    const base = { id, mr: v.key, context: meta(v), urgent: false };
+  function momentOf(step, v) {
     const review = [{ label: "Review in GitLab", does: "review" }, { label: "Commit to a time", does: "commit" }];
+    const open = [{ label: "Open in GitLab", does: "open" }];
     const holder = v.holders[0] ? firstName(v.holders[0].name) : "The reviewer";
     switch (step) {
       case "assigned":
-        return { ...base, title: `${firstName(v.author.name)} asks for your review: ${v.title}`, buttons: review };
+        return { event: `${firstName(v.author.name)} asks for your review`, buttons: review };
       case "urgent":
-        return { ...base, urgent: true, title: `Urgent: ${firstName(v.author.name)} asks for your review: ${v.title}`, buttons: review };
+        return { urgent: true, event: `Urgent: ${firstName(v.author.name)} asks for your review`, buttons: review };
       case "due_soon":
-        return { ...base, title: v.clock.kind === "left" ? `Review due in ${duration(v.clock.minutes)}: ${v.title}` : `Review due now: ${v.title}`, buttons: review };
+        return { event: v.clock.kind === "left" ? `Review due in ${duration(v.clock.minutes)}` : "Review due now", buttons: review };
       case "target_missed":
       case "nudged":
-        return { ...base, title: `Review waiting ${duration(v.heldMinutes)}: ${v.title}`, buttons: review };
+        return { event: `Review waiting ${duration(v.heldMinutes)}`, buttons: review };
       case "commitment_missed":
-        return { ...base, title: `You said by ${v.commitment ? timeOfDay(v.commitment) : "now"}: ${v.title}`, buttons: [{ label: "Review in GitLab", does: "review" }, { label: "Can't review", does: "cant_review" }] };
+        return { event: `You said by ${v.commitment ? timeOfDay(v.commitment) : "now"}`, buttons: [{ label: "Review in GitLab", does: "review" }, { label: "Can't review", does: "cant_review" }] };
       case "needs_reviewer":
-        return v.suggestion ? { ...base, title: `No reviewer yet: ${v.title}. ${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: "set_reviewer" }, { label: "Choose", does: "choose" }] } : { ...base, title: `No reviewer yet: ${v.title}`, buttons: [{ label: "Open in GitLab", does: "open" }] };
+        return v.suggestion ? { event: "No reviewer yet", tail: `${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: "set_reviewer" }, { label: "Choose", does: "choose" }] } : { event: "No reviewer yet", buttons: open };
       case "reassign_offer":
-        return v.suggestion ? { ...base, title: `${holder} has not answered in ${duration(v.heldMinutes)}: ${v.title}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: "reassign" }, { label: "Wait", does: "wait" }] } : { ...base, title: `${holder} has not answered yet: ${v.title}`, buttons: [{ label: "Open in GitLab", does: "open" }] };
+        return v.suggestion ? { event: `${holder} has not answered in ${duration(v.heldMinutes)}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: "reassign" }, { label: "Choose someone", does: "choose" }] } : { event: `${holder} has not answered yet`, buttons: open };
       case "changes_requested":
-        return { ...base, title: `${holder} asked for changes: ${v.title}`, buttons: [{ label: "Open in GitLab", does: "open" }] };
+        return { event: `${holder} asked for changes`, buttons: open };
       case "approved":
-        return { ...base, title: `Approved: ${v.title}`, buttons: [{ label: "Open in GitLab", does: "open" }] };
+        return { event: "Approved", buttons: open };
       case "author_idle":
-        return { ...base, title: `Waiting on you for a working day: ${v.title}`, buttons: [{ label: "Open in GitLab", does: "open" }] };
+        return { event: "Waiting on you for a working day", buttons: open };
       case "unmerged":
-        return { ...base, title: `Approved a working day ago, not merged: ${v.title}`, buttons: [{ label: "Open in GitLab", does: "open" }] };
+        return { event: "Approved a working day ago, not merged", buttons: open };
       default:
-        void now;
         return null;
     }
+  }
+  function noteFor(step, v, now) {
+    void now;
+    const moment = momentOf(step, v);
+    if (!moment) return null;
+    return {
+      id: `${NOTE_PREFIX}${v.key}`,
+      mr: v.key,
+      kind: step,
+      event: moment.tail ? `${moment.event}. ${moment.tail}` : moment.event,
+      mrTitle: v.title,
+      title: `${moment.event}: ${v.title}${moment.tail ? `. ${moment.tail}` : ""}`,
+      context: meta(v),
+      buttons: moment.buttons,
+      urgent: moment.urgent ?? false
+    };
   }
   function stillTrue(step, v) {
     if (!v) return false;
@@ -2593,10 +2705,10 @@
     if (step === "weekend") return prefs.weekend;
     return REVIEW_STEPS.has(step) ? prefs.reviews : prefs.myMrs;
   }
-  var allViews = (b) => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team];
-  var findView = (b, key) => allViews(b).find((v) => v.key === key);
+  var listed = (b) => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team];
+  var findView = (b, key) => listed(b).find((v) => v.key === key);
   function inboxed(log, note, now) {
-    const entry = { id: `${note.id}|${now}`, at: now, mr: note.mr, title: note.title, message: note.context, read: false };
+    const entry = { id: `${note.id}|${now}`, at: now, mr: note.mr, title: note.title, message: note.context, read: false, kind: note.kind, event: note.event, ...note.mrTitle !== void 0 ? { mrTitle: note.mrTitle } : {} };
     const since = new Date(Date.parse(now) - INBOX_DAYS * 24 * 3600 * 1e3).toISOString();
     return { ...log, inbox: [entry, ...log.inbox].filter((e) => e.at >= since).slice(0, 200) };
   }
@@ -2728,7 +2840,7 @@
     if (working && !inSession && log.digestDay !== today && now >= digestAt && waitedBefore.length > 0) {
       const oldest = Math.max(...board.waiting.map((v) => v.clock.kind === "late" ? values.responseTargetMinutes + v.clock.minutes : v.clock.kind === "left" ? values.responseTargetMinutes - v.clock.minutes : 0));
       const n = board.waiting.length;
-      const note = { id: `${NOTE_PREFIX}digest`, mr: null, title: `${n === 1 ? "1 review waits" : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}`, context: "Balto \xB7 today", buttons: [{ label: "Open the queue", does: "queue" }], urgent: false };
+      const note = { id: `${NOTE_PREFIX}digest`, mr: null, title: `${n === 1 ? "1 review waits" : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}`, context: "Balto \xB7 today", buttons: [{ label: "Open the queue", does: "queue" }], urgent: false, kind: "digest", event: `${n === 1 ? "1 review waits" : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}` };
       if (prefs.digest) {
         const failure = await show(deps2, note, prefs);
         if (!failure) log.onScreen.digest = { step: "digest", at: now };
@@ -2739,7 +2851,7 @@
     const waitingOver = [...board.waiting, ...board.mine.filter((v) => v.onMe || v.state === "needs_reviewer")];
     if (working && log.weekendDay !== today && bernTime(now) >= values.preWeekendCheckTime && waitingOver.length > 0 && lastWorkingDay(stored, now)) {
       const n = waitingOver.length;
-      const note = { id: `${NOTE_PREFIX}weekend`, mr: null, title: `${n === 1 ? "1 MR would" : `${n} MRs would`} wait over the weekend`, context: waitingOver.slice(0, 3).map((v) => `!${v.iid}`).join(" \xB7 "), buttons: [{ label: "Open the queue", does: "queue" }], urgent: false };
+      const note = { id: `${NOTE_PREFIX}weekend`, mr: null, title: `${n === 1 ? "1 MR would" : `${n} MRs would`} wait over the weekend`, context: waitingOver.slice(0, 3).map((v) => `!${v.iid}`).join(" \xB7 "), buttons: [{ label: "Open the queue", does: "queue" }], urgent: false, kind: "weekend", event: `${n === 1 ? "1 MR would" : `${n} MRs would`} wait over the weekend` };
       if (prefs.weekend) {
         const failure = await show(deps2, note, prefs);
         if (!failure) log.onScreen.weekend = { step: "weekend", at: now };
@@ -2764,7 +2876,7 @@
     const permission = await deps2.chrome.notifications.getPermissionLevel();
     const { settings } = await load(deps2.chrome);
     if (permission !== "granted") return { permission, failure: null };
-    const failure = await show(deps2, { id: `${NOTE_PREFIX}test`, mr: null, title: "Balto can remind you here", context: "This is a test. Nothing is waiting.", buttons: [], urgent: false }, settings.prefs);
+    const failure = await show(deps2, { id: `${NOTE_PREFIX}test`, mr: null, title: "Balto can remind you here", context: "This is a test. Nothing is waiting.", buttons: [], urgent: false, kind: "test", event: "Balto can remind you here" }, settings.prefs);
     return { permission, failure };
   }
   function deliveryStatus(stored, now, permission) {
@@ -2860,6 +2972,39 @@
     return choices.filter((c, i, all) => all.findIndex((x) => x.by === c.by) === i && c.by > now);
   }
 
+  // extension-next/src/engine/tree.ts
+  var sizeOf = (node) => 1 + node.children.reduce((n, c) => n + sizeOf(c), 0);
+  function treeOf(views, jiraBase) {
+    const sorted = [...views].sort((a, b) => a.projectPath < b.projectPath ? -1 : a.projectPath > b.projectPath ? 1 : a.iid - b.iid);
+    const nodes = new Map(sorted.map((view) => [view.key, { view, children: [] }]));
+    const bySource = /* @__PURE__ */ new Map();
+    for (const node of nodes.values()) bySource.set(`${node.view.projectPath}
+${node.view.sourceBranch}`, node);
+    const roots = [];
+    for (const node of nodes.values()) {
+      const parent = bySource.get(`${node.view.projectPath}
+${node.view.targetBranch}`);
+      let loops = parent === node;
+      for (let up = parent, steps = 0; up && !loops && steps < nodes.size; steps += 1) {
+        up = bySource.get(`${up.view.projectPath}
+${up.view.targetBranch}`);
+        if (up === node) loops = true;
+      }
+      if (parent && !loops) parent.children.push(node);
+      else roots.push(node);
+    }
+    const groups = /* @__PURE__ */ new Map();
+    for (const root of roots) {
+      const ticket = root.view.ticket;
+      const id = ticket ?? "";
+      const group = groups.get(id) ?? { ticket, url: ticketLink(ticket, jiraBase), nodes: [], count: 0 };
+      group.nodes.push(root);
+      group.count += sizeOf(root);
+      groups.set(id, group);
+    }
+    return [...groups.values()].sort((a, b) => a.ticket === null ? 1 : b.ticket === null ? -1 : a.ticket.localeCompare(b.ticket, "en", { numeric: true }));
+  }
+
   // extension-next/src/engine/service.ts
   function setupOf(stored) {
     const { settings, cache } = stored;
@@ -2867,6 +3012,16 @@
     if (!settings.me || cache.failure?.kind === "not_signed_in") return "signin";
     if (!settings.mode) return "team";
     return "ready";
+  }
+  var WEEKDAYS2 = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  function isOffToday(file, holidays, now) {
+    if (!file) return false;
+    if (file.availability.state === "away") return true;
+    if (file.timeOff.some((t) => t.from <= now && t.to > now)) return true;
+    const day = localDateOfInstant(now);
+    if (holidays.includes(day)) return true;
+    const weekday = WEEKDAYS2[(/* @__PURE__ */ new Date(`${day}T12:00:00Z`)).getUTCDay()];
+    return file.workingHours[weekday] === void 0;
   }
   function authorLimitOf(stored, board) {
     const limit = valuesOf(stored).authorOpenMrLimit;
@@ -2879,10 +3034,10 @@
     const changes = current ? changesBetween(current, normalisedInput(input)) : [];
     return { refusal, changes };
   }
-  function people(stored, board) {
+  function people(stored, board, now) {
     const space = stored.cache.space;
     if (!space || stored.settings.mode !== "team") return [];
-    const all = [...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team];
+    const all = allViews(board);
     return space.members.map((m) => ({
       username: m.username,
       name: m.name,
@@ -2892,7 +3047,8 @@
       awayUntil: m.file.value?.availability.until ?? null,
       // Counts only, never speed (rule 3).
       openReviews: all.filter((v) => v.state === "waiting_for_review" && v.holders.some((h) => h.username === m.username)).length,
-      fileError: m.file.error
+      fileError: m.file.error,
+      off: isOffToday(m.file.value, space.team.value?.holidays ?? [], now)
     }));
   }
   async function snapshotOf(deps2, stored, spaces = null) {
@@ -2920,6 +3076,13 @@
       mine: board.mine,
       needsReviewer: board.needsReviewer,
       team: board.team,
+      dismissed: board.dismissed,
+      snoozed: board.snoozed,
+      links: s2.settings.base ? homeLinks(s2.settings.base, s2.settings.mode === "team" ? s2.settings.space?.path ?? null : null) : null,
+      archivedProjects: s2.settings.mode === "team" ? (s2.cache.space?.team.value?.projects ?? []).map((p) => p.path).filter((path) => s2.cache.archived[path]?.archived === true) : [],
+      iconOpens: s2.settings.iconOpens,
+      tree: treeOf([...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team, ...board.snoozed], jiraBaseOf(s2)),
+      jira: { url: jiraBaseOf(s2), own: s2.settings.jiraUrl !== null },
       offUntil: board.offUntil,
       readAt: s2.cache.readAt,
       failure: s2.cache.failure,
@@ -2927,9 +3090,9 @@
       gitlabVersion: s2.cache.gitlabVersion,
       spaceFailure: s2.cache.spaceFailure,
       myFile: myFileOf(s2),
-      people: people(s2, board),
+      people: people(s2, board, now),
       teamFile: s2.settings.mode === "team" ? s2.cache.space?.team.value ?? null : null,
-      inbox: s2.log.inbox,
+      inbox: inboxOf(s2.log, board),
       unread: s2.log.inbox.filter((e) => !e.read).length,
       notifications: { enabled: s2.settings.notifications, permission, prefs: s2.settings.prefs, status: deliveryStatus(s2, now, permission) },
       alert: board.alert,
@@ -2942,13 +3105,56 @@
       commitChoices: s2.settings.me ? commitChoices(now, myFileOf(s2), s2.cache.space?.team.value?.holidays ?? []) : []
     };
   }
+  function inboxOf(log, board) {
+    const views = allViews(board);
+    const groups = /* @__PURE__ */ new Map();
+    for (const entry of log.inbox) {
+      const id = entry.mr ?? entry.id;
+      const group = groups.get(id);
+      if (group) {
+        group.entries.push(entry);
+        group.unread ||= !entry.read;
+        continue;
+      }
+      const view = entry.mr ? views.find((v) => v.key === entry.mr) ?? null : null;
+      const needsMe = view !== null && !view.dismissedAt && (view.onMe || view.role === "author" && view.state === "needs_reviewer" || view.actions.includes("reassign"));
+      groups.set(id, { mr: entry.mr, entries: [entry], view, settled: entry.mr !== null && view === null, needsMe, unread: !entry.read });
+    }
+    return [...groups.values()];
+  }
+  async function applyIconClick(deps2, stored) {
+    const allowed = stored.settings.base ? await deps2.chrome.permissions.contains({ origins: [`${stored.settings.base}/*`] }) : true;
+    const panel = allowed && setupOf(stored) === "ready" && stored.settings.iconOpens === "panel" && Boolean(deps2.chrome.sidePanel?.setPanelBehavior) && Boolean(deps2.chrome.action.setPopup);
+    try {
+      await deps2.chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: panel });
+      await deps2.chrome.action.setPopup?.({ popup: panel ? "" : POPUP });
+    } catch {
+      await deps2.chrome.action.setPopup?.({ popup: POPUP }).catch(() => void 0);
+    }
+  }
+  var POPUP = "ui/popup/popup.html";
+  async function settleHidden(deps2) {
+    const stored = await load(deps2.chrome);
+    const now = deps2.now();
+    const { log, cache } = stored;
+    const board = boardOf(stored, now);
+    const open = (key) => cache.mrs[key]?.observation.state === "opened" && (cache.mine.includes(key) || cache.team.includes(key));
+    const dismissed = Object.fromEntries(Object.entries(log.dismissed).filter(([key]) => open(key) && !board.returnedKeys.includes(key)));
+    const returned = Object.fromEntries([...Object.entries(log.returned), ...board.returnedKeys.map((key) => [key, now])].filter(([key]) => open(key)));
+    const snoozes = Object.fromEntries(Object.entries(log.snoozes).filter(([key, until]) => until > now && open(key)));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    if (same(dismissed, log.dismissed) && same(returned, log.returned) && same(snoozes, log.snoozes)) return;
+    await save(deps2.chrome, { log: { ...log, dismissed, returned, snoozes } });
+  }
   async function refreshSurfaces(deps2) {
+    await settleHidden(deps2);
     await dispatch(deps2);
     const stored = await load(deps2.chrome);
     const badge = badgeOf(stored, boardOf(stored, deps2.now()));
     if (!badge.glow) deps2.pulse?.(false);
     await applyBadge(deps2.chrome, badge);
     if (badge.glow) deps2.pulse?.(true);
+    await applyIconClick(deps2, stored);
     if (stored.settings.base) {
       const tabs = await deps2.chrome.tabs.query({ url: `${stored.settings.base}/*` });
       for (const tab of tabs) if (tab.id !== void 0) deps2.chrome.tabs.sendMessage(tab.id, { type: "balto:changed" }).catch(() => void 0);
@@ -2960,8 +3166,8 @@
     if (existing.some((s2) => s2.id === CONTENT_SCRIPT_ID)) await deps2.chrome.scripting.unregisterContentScripts({ ids: [CONTENT_SCRIPT_ID] });
     await deps2.chrome.scripting.registerContentScripts([{ id: CONTENT_SCRIPT_ID, js: ["content/content.js"], matches: [`${base}/*`], runAt: "document_idle", persistAcrossSessions: true }]);
   }
-  function findView2(snapshot, key) {
-    return [...snapshot.waiting, ...snapshot.mine, ...snapshot.needsReviewer, ...snapshot.team].find((v) => v.key === key);
+  function findView2(board, key) {
+    return allViews(board).find((v) => v.key === key);
   }
   var splitKey = (key) => ({ projectPath: key.slice(0, key.lastIndexOf("!")), iid: Number(key.slice(key.lastIndexOf("!") + 1)) });
   async function changeMine(deps2, change) {
@@ -3012,6 +3218,8 @@
     const view = findView2(boardOf(stored, deps2.now()), message.key);
     if (!view) return "Balto does not know this MR any more. Refresh and try again.";
     const others = view.holders.filter((h) => h.username !== me).map((h) => h.username);
+    const target = "username" in message && message.username && message.username !== me ? stored.cache.space?.members.find((m) => m.username === message.username) : void 0;
+    if (target && isOffToday(target.file.value, stored.cache.space?.team.value?.holidays ?? [], deps2.now())) return `${target.name} is off. Balto does not assign a review to someone who is off.`;
     switch (message.act) {
       case "set_reviewer":
         if (!view.actions.includes("set_reviewer") && view.role !== "author") return "Only the author sets the reviewer here.";
@@ -3040,6 +3248,19 @@
         if (message.until) log.snoozes[message.key] = message.until;
         else delete log.snoozes[message.key];
         await save(deps2.chrome, { log });
+        return null;
+      }
+      case "dismiss": {
+        if (view.dismissedAt) return null;
+        const returned = { ...stored.log.returned };
+        delete returned[message.key];
+        await save(deps2.chrome, { log: { ...stored.log, returned, dismissed: { ...stored.log.dismissed, [message.key]: { at: deps2.now(), round: view.round, held: view.onMe } } } });
+        return null;
+      }
+      case "restore": {
+        const dismissed = { ...stored.log.dismissed };
+        delete dismissed[message.key];
+        await save(deps2.chrome, { log: { ...stored.log, dismissed } });
         return null;
       }
     }
@@ -3113,8 +3334,8 @@
         break;
       }
       case "refresh":
-        await syncMine(deps2);
-        await syncTeam(deps2);
+        await syncMine(deps2, { force: true });
+        await syncTeam(deps2, { force: true });
         break;
       case "page:mr":
         await readOne(deps2, message.projectPath, message.iid);
@@ -3147,11 +3368,18 @@
           error = refusal.message;
           break;
         }
+        const jira = message.jiraUrl?.trim().replace(/\/+$/, "") || null;
+        if (jira && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(jira)) {
+          error = "A Jira address starts with https:// or http://.";
+          break;
+        }
         const next = { ...stored.settings };
+        if (message.jiraUrl !== void 0) next.jiraUrl = jira;
         if (message.notifications !== void 0) next.notifications = message.notifications;
         if (message.token !== void 0) next.token = message.token?.trim() || null;
         if (message.prefs !== void 0) next.prefs = { ...stored.settings.prefs, ...message.prefs };
         if (message.theme !== void 0) next.theme = message.theme;
+        if (message.iconOpens !== void 0) next.iconOpens = message.iconOpens;
         if (message.own !== void 0) next.own = message.own ? { ...message.own, urgentLabel: message.own.urgentLabel.trim() } : null;
         await save(deps2.chrome, { settings: next });
         break;
@@ -3304,7 +3532,6 @@
   var ALARMS = { mine: 2, team: 5, dispatch: 1 };
   async function start() {
     await api.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
-    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => void 0);
     for (const [name, minutes2] of Object.entries(ALARMS)) if (!await chrome.alarms.get(name)) await api.alarms.create(name, { periodInMinutes: minutes2, delayInMinutes: 0.1 });
     const stored = await load(api);
     if (stored.settings.base) await registerContentScript(deps, stored.settings.base).catch(() => void 0);
@@ -3320,9 +3547,9 @@
     });
   });
   var PAGE_MESSAGES = /* @__PURE__ */ new Set(["page:mr", "page:view", "page:sidepanel", "act"]);
-  var PAGE_ACTS = /* @__PURE__ */ new Set(["set_reviewer", "take", "reassign"]);
+  var PAGE_ACTS = /* @__PURE__ */ new Set(["set_reviewer", "take", "reassign", "dismiss", "restore"]);
   async function openMr(url) {
-    const [tab] = await chrome.tabs.query({ url: `${url.split("#")[0]}*` });
+    const tab = (await chrome.tabs.query({ url: `${url.split("#")[0]}*` })).find((t) => sameMr(t.url, url));
     if (tab?.id !== void 0) {
       await chrome.tabs.update(tab.id, { active: true });
       if (tab.windowId !== void 0) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => void 0);
@@ -3334,7 +3561,7 @@
     if (message.type === "page:view") {
       const stored = await load(api);
       const board = boardOf(stored, deps.now());
-      const view = [...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team].find((v) => v.key === message.key) ?? null;
+      const view = allViews(board).find((v) => v.key === message.key) ?? null;
       return { view, me: stored.settings.me?.username ?? "", mode: stored.settings.mode, tracked: view !== null };
     }
     if (message.type === "page:sidepanel") {

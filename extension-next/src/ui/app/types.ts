@@ -1,0 +1,75 @@
+// What the side panel and the full view keep while they are open, and what a screen can ask for.
+import type { MrView } from '../../engine/model';
+import type { Message } from '../../engine/service';
+import type { GroupRef, ProjectRef } from '../../gitlab/port';
+import type { RowActions, SheetName } from '../row';
+import type { AgreementDraft, AgreementForm } from './agreement';
+
+export type Route = 'home' | 'tree' | 'inbox' | 'days' | 'more' | 'team' | 'projects' | 'agreement' | 'settings' | 'space';
+export type Sheet = null | SheetName;
+
+export type SpaceForm = { groups: GroupRef[] | null; groupId: number | null; projects: ProjectRef[] | null; chosen: string[]; name: string; created: string[] | null };
+
+/** The line after Dismiss or Snooze: what was done, and the way back (UX section 12.5). */
+export type Undo = { text: string; undo: Message; said: string; handOffKey: string | null };
+
+export type UiState = {
+  view: 'panel' | 'full';
+  route: Route;
+  tab: 'waiting' | 'mine' | 'team';
+  /** The MR whose details are open under its row. One at a time. */
+  openKey: string | null;
+  /** The open "More" menu: the id of its row. */
+  menu: string | null;
+  sheet: Sheet;
+  /** The MR the open sheet is about. */
+  sheetKey: string | null;
+  showSnoozed: boolean;
+  showDismissed: boolean;
+  filter: string;
+  undo: Undo | null;
+  keysHelp: boolean;
+  inboxOnlyMine: boolean;
+  /** The Inbox group whose earlier entries are shown. */
+  inboxEarlier: string | null;
+  busy: string | null;
+  error: string | null;
+  toast: string | null;
+  onTabKey: string | null;
+  space: SpaceForm;
+  trackForm: { groups: GroupRef[] | null; groupId: number | null; projects: ProjectRef[] | null; chosen: string[] | null };
+  agreement: AgreementForm;
+  /** A note that stays on the screen until the member leaves it, such as "Version 4 is published". */
+  note: string | null;
+};
+
+export type AppActions = RowActions & {
+  go(route: Route): void;
+  tab(tab: UiState['tab']): void;
+  /** Shows an MR where it is listed, with its details open (and a sheet, when a notification asked for one). */
+  show(key: string, sheet?: Sheet): void;
+  closeSheet(): void;
+  section(which: 'snoozed' | 'dismissed', open: boolean): void;
+  setFilter(text: string): void;
+  undo(): void;
+  handOffInstead(): void;
+  keys(open: boolean): void;
+  inboxOnlyMine(on: boolean): void;
+  inboxEarlier(id: string | null): void;
+  openMr(view: MrView): void;
+  openUrl(url: string): void;
+  openFull(route: Route): void;
+  refresh(): void;
+  loadGroups(form: 'space' | 'track'): void;
+  pickGroup(form: 'space' | 'track', groupId: number): void;
+  setSpaceForm(change: Partial<SpaceForm>): void;
+  setTrack(chosen: string[]): void;
+  createSpace(): void;
+  /** The working agreement's editor (S6). */
+  agreementDraft(change: Partial<AgreementDraft>): void;
+  agreementRedraw(): void;
+  agreementConfirm(open: boolean): void;
+  agreementDiscard(): void;
+  agreementPublish(): void;
+  agreementHistory(): void;
+};

@@ -21,6 +21,8 @@ export type ModelMr = {
   approvalsLeft: number;
   labels: string[];
   sourceBranch: string;
+  /** Null: the project's default branch. Another MR's source branch: this MR follows it. */
+  targetBranch?: string | null;
   hasConflicts: boolean;
   createdAt: string;
   updatedAt: string;
@@ -36,6 +38,8 @@ export type ModelProject = {
   topics: string[];
   members: { userId: number; accessLevel: number }[];
   branches: Record<string, Record<string, ModelFile>>;
+  /** Archived in GitLab: read-only, its open MRs can be neither merged nor closed. */
+  archived?: boolean;
 };
 export type ModelGroup = { id: number; fullPath: string; name: string; members: { userId: number; accessLevel: number }[] };
 
@@ -49,6 +53,8 @@ export class GitLabModel {
   mrs: ModelMr[] = [];
   signedInAs: number | null = null;
   version = '18.6.0';
+  /** A GitLab whose project record does not say whether it is archived. */
+  omitArchived = false;
   /** Every request, in order, for tests that check what Balto asked. */
   log: ModelRequest[] = [];
   private seq = 1000;
@@ -182,7 +188,9 @@ export class GitLabModel {
       if (route === '/merge_requests') {
         const reviewer = q.get('reviewer_username');
         const author = q.get('author_username');
-        const list = this.mrs.filter((mr) => mr.state === (q.get('state') ?? 'opened') && this.canSee(me, mr.projectId)).filter((mr) => {
+        // As GitLab: MRs of archived projects are listed unless `non_archived=true` is asked.
+        const live = (mr: ModelMr) => q.get('non_archived') !== 'true' || !this.projects.find((p) => p.id === mr.projectId)?.archived;
+        const list = this.mrs.filter((mr) => mr.state === (q.get('state') ?? 'opened') && this.canSee(me, mr.projectId) && live(mr)).filter((mr) => {
           if (reviewer) return mr.reviewers.some((r) => this.users.find((u) => u.id === r.userId)?.username === reviewer);
           if (author) return this.users.find((u) => u.id === mr.authorId)?.username === author;
           return true;
@@ -342,7 +350,7 @@ export class GitLabModel {
   }
 
   private projectJson(p: ModelProject) {
-    return { id: p.id, name: p.name, path: p.path.split('/').pop(), path_with_namespace: p.path, default_branch: p.defaultBranch, topics: p.topics, web_url: `${this.base}/${p.path}` };
+    return { id: p.id, name: p.name, path: p.path.split('/').pop(), path_with_namespace: p.path, default_branch: p.defaultBranch, topics: p.topics, web_url: `${this.base}/${p.path}`, ...(this.omitArchived ? {} : { archived: Boolean(p.archived) }) };
   }
 
   private mrJson(mr: ModelMr) {
@@ -362,7 +370,7 @@ export class GitLabModel {
       reviewers: mr.reviewers.map((r) => user(r.userId)),
       labels: mr.labels,
       source_branch: mr.sourceBranch,
-      target_branch: project.defaultBranch,
+      target_branch: mr.targetBranch ?? project.defaultBranch,
       has_conflicts: mr.hasConflicts,
       head_pipeline: mr.pipeline === null ? null : { id: 1, status: mr.pipeline },
       created_at: mr.createdAt,
