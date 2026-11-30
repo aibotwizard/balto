@@ -1,7 +1,5 @@
 node_modules/
 app/dist/
-extension/dist/
-extension-next/dist/
 extension-next/dist-e2e/
 extension-next/e2e/test-results/
 extension-next/e2e/screenshots/
