@@ -408,7 +408,7 @@ As [foundations, section 11](../ux/foundations.md#11-accessibility). In addition
 
 ## 11. Open points for the team
 
-1. Should a click on the toolbar icon open the popup, or the side panel directly? This document says the popup, because it also works when the side panel is closed and costs nothing to dismiss.
+1. ~~Should a click on the toolbar icon open the popup, or the side panel directly?~~ **Decided on 30 November 2026 by the person directing the work: the side panel, with the popup as a choice in Settings.** See [section 12.12](#1212-the-icon-opens-the-side-panel).
 2. Is the pill enough on the MR page, or should the card start open for the holder?
 3. Marks on GitLab's own MR list (decision N8): wanted at all?
 
@@ -580,8 +580,10 @@ Active only while a row has the focus, so they never fire while the member types
 
 | Surface | Changes |
 |---|---|
-| **X1 Popup** | The title is a link (a row already opens GitLab). "More" and "Dismiss" appear on the row with the pointer or the focus. The footer line becomes "1 more · 3 dismissed · Open in the side panel". Still no sheet and no field. |
+| **X0 Toolbar icon** | A click opens the side panel, not the popup, once Setup is done (section 12.12). |
+| **X1 Popup** | Shown for Setup, and afterwards only when the member chose it in Settings. The title is a link (a row already opens GitLab). "More" and "Dismiss" appear on the row with the pointer or the focus. The footer line becomes "1 more · 3 dismissed · Open in the side panel". Still no sheet and no field. |
 | **X2 Side panel** | The row of 12.3. The card screen and "Back" are gone. "Snoozed" and "Dismissed" end Home. A screen reached from More starts with "‹ More". A filter field appears above a list of more than seven rows: it filters by reference, title, project, author and ticket, in this browser. The header gains "My merge requests in GitLab ↗". |
+| **Inbox** | Rebuilt with small pills, icons and fast actions: section 12.13. |
 | **X3 Panel on the MR page** | For a dismissed MR the pill reads `◖ Dismissed · Ana holds it`; opened, it offers "Restore". The opened card gains "Dismiss". No pill in an archived project. |
 | **X4 Notifications** | Unchanged: two buttons at most. A click opens the MR in GitLab and its details in the side panel. None is shown for a dismissed MR. |
 | **X5 Full view** | The row of 12.3 in Expanded. Details open under the row. "Snoozed" and "Dismissed" end Home. The filter is always shown. |
@@ -631,3 +633,126 @@ Each can be overruled before the phase starts.
 | Q7 | Where "Dismissed" is kept | This browser, like snoozes | The member file. Rejected: the team would see what a member hides, and it is no use to anyone else. |
 | Q8 | One "Dismissed" section, or one in each tab | One, at the end of Home | One per tab. More places to look. |
 | Q9 | The views stay plain TypeScript | Yes, with a redraw that keeps scroll, focus and menus | Port to React now. That stays with decision N1. |
+| Q10 | What a click on the icon opens | The side panel, for everyone, also for members already set up. Settings offers the popup. Decided by the person directing the work | The popup, as built. |
+| Q11 | Where Setup happens | In the popup, as today, whatever the setting | In the side panel. Rejected for now: Setup reads the address of the page under the icon and asks Chrome for access to it, which is tried and works from the popup. |
+| Q12 | What an inbox entry offers | The actions the MR allows **now**, from the engine, not the buttons of the old notification | The notification's own buttons. Rejected: "Review" on an MR that was merged since would lead nowhere. |
+| Q13 | Several entries about one MR | One entry per MR, the newest, with "2 earlier" to open the others | One row per reminder, as built. Rejected: three rows that say the same MR waits. |
+| Q14 | Can an entry be removed | No. It dims when nothing is left to do and leaves after 14 days | "Remove" on each entry. Not needed once settled entries dim and group. |
+| Q15 | Where the state pill appears | Wherever a list mixes states: the Inbox, "My MRs", the team's lists, "Dismissed", and the details of a row. Not in "Waiting on me", where every row has the same state | Only in the Inbox. Rejected: the same MR would look different in two lists. |
+
+### 12.12 The icon opens the side panel
+
+**Decided on 30 November 2026.** The side panel is the place to work, so the icon leads there. The popup stays as a choice.
+
+| The member | A click on the icon |
+|---|---|
+| Has not finished Setup, or is not signed in to GitLab | The popup, with Setup (section 3) |
+| Is set up, and chose nothing | **The side panel**, on Home. A second click closes it. |
+| Chose "The popup" in Settings | The popup, as today, with ▣ to open the side panel |
+
+```text
+Settings, "This browser"
+┌──────────────────────────────────────────────┐
+│ The Balto icon opens                         │
+│ (•) The side panel      ( ) The popup        │
+│ Chrome shows its side panel on the right.    │
+│ To move it: Chrome's settings, Appearance,   │
+│ Side panel position.                         │
+└──────────────────────────────────────────────┘
+```
+
+- **The default is the side panel,** for new members and for members already set up.
+- **Which side is Chrome's choice, not Balto's.** Chrome shows every extension's side panel on the same side: the right, unless the member moved it in Chrome's own settings. An extension cannot set it, so Balto has no switch for it and says where Chrome's is.
+- **The last step of Setup says it:** "Balto is ready. From now on the icon opens the side panel." with the button "Open the side panel".
+- **The keyboard command "Open Balto" does what the icon does.**
+- **The number on the icon and its tooltip are unchanged.**
+- The rule "each surface leads to the next larger one" becomes: icon, side panel, full view. With the popup chosen: icon, popup, side panel, full view.
+
+> **UC-28 step 5, changed:** Balto says it is ready and that the icon now opens the side panel. The side panel shows "Waiting on me". **A1 The member prefers the popup:** they choose "The popup" under "The Balto icon opens" in Settings; the choice is kept in this browser.
+
+### 12.13 The Inbox: pills, icons and fast actions
+
+**Asked for on 30 November 2026.** Today an entry is one long bold sentence and one grey line that runs everything together: "Sam · payments/api · PAY-123 · 2 h ago · now: Waiting for review". It is hard to read, says nothing at a glance, and offers no action: a click only opens the card.
+
+```text
+Inbox                         [ Only what needs me ]
+┌──────────────────────────────────────────────┐
+│ ⟲  Sam asks for your review        2 h ago • │  icon of the moment · what happened · unread
+│    !131 Retry failed webhooks                │  the title is a link to GitLab
+│    (◉ Waiting for review) (Your move)        │  state now · whose move
+│    (● 1 h late) (✕ Pipeline)                 │  clock · pipeline, only when failed
+│    [ Review ↗ ]  [ Commit to a time ]   ⋯    │  fast actions
+│    2 earlier ⌄                               │
+├──────────────────────────────────────────────┤
+│ ✓  Approved                       yesterday  │
+│    !128 Add rate limit headers               │
+│    (⑂ Ready to merge) (Your move)            │
+│    [ Open in GitLab ↗ ]                 ⋯    │
+├──────────────────────────────────────────────┤
+│ ✎  Ana asked for changes             Mon     │  dimmed: nothing is left to do
+│    !120 Refund webhook                       │
+│    (⑂ Merged)                                │
+└──────────────────────────────────────────────┘
+```
+
+**An entry has four small parts, each on its own line.**
+
+1. **What happened**, with the icon of the moment, when, and a dot while unread. The MR's title is no longer part of this sentence.
+2. **The MR:** its reference and title, a link to GitLab as on every row.
+3. **Pills for how it stands now**, read from GitLab at the last read, not from the day of the reminder.
+4. **Fast actions**, and "More".
+
+**The pills.** Small: 20 px high, 11 px text, an icon of 12 px. An entry shows four at most, in this order. Every pill has an icon and words; colour is never the only signal.
+
+| Pill | Words | Icon | Colour |
+|---|---|---|---|
+| **State now** | "Waiting for review" | An eye | The primary colour, soft |
+| | "Ready to merge" | A merge mark | Green, the "on time" pair |
+| | "Needs reviewer" | A person with a question mark | Amber, the warning pair |
+| | "With the author" | A pencil | Neutral |
+| | "Checks running" | A circle in two halves | Neutral |
+| | "Draft" | A dashed outline | Neutral |
+| | "Merged", "Closed" | The merge mark, a stroke | Neutral, and the entry is dimmed |
+| **Whose move** | "Your move" when the member holds it; otherwise the holder's first name with their small avatar, or "Nobody" | — | "Your move" filled in the primary colour; the others neutral |
+| **Clock** | The clock chip of every row, in its short form: "2 h left", "1 h late", "by 15:00" | The clock mark it has today | On time, due soon, late |
+| **Pipeline** | "Pipeline", only when it failed | A cross | The late pair; it is the link to the pipeline |
+
+The words of the states are the fixed ones (`STATE_WORDS`); none is new. Ticket, project and author move into the details and "More": the entry stays small.
+
+**The icon of the moment** says what kind of entry it is without reading the sentence.
+
+| Moment | Icon | Sentence |
+|---|---|---|
+| Review requested, urgent | An arrow into a tray; with a flag when urgent | "Sam asks for your review" |
+| Due soon | A clock | "Review due in 1 h" |
+| Target missed | A clock with a mark | "Review waiting 4 h" |
+| My commitment missed | A flag | "You said by 15:00" |
+| No reviewer yet | A person with a question mark | "No reviewer yet. Ben is next." |
+| No answer, offered to reassign | Two arrows | "Ana has not answered in 6 h" |
+| Changes requested | A pencil | "Ana asked for changes" |
+| Approved | A check | "Approved" |
+| Daily digest, before the weekend | A list, a calendar | "3 reviews wait on you", with "Open the queue" |
+
+**Fast actions.** An entry offers what the MR allows the member **now**: the same next action, the same second action and the same "More" menu as its row on Home (sections 12.3 and 12.4), so nothing is learnt twice.
+
+| The MR now | Fast actions |
+|---|---|
+| Waits on me as reviewer | Review ↗ · Commit to a time · More (Can't review, Snooze, Dismiss, the shortcuts) |
+| Ready to merge, mine | Open in GitLab ↗ · More. Balto never offers "Merge" (rule 1). |
+| With the author, mine | Answer ↗ · More |
+| Needs reviewer, mine | Set Ben as reviewer · Someone else · More |
+| Offered to reassign | Reassign to Ben · More |
+| Needs reviewer, in my team | Take it · More |
+| Waits on someone else | Open in GitLab ↗ · More |
+| Merged, closed, in an archived project, or no longer shown to me | None. The title stays a link. |
+
+- **One entry per MR.** The newest moment is shown; "2 earlier" opens the others, each with its sentence and time only.
+- **An entry with nothing left to do is dimmed** and has no actions: the MR is merged or closed, or it is no longer the member's move. It leaves after 14 days, as today.
+- **"Only what needs me"** above the list keeps the entries with "Your move". It is off when the Inbox opens.
+- **Unread:** an entry is unread until the Inbox has shown it. The dot replaces the word "new".
+- **A dismissed MR** keeps its entries, dimmed, with "Restore" as their one action.
+- The sheets ("Commit to a time", "Can't review", "Reassign", "Someone else") open over the Inbox, and the member stays in the Inbox afterwards.
+- The keys of section 12.7 work on an entry as on a row.
+
+> **UX section 7, "The Inbox", changed:** The Inbox lists what was shown in the last 14 days, one entry for each MR, newest first. Each entry shows what happened, the MR, how it stands now as small pills with icons (its state, whose move it is, its clock), and the actions the MR allows the member now. An entry with nothing left to do is dimmed.
+
