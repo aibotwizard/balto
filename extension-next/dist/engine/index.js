@@ -841,15 +841,15 @@
   function after(p, from, minutes2) {
     if (minutes2 <= 0) return from;
     if (!p.workable) return null;
-    let left = Math.round(minutes2 * MINUTE);
+    let left2 = Math.round(minutes2 * MINUTE);
     let day = firstDayFor(p, from);
     for (let i = 0; i < HORIZON_DAYS; i += 1) {
       for (const span of spansOfDay(p, day)) {
         const start2 = Math.max(span.start, from);
         const length = span.end - start2;
         if (length <= 0) continue;
-        if (length >= left) return start2 + left;
-        left -= length;
+        if (length >= left2) return start2 + left2;
+        left2 -= length;
       }
       if (pastLastWork(p, day)) return null;
       day = addDays(day, 1);
@@ -1381,10 +1381,10 @@
   }
   function contextOf(observation, previousTotal) {
     const given = observation.approvedBy.length;
-    const left = observation.approvalsStillRequired;
+    const left2 = observation.approvalsStillRequired;
     let approvalsTotal;
-    if (left === null) approvalsTotal = null;
-    else if (left > 0) approvalsTotal = given + left;
+    if (left2 === null) approvalsTotal = null;
+    else if (left2 > 0) approvalsTotal = given + left2;
     else if (previousTotal !== null && previousTotal <= Math.max(1, given)) approvalsTotal = previousTotal;
     else approvalsTotal = Math.max(1, given);
     return {
@@ -2173,8 +2173,8 @@
       const people2 = result.holder.people;
       const me = people2.find((p) => p.gitlabUsername === ctx.input.me.username);
       const lefts = (me ? [me] : people2).map((p) => target - clock.workingMinutesBetween(p.memberId ?? `@${p.gitlabUsername}`, current.startedAt, now));
-      const left = Math.round(Math.max(...lefts));
-      return left >= 0 ? { kind: "left", minutes: left } : { kind: "late", minutes: -left };
+      const left2 = Math.round(Math.max(...lefts));
+      return left2 >= 0 ? { kind: "left", minutes: left2 } : { kind: "late", minutes: -left2 };
     }
     const who = result.accountableHuman?.memberId ?? null;
     if (who && (result.state === "needs_reviewer" || result.state === "with_author" || result.state === "ready_to_merge")) {
@@ -2191,8 +2191,8 @@
     const window = soonWindow(target);
     if (commitment) {
       if (commitment <= ctx.input.now) return "late";
-      const left = createWorkingClock(ctx.hours).workingMinutesBetween(ctx.input.me.username, ctx.input.now, commitment);
-      return left <= window ? "soon" : "ok";
+      const left2 = createWorkingClock(ctx.hours).workingMinutesBetween(ctx.input.me.username, ctx.input.now, commitment);
+      return left2 <= window ? "soon" : "ok";
     }
     if (clock.kind === "late") return "late";
     if (clock.kind === "left") return clock.minutes <= window ? "soon" : "ok";
@@ -2353,6 +2353,7 @@
         sourceBranch: observation.sourceBranch,
         targetBranch: observation.targetBranch,
         author: personView(ctx, result.accountableHuman ?? { username: observation.author.username, name: observation.author.name }),
+        byAgent: observation.author.isBot,
         ticket,
         pipeline: observation.pipeline,
         draft: observation.draft,
@@ -3026,6 +3027,20 @@ ${up.view.targetBranch}`);
     return [...groups.values()].sort((a, b) => a.ticket === null ? 1 : b.ticket === null ? -1 : a.ticket.localeCompare(b.ticket, "en", { numeric: true }));
   }
 
+  // extension-next/src/engine/queue.ts
+  var isDecision = (v) => !v.draft && v.state !== "draft" && !v.snoozedUntil && !v.dismissedAt && (v.onMe || v.role === "author" && v.state === "needs_reviewer");
+  var left = (v) => v.clock.kind === "late" ? -v.clock.minutes : v.clock.kind === "left" ? v.clock.minutes : Number.MAX_SAFE_INTEGER;
+  function byPressing(a, b) {
+    const level = (v) => v.level === "late" ? 0 : v.level === "soon" ? 1 : 2;
+    return level(a) - level(b) || Number(b.urgent) - Number(a.urgent) || left(a) - left(b) || b.heldMinutes - a.heldMinutes || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  }
+  function queueOf(board) {
+    const all = [...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team];
+    const decisions = [...board.waiting, ...board.mine].filter(isDecision).sort(byPressing);
+    const keys = new Set(decisions.map((v) => v.key));
+    return { decisions, stages: { needs: stepsOf(decisions), mine: stepsOf(board.mine), team: stepsOf(all) }, elsewhere: stepsOf(all.filter((v) => !keys.has(v.key))) };
+  }
+
   // extension-next/src/engine/service.ts
   function setupOf(stored) {
     const { settings, cache } = stored;
@@ -3103,6 +3118,7 @@ ${up.view.targetBranch}`);
       archivedProjects: s2.settings.mode === "team" ? (s2.cache.space?.team.value?.projects ?? []).map((p) => p.path).filter((path) => s2.cache.archived[path]?.archived === true) : [],
       iconOpens: s2.settings.iconOpens,
       tree: treeOf([...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team, ...board.snoozed], jiraBaseOf(s2)),
+      queue: queueOf(board),
       jira: { url: jiraBaseOf(s2), own: s2.settings.jiraUrl !== null },
       offUntil: board.offUntil,
       readAt: s2.cache.readAt,
@@ -3365,6 +3381,12 @@ ${up.view.targetBranch}`);
         break;
       case "act":
         error = await act(deps2, message);
+        break;
+      case "ticket":
+        if (message.keys.length === 0) error = "No merge request was named.";
+        for (const key of message.keys) {
+          error ??= await act(deps2, message.act === "snooze" ? { type: "act", act: "snooze", key, until: message.until ?? null } : { type: "act", act: message.act, key });
+        }
         break;
       case "availability":
         error = await changeMine(deps2, (f) => ({ ...f, availability: message.availability }));

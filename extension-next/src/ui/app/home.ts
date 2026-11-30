@@ -1,10 +1,14 @@
-// Home (UX sections 5, 8 and 12): the lists, each MR as a row with its own actions, and at the end
-// "Snoozed" and "Dismissed". Compact in the side panel (tabs), Expanded in the full view (columns).
+// Home (UX sections 12 and 13): the line of stages, the member's next decision, the others by
+// ticket, and what is not their move as numbers; at the end "Snoozed" and "Dismissed". The same in
+// the side panel and in the full view.
 import type { MrView } from '../../engine/model';
+import { byPressing, byTicket, type Scope, type TicketItem } from '../../engine/queue';
 import type { Snapshot } from '../../engine/service';
+import { stageOf, type Stage } from '../../engine/tree';
 import { ago, dayAndTime, hostOf, timeOfDay } from '../../words';
-import { append, gitlabLink, h, iconButton } from '../dom';
+import { append, clockPill, gitlabLink, h, iconButton } from '../dom';
 import { icon } from '../icons';
+import { lifeView, STAGE_WORDS, whereWords } from '../life';
 import { hiddenRow, mrRow, type RowContext, type RowOptions } from '../row';
 import type { AppActions, UiState } from './types';
 
@@ -27,12 +31,103 @@ function readLine(s: Snapshot, a: AppActions): HTMLElement {
   return h('p', { class: 'small muted', style: 'margin-top:12px' }, `Read from ${hostOf(s.base)} ${ago(s.readAt, s.now)} · `, h('button', { class: 'link', 'data-fid': 'refresh', onclick: a.refresh }, 'Refresh'), ' · ', h('button', { class: 'link', 'data-fid': 'keys', onclick: () => a.keys(true) }, 'Keys'));
 }
 
-function list(s: Snapshot, ui: UiState, a: AppActions, name: string, views: MrView[], empty: string, options: Partial<RowOptions> = {}): HTMLElement {
+/** How many items a list shows before "Show more" (UX section 13.2, L5). An item is an MR, or a ticket with several. */
+export const CAP = 7;
+
+const SCOPE: Record<UiState['tab'], Scope> = { waiting: 'needs', mine: 'mine', team: 'team' };
+const SCOPE_WORDS: Record<UiState['tab'], string> = { waiting: 'Needs me', mine: 'Mine', team: 'Team' };
+
+/** The MRs of a scope, as the engine listed them. */
+function scopeViews(s: Snapshot, tab: UiState['tab']): MrView[] {
+  if (tab === 'waiting') return s.queue.decisions;
+  if (tab === 'mine') return s.mine;
+  return [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team].sort(byPressing);
+}
+
+/** Several MRs of one ticket as one item (L3): closed, it says how many and the most pressing clock; open, it lists them. */
+function ticketItem(item: TicketItem, name: string, ui: UiState, a: AppActions, ctx: RowContext, row: (v: MrView) => HTMLElement): HTMLElement {
+  const id = `${name}|${item.id}`;
+  const ticket = item.ticket ?? '';
+  const n = item.views.length;
+  const open = ui.openTickets.includes(id) || ui.filter !== '' || item.views.some((v) => v.key === ui.openKey);
+  const lead = item.views.find((v) => v.level === item.level) ?? item.views[0]!;
+  const reviews = item.views.filter((v) => v.actions.includes('snooze') && !v.snoozedUntil).length;
+  return h(
+    'div',
+    { class: `tix lvl-${item.level} ${open ? 'open' : ''}`, role: 'listitem', 'data-ticket': item.id },
+    h(
+      'div',
+      { class: 'tixhead' },
+      h('button', { type: 'button', class: 'tixbtn', 'aria-expanded': String(open), 'data-fid': `${id}:open`, onclick: () => a.ticket(id) }, icon(open ? 'down' : 'right'), h('b', {}, ticket), h('span', { class: 'count' }, `${n} MRs`)),
+      clockPill(lead),
+      h('span', { class: 'grow' }),
+      item.url ? gitlabLink(item.url, { class: 'icon quiet', title: `Open ${ticket} in Jira`, 'aria-label': `Open ${ticket} in Jira`, 'data-fid': `${id}:jira` }, a.openUrl, icon('external')) : null,
+      reviews > 0 && ctx.snoozeUntil ? iconButton('clock', `Snooze ${ticket}: hide its ${reviews === 1 ? 'review' : `${reviews} reviews`} until ${dayAndTime(ctx.snoozeUntil)}`, { class: 'icon quiet', 'data-fid': `${id}:snooze`, disabled: ctx.busy, onclick: () => a.ticketAct(item, 'snooze') }) : null,
+      item.views.some((v) => v.actions.includes('dismiss')) ? iconButton('hide', `Dismiss ${ticket}: hide its ${n} MRs from my lists`, { class: 'icon quiet', 'data-fid': `${id}:dismiss`, disabled: ctx.busy, onclick: () => a.ticketAct(item, 'dismiss') }) : null,
+    ),
+    open ? null : h('span', { class: 'small muted tixhint' }, item.views.map((v) => `!${v.iid} ${v.title}`).join(' · ')),
+    open ? h('div', { class: 'tixrows', role: 'list', 'aria-label': `${name}: ${ticket}` }, ...item.views.map(row)) : null,
+  );
+}
+
+/** A list by ticket: at most seven items until the member asks for more. The count is always said. */
+function list(s: Snapshot, ui: UiState, a: AppActions, name: string, views: MrView[], empty: string, options: Partial<RowOptions> = {}): (HTMLElement | null)[] {
+  if (views.length === 0) return empty ? [h('p', { class: 'banner' }, empty)] : [];
   const shown = views.filter((v) => matches(v, ui.filter));
-  if (views.length === 0) return h('p', { class: 'banner' }, empty);
-  if (shown.length === 0) return h('p', { class: 'banner' }, `Nothing here matches "${ui.filter}".`);
+  if (shown.length === 0) return [h('p', { class: 'banner' }, `Nothing here matches "${ui.filter}".`)];
   const ctx = rowContext(s, ui);
-  return h('div', { class: 'card', role: 'list', 'aria-label': name }, ...shown.map((v) => mrRow(v, ctx, a, { list: name, variant: 'compact', ...options })));
+  const items = byTicket(shown, s.jira.url);
+  // Everything is shown when the member asked, while they filter, and when the open MR is further down.
+  const at = items.findIndex((item) => item.views.some((v) => v.key === ui.openKey));
+  const visible = ui.more.includes(name) || ui.filter !== '' || at >= CAP ? items : items.slice(0, CAP);
+  const rest = items.length - visible.length;
+  // A review that waits on the member keeps its clock chip ("You: by 15:00"); a list that mixes states says the state.
+  const row = (v: MrView) => mrRow(v, ctx, a, { list: name, variant: 'compact', showHolder: v.role === 'author', pills: v.role !== 'reviewer', ...options });
+  return [
+    h('div', { class: 'card', role: 'list', 'aria-label': name }, ...visible.map((item) => (item.views.length === 1 ? row(item.views[0]!) : ticketItem(item, name, ui, a, ctx, row)))),
+    rest > 0 ? h('button', { class: 'link more', 'data-fid': `more-${name}`, onclick: () => a.showMore(name) }, `Show ${rest} more`) : null,
+  ];
+}
+
+const ELSEWHERE: Record<Stage, (n: number) => string> = {
+  draft: (n) => `${n} ${n === 1 ? 'draft' : 'drafts'}`,
+  checks: (n) => `Pipeline holds ${n}`,
+  review: (n) => `${n} in review`,
+  author: (n) => `${n} with ${n === 1 ? 'its author' : 'authors'}`,
+  ready: (n) => `${n} ready to merge`,
+};
+
+/** L1: what is not the member's move is a number, not a row. A click lists that stage. */
+function elsewhere(s: Snapshot, a: AppActions): HTMLElement | null {
+  const parts = s.queue.elsewhere.filter((step) => step.count > 0);
+  if (parts.length === 0) return null;
+  const scope = s.mode === 'team' ? 'team' : 'mine';
+  return h('section', { class: 'elsewhere', 'aria-label': 'Not your move' }, h('h3', {}, 'Not your move'), h('div', { class: 'pillrow' }, ...parts.map((step) => h('button', { type: 'button', class: 'pillx neutral pick', 'data-fid': `else-${step.stage}`, title: `List them: ${STAGE_WORDS[step.stage]}`, onclick: () => a.stage(step.stage, scope) }, ELSEWHERE[step.stage](step.count)))));
+}
+
+/** UC-33: the most pressing decision, alone and large; then the others, by ticket. */
+function decisions(s: Snapshot, ui: UiState, a: AppActions): (HTMLElement | null)[] {
+  const all = s.queue.decisions;
+  if (all.length === 0) return [h('p', { class: 'banner' }, 'Nothing is your move.'), elsewhere(s, a)];
+  const shown = all.filter((v) => matches(v, ui.filter));
+  if (shown.length === 0) return [h('p', { class: 'banner' }, `Nothing here matches "${ui.filter}".`)];
+  // UC-33 A2: what the member said "Later" to goes to the end, in the order they said it.
+  const order = [...shown.filter((v) => !ui.later.includes(v.key)), ...ui.later.flatMap((key) => shown.filter((v) => v.key === key))];
+  const next = order[0]!;
+  const rest = order.slice(1);
+  const ctx = rowContext(s, ui);
+  const later = rest.length > 0 ? h('p', { class: 'small nextfoot' }, h('button', { class: 'link', 'data-fid': 'later', title: 'To the end of the queue, until you close this view. Key: N', onclick: () => a.later(next.key) }, 'Later'), next.ticket ? h('span', { class: 'muted' }, ` · ${next.ticket}`) : null) : null;
+  return [
+    h(
+      'section',
+      { class: `nextcard lvl-${next.level}`, 'aria-label': 'Your next decision' },
+      h('div', { class: 'sect' }, h('h2', {}, 'Your next decision'), h('span', { class: 'count' }, `1 of ${shown.length}`)),
+      h('div', { class: 'card', role: 'list', 'aria-label': 'Your next decision' }, mrRow(next, ctx, a, { list: 'Your next decision', variant: 'compact', pills: next.role !== 'reviewer', showHolder: next.role === 'author', footer: later })),
+    ),
+    rest.length > 0 ? section('Then', rest.length) : null,
+    ...list(s, ui, a, 'Then', rest, ''),
+    elsewhere(s, a),
+  ];
 }
 
 function section(title: string, count: number, level: 'h2' | 'h3' = 'h3'): HTMLElement {
@@ -75,6 +170,7 @@ const KEYS: [string, string][] = [
   ['M', 'The "More" menu'],
   ['S', 'Snooze'],
   ['X', 'Dismiss'],
+  ['N', 'Later: the next decision'],
   ['Z', 'Undo the last Snooze or Dismiss'],
   ['/', 'The filter'],
   ['?', 'This list'],
@@ -89,7 +185,7 @@ export function keysHelp(a: AppActions): HTMLElement {
 }
 
 export function filterField(s: Snapshot, ui: UiState, a: AppActions): HTMLElement | null {
-  const longest = Math.max(s.waiting.length, s.mine.length, s.needsReviewer.length + s.team.length);
+  const longest = Math.max(s.queue.decisions.length, s.mine.length, s.needsReviewer.length + s.team.length);
   if (ui.view === 'panel' && longest <= FILTER_FROM && !ui.filter) return null;
   return h('label', { class: 'filter' }, icon('search'), h('input', { class: 'field', type: 'search', placeholder: 'Filter: !131, title, project, author, ticket', 'aria-label': 'Filter the lists', value: ui.filter, 'data-fid': 'filter', oninput: (e: Event) => a.setFilter((e.target as HTMLInputElement).value) }));
 }
@@ -105,25 +201,26 @@ export function home(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const all = [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team, ...s.snoozed, ...s.dismissed];
   const onTab = ui.onTabKey ? all.find((v) => v.key === ui.onTabKey) : undefined;
   if (onTab && ui.view === 'panel' && ui.openKey !== onTab.key) append(root, h('p', { class: 'banner' }, `You are on !${onTab.iid} · `, h('button', { class: 'link', 'data-fid': 'ontab', onclick: () => a.show(onTab.key) }, 'Show it')));
-  append(root, filterField(s, ui, a));
   const needs = s.needsReviewer;
-  if (ui.view === 'full') {
-    append(
-      root,
-      h('div', { class: 'cols' }, h('div', {}, section('Waiting on me', s.waiting.length, 'h2'), list(s, ui, a, 'Waiting on me', s.waiting, 'Nothing is waiting on you.')), h('div', {}, section('My MRs', s.mine.length, 'h2'), list(s, ui, a, 'My MRs', s.mine, 'You have no open MRs.', { showHolder: true, pills: true }))),
-      s.mode === 'team' ? h('div', {}, section('Needs reviewer', needs.length, 'h2'), list(s, ui, a, 'Needs reviewer', needs, 'Every MR has a reviewer.', { pills: true })) : null,
-      s.mode === 'team' ? h('div', {}, section('The team\'s other MRs', s.team.length, 'h2'), list(s, ui, a, 'The team\'s other MRs', s.team, 'Nothing else is open.', { showHolder: true, pills: true })) : null,
-    );
-  } else {
-    const tabs: [UiState['tab'], string, number][] = [['waiting', 'Waiting', s.waiting.length], ['mine', 'Mine', s.mine.length]];
-    if (s.mode === 'team') tabs.push(['team', 'Team', needs.length + s.team.length]);
-    append(root, h('div', { class: 'seg', role: 'tablist' }, ...tabs.map(([k, label, n]) => h('button', { role: 'tab', 'aria-selected': String(ui.tab === k), 'data-fid': `tab-${k}`, onclick: () => a.tab(k) }, `${label} ${n}`))));
-    if (ui.tab === 'waiting') {
-      append(root, list(s, ui, a, 'Waiting on me', s.waiting, 'Nothing is waiting on you.'));
-      if (s.waiting.length === 0 && needs.length > 0) append(root, section('Needs reviewer', needs.length), list(s, ui, a, 'Needs reviewer', needs, '', { pills: true }));
-    } else if (ui.tab === 'mine') append(root, list(s, ui, a, 'My MRs', s.mine, 'You have no open MRs.', { showHolder: true, pills: true }));
-    else append(root, section('Needs reviewer', needs.length), list(s, ui, a, 'Needs reviewer', needs, 'Every MR has a reviewer.', { pills: true }), section('Everything else', s.team.length), list(s, ui, a, 'Everything else', s.team, 'Nothing else is open.', { showHolder: true, pills: true }));
-  }
+  // The line of stages and the scope (UC-34): whose MRs, and optionally which stage.
+  const tabs: [UiState['tab'], number][] = [['waiting', s.queue.decisions.length], ['mine', s.mine.length]];
+  if (s.mode === 'team') tabs.push(['team', s.waiting.length + s.mine.length + needs.length + s.team.length]);
+  const tab = tabs.some(([k]) => k === ui.tab) ? ui.tab : 'waiting';
+  const steps = s.queue.stages[SCOPE[tab]];
+  append(
+    root,
+    lifeView(steps, `${SCOPE_WORDS[tab]}: ${whereWords(steps)}`, { counts: true, ticks: false, selected: ui.stage, pick: (stage) => a.stage(ui.stage === stage ? null : stage) }),
+    h('div', { class: 'seg', role: 'tablist' }, ...tabs.map(([k, n]) => h('button', { role: 'tab', 'aria-selected': String(tab === k), 'data-fid': `tab-${k}`, onclick: () => a.tab(k) }, `${SCOPE_WORDS[k]} ${n}`))),
+    filterField(s, ui, a),
+  );
+  if (ui.stage) {
+    const stage = ui.stage;
+    const views = scopeViews(s, tab).filter((v) => stageOf(v) === stage);
+    const name = STAGE_WORDS[stage];
+    append(root, h('div', { class: 'sect' }, h('h2', {}, `${name} · ${SCOPE_WORDS[tab]}`), h('span', { class: 'count' }, String(views.length)), h('button', { class: 'link small', 'data-fid': 'stage-all', onclick: () => a.stage(null) }, 'All stages')), ...list(s, ui, a, name, views, `No MR is in "${name}" here.`, { pills: true }));
+  } else if (tab === 'waiting') append(root, ...decisions(s, ui, a));
+  else if (tab === 'mine') append(root, section('My MRs', s.mine.length, 'h2'), ...list(s, ui, a, 'My MRs', s.mine, 'You have no open MRs.', { showHolder: true, pills: true }));
+  else append(root, section('Needs reviewer', needs.length), ...list(s, ui, a, 'Needs reviewer', needs, 'Every MR has a reviewer.', { pills: true }), section('Everything else', s.team.length), ...list(s, ui, a, 'Everything else', s.team, 'Nothing else is open.', { showHolder: true, pills: true }));
   append(root, hidden(s, ui, a, 'snoozed'), hidden(s, ui, a, 'dismissed'));
   append(
     root,

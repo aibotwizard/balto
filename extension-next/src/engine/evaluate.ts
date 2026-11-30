@@ -326,6 +326,7 @@ export function evaluate(input: EvalInput): Board {
       sourceBranch: observation.sourceBranch,
       targetBranch: observation.targetBranch,
       author: personView(ctx, result.accountableHuman ?? { username: observation.author.username, name: observation.author.name }),
+      byAgent: observation.author.isBot,
       ticket,
       pipeline: observation.pipeline,
       draft: observation.draft,

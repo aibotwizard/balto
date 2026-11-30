@@ -1,6 +1,8 @@
 // What the side panel and the full view keep while they are open, and what a screen can ask for.
 import type { MrView } from '../../engine/model';
+import type { TicketItem } from '../../engine/queue';
 import type { Message } from '../../engine/service';
+import type { Stage } from '../../engine/tree';
 import type { GroupRef, ProjectRef } from '../../gitlab/port';
 import type { RowActions, SheetName } from '../row';
 import type { AgreementDraft, AgreementForm } from './agreement';
@@ -16,7 +18,16 @@ export type Undo = { text: string; undo: Message; said: string; handOffKey: stri
 export type UiState = {
   view: 'panel' | 'full';
   route: Route;
+  /** Whose MRs Home is about: what needs me, my own MRs, or the team's (UX section 13.3). */
   tab: 'waiting' | 'mine' | 'team';
+  /** UC-34: the stage whose MRs Home lists; null for every stage. */
+  stage: Stage | null;
+  /** UC-33 A2: the decisions the member said "Later" to, in that order. Kept only while the view is open. */
+  later: string[];
+  /** The lists shown in full, past the first seven items. */
+  more: string[];
+  /** The tickets opened to their MRs: "<list>|<ticket>". */
+  openTickets: string[];
   /** The MR whose details are open under its row. One at a time. */
   openKey: string | null;
   /** The open "More" menu: the id of its row. */
@@ -46,6 +57,15 @@ export type UiState = {
 export type AppActions = RowActions & {
   go(route: Route): void;
   tab(tab: UiState['tab']): void;
+  /** UC-34: lists one stage, or every stage with null; with a scope, in that scope. */
+  stage(stage: Stage | null, scope?: UiState['tab']): void;
+  /** UC-33 A2. */
+  later(key: string): void;
+  showMore(list: string): void;
+  /** Opens or closes a ticket of a list. */
+  ticket(id: string): void;
+  /** UC-31 A3. */
+  ticketAct(item: TicketItem, act: 'dismiss' | 'snooze'): void;
   /** Shows an MR where it is listed, with its details open (and a sheet, when a notification asked for one). */
   show(key: string, sheet?: Sheet): void;
   closeSheet(): void;

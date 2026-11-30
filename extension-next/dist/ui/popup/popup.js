@@ -265,6 +265,9 @@
   function metaLine(view) {
     return [view.author.name.split(" ")[0], view.projectPath, view.ticket].filter(Boolean).join(" \xB7 ");
   }
+  function agentTag(view) {
+    return view.byAgent ? h("i", { class: "flag agent", title: "Opened by an agent: GitLab marks the account as a bot" }, "agent") : null;
+  }
   function mount(root2, ...children) {
     const scrolls = /* @__PURE__ */ new Map();
     for (const el of root2.querySelectorAll("[data-scroll]")) scrolls.set(el.dataset.scroll ?? "", el.scrollTop);
@@ -414,6 +417,38 @@
     }
   }
 
+  // extension-next/src/ui/life.ts
+  var STAGE_WORDS = { draft: "Draft", checks: "Pipeline", review: "Review", author: "Author", ready: "Ready" };
+  var STAGE_HINT = { draft: "Draft: no clock runs", checks: "The pipeline holds it", review: "With the reviewers, or waiting for one to be set", author: "Back with its author", ready: "Approved: ready to merge" };
+  var whereWords = (steps) => steps.filter((s) => s.count > 0).map((s) => `${s.count} in ${STAGE_WORDS[s.stage]}`).join(", ") || "no open MR";
+  function lifeView(steps, label, o) {
+    return h(
+      "ol",
+      { class: o.pick ? "life pickable" : "life", "aria-label": label },
+      ...steps.map((step2) => {
+        const at = step2.at === "behind" && o.ticks === false ? "ahead" : step2.at;
+        const hint = o.counts && step2.count > 0 ? `${step2.count} ${step2.count === 1 ? "MR" : "MRs"} \xB7 ${STAGE_HINT[step2.stage]}` : STAGE_HINT[step2.stage];
+        const picked = o.pick !== void 0 && o.selected === step2.stage;
+        const parts = [
+          h(
+            "span",
+            { class: `stepdot lvl-${step2.level}` },
+            at === "now" ? h("span", { class: "wheel" }, icon("wheel", { size: 22 })) : null,
+            at === "behind" ? icon("check", { size: 10 }) : null,
+            at === "now" && o.counts ? h("span", { class: "stepcount" }, String(step2.count)) : null
+          ),
+          h("span", { class: "steplabel" }, STAGE_WORDS[step2.stage])
+        ];
+        const pick = o.pick;
+        return h(
+          "li",
+          { class: picked ? `step ${at} picked` : `step ${at}`, "aria-current": at === "now" && !o.counts ? "step" : null, title: hint },
+          ...pick ? [h("button", { type: "button", class: "stepbtn", "aria-pressed": String(picked), "aria-label": `${STAGE_WORDS[step2.stage]}: ${step2.count} ${step2.count === 1 ? "MR" : "MRs"}`, "data-fid": `stage-${step2.stage}`, disabled: step2.count === 0 && !picked, onclick: () => pick(step2.stage) }, ...parts)] : parts
+        );
+      })
+    );
+  }
+
   // extension-next/src/ui/row.ts
   var rowId = (list, key) => `${list}|${key}`;
   function nextAction(v, ctx, a, id, long = false) {
@@ -485,7 +520,7 @@
     const title = gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `${id}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title);
     const pipeline = v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab", "data-fid": `${id}:pipe` }, a.open, icon("cross", { size: 12 }), "Pipeline") : v.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, icon("check", { size: 12, label: "Pipeline passed" })) : null;
     const foot = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
-    foot.push(pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
+    foot.push(agentTag(v), pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
     const bar = h(
       "span",
       { class: "rowbar" },
@@ -596,6 +631,8 @@
     const ctx = { me, now: s.now, team: s.mode === "team", busy: st.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: null, menu: st.menu, onTabKey: null };
     const list = (name, views, max) => h("div", { class: `card ${s.unreachableSince ? "dim" : ""}`, role: "list", "aria-label": name }, ...views.slice(0, max).map((v) => mrRow(v, ctx, a.row, { list: name, variant: "popup", showHolder: v.role === "author" })));
     if (st.justSetUp && s.iconOpens === "panel") append(body, h("p", { class: "banner going", role: "status" }, h("b", {}, "Balto is ready. "), "From now on the icon opens the side panel. ", h("button", { class: "link", onclick: () => a.openSidePanel() }, "Open the side panel")));
+    const stages = s.queue.stages.team;
+    if (stages.some((step2) => step2.count > 0)) append(body, lifeView(stages, `Open MRs: ${whereWords(stages)}`, { counts: true, ticks: false }));
     append(body, h("div", { class: "sect" }, h("h2", {}, "Waiting on me"), h("span", { class: "count" }, String(s.waiting.length))));
     if (s.waiting.length > 0) append(body, list("Waiting on me", s.waiting, MAX_WAITING));
     else {

@@ -167,6 +167,8 @@ export type MrView = {
   sourceBranch: string;
   targetBranch: string;
   author: PersonView;
+  /** UC-35: GitLab marks the account that opened it as a bot. A label only: no rule, clock or order reads it. */
+  byAgent: boolean;
   ticket: string | null;
   pipeline: MrObservation['pipeline'];
   draft: boolean;

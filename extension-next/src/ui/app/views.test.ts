@@ -14,7 +14,7 @@ const at = (time: string, day = 23) => `2026-11-${day}T${time}:00.000Z`;
 const KEY = 'payments/api!131';
 const MR = 'https://gitlab.company.test/payments/api/-/merge_requests/131';
 
-const uiOf = (over: Partial<UiState> = {}): UiState => ({ view: 'panel', route: 'home', tab: 'waiting', openKey: null, menu: null, sheet: null, sheetKey: null, showSnoozed: false, showDismissed: false, filter: '', undo: null, keysHelp: false, inboxOnlyMine: false, inboxEarlier: null, busy: null, error: null, toast: null, onTabKey: null, space: { groups: null, groupId: null, projects: null, chosen: [], name: '', created: null }, trackForm: { groups: null, groupId: null, projects: null, chosen: null }, agreement: EMPTY_AGREEMENT_FORM, note: null, ...over });
+const uiOf = (over: Partial<UiState> = {}): UiState => ({ view: 'panel', route: 'home', tab: 'waiting', stage: null, later: [], more: [], openTickets: [], openKey: null, menu: null, sheet: null, sheetKey: null, showSnoozed: false, showDismissed: false, filter: '', undo: null, keysHelp: false, inboxOnlyMine: false, inboxEarlier: null, busy: null, error: null, toast: null, onTabKey: null, space: { groups: null, groupId: null, projects: null, chosen: [], name: '', created: null }, trackForm: { groups: null, groupId: null, projects: null, chosen: null }, agreement: EMPTY_AGREEMENT_FORM, note: null, ...over });
 
 // Every action is a spy. `inSidePanel` is left out: only the popup, which has no sheets, has it.
 const actionsOf = (): AppActions => new Proxy({}, { get: (target: Record<string, unknown>, name: string) => (name === 'inSidePanel' ? undefined : (target[name] ??= vi.fn())) }) as unknown as AppActions;
@@ -66,7 +66,7 @@ describe('The MR row (plan E4b.5, UX section 12.3)', () => {
     // "Review" opens the changes, where a review is written.
     expect((row.querySelector('.btn') as HTMLAnchorElement).href).toBe(`${MR}/diffs`);
     button('More for !131')?.click();
-    expect(a.menu).toHaveBeenCalledWith(`Waiting on me|${KEY}`);
+    expect(a.menu).toHaveBeenCalledWith(`Your next decision|${KEY}`);
   });
 
   it('UC-06 A6: a failed pipeline on the row is itself the link to the pipeline', async () => {
@@ -83,7 +83,7 @@ describe('The MR row (plan E4b.5, UX section 12.3)', () => {
 
   it('UC-06 A6: More lists the shortcuts to GitLab, copying, and only the actions the engine allows', async () => {
     const { snapshot } = await waiting();
-    const { root, a } = render(snapshot, uiOf({ menu: `Waiting on me|${KEY}` }));
+    const { root, a } = render(snapshot, uiOf({ menu: `Your next decision|${KEY}` }));
     const menu = root.querySelector('[role="menu"]') as HTMLElement;
     const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
     expect(items.map((i) => i.textContent)).toEqual(['Overview', 'Changes', 'Pipeline', 'payments/api: all MRs', 'Copy link', 'Copy reference', 'Commit to a time…', 'Can\'t review…', expect.stringMatching(/^Snooze until /), 'Dismiss']);
@@ -144,7 +144,7 @@ describe('"Snoozed" and "Dismissed" (plan E4b.6, UC-31)', () => {
     const { h } = await waiting();
     const { snapshot } = await h.send({ type: 'act', act: 'dismiss', key: KEY });
     const closed = render(snapshot);
-    expect(closed.text()).toContain('Waiting 0');
+    expect(closed.text()).toContain('Needs me 0');
     expect(closed.text()).toContain('Dismissed1');
     expect(closed.text()).not.toContain('Retry failed webhooks');
     closed.button(/^Dismissed/)?.click();
@@ -267,6 +267,152 @@ describe('The Inbox (plan E4b.11, UX section 12.13)', () => {
     h.s.clock.set(at('08:21'));
     const after = (await h.send({ type: 'refresh' })).snapshot;
     expect(render(after, uiOf({ route: 'inbox', inboxOnlyMine: true })).text()).toContain('Nothing in the Inbox needs you now.');
+  });
+});
+
+describe('Home, the human in the loop (UX section 13)', () => {
+  const key = (iid: number) => `payments/api!${iid}`;
+  /** Eleven reviews wait on Teo: !10 since 08:00, !11 and !12 of the same ticket, and !20 to !27. Teo's !30 waits on Sam; !31 is Teo's draft. */
+  async function busy() {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    const m = h.s.model;
+    const late = m.mr(h.s.api, 10, sam, { title: 'Retry', sourceBranch: 'feat/ATK-102-retry', createdAt: at('07:00') });
+    const asked = [m.mr(h.s.api, 11, sam, { title: 'Retry, the tests', sourceBranch: 'feat/ATK-102-tests', createdAt: at('07:00') }), m.mr(h.s.api, 12, sam, { title: 'Retry, the docs', sourceBranch: 'docs/ATK-102-docs', createdAt: at('07:00') })];
+    for (let iid = 20; iid <= 27; iid += 1) asked.push(m.mr(h.s.api, iid, sam, { title: `Change ${iid}`, createdAt: at('07:00') }));
+    m.requestReview(m.mr(h.s.api, 30, teo, { title: 'Headers', createdAt: at('07:00') }), teo, sam, at('08:00'));
+    m.mr(h.s.api, 31, teo, { title: 'Sketch', createdAt: at('07:00'), draft: true });
+    await setUp(h);
+    m.requestReview(late, sam, teo, at('08:00'));
+    for (const mr of asked) m.requestReview(mr, sam, teo, at('13:30'));
+    h.s.clock.set(at('14:00'));
+    const { snapshot } = await h.send({ type: 'refresh' });
+    return { h, snapshot };
+  }
+  const rowsOf = (root: ParentNode, name: string) => Array.from(root.querySelectorAll(`[role="list"][aria-label="${name}"] > [role="listitem"]`));
+  const idOf = (item: Element) => item.getAttribute('data-row') ?? `ticket ${item.getAttribute('data-ticket')}`;
+
+  it('UC-33: the most pressing decision stands alone, with its one action; the others follow by ticket', async () => {
+    const { snapshot } = await busy();
+    const { root, a } = render(snapshot);
+    const next = root.querySelector('.nextcard') as HTMLElement;
+    expect(next.querySelector('h2')?.textContent).toBe('Your next decision');
+    expect(next.querySelector('.count')?.textContent).toBe('1 of 11');
+    expect(rowsOf(next, 'Your next decision').map(idOf)).toEqual([key(10)]);
+    expect(next.querySelector<HTMLAnchorElement>('a.btn.primary')?.textContent).toBe('Review');
+    expect(next.className).toContain('lvl-late');
+    // L3 and L5: the two other MRs of ATK-102 are one item; seven items, and the rest is counted.
+    expect(rowsOf(root, 'Then').map(idOf)).toEqual(['ticket ATK-102', key(20), key(21), key(22), key(23), key(24), key(25)]);
+    const more = root.querySelector('[data-fid="more-Then"]') as HTMLElement;
+    expect(more.textContent).toBe('Show 2 more');
+    more.click();
+    expect(a.showMore).toHaveBeenCalledWith('Then');
+    expect(rowsOf(render(snapshot, uiOf({ more: ['Then'] })).root, 'Then')).toHaveLength(9);
+  });
+
+  it('UC-33 A2: "Later" puts the decision at the end and shows the next one', async () => {
+    const { snapshot } = await busy();
+    const { root, a } = render(snapshot);
+    (root.querySelector('[data-fid="later"]') as HTMLElement).click();
+    expect(a.later).toHaveBeenCalledWith(key(10));
+    const after = render(snapshot, uiOf({ later: [key(10)], more: ['Then'] }));
+    expect(rowsOf(after.root, 'Your next decision').map(idOf)).toEqual([key(11)]);
+    expect(after.root.querySelector('.nextcard .count')?.textContent).toBe('1 of 11');
+    // It is last in the order: after !11 and !12 comes !20, not !10. In "Then" the three are one ticket, now the last item.
+    const third = render(snapshot, uiOf({ later: [key(10), key(11), key(12)], openTickets: ['Then|ATK-102'], more: ['Then'] }));
+    expect(rowsOf(third.root, 'Your next decision').map(idOf)).toEqual([key(20)]);
+    expect(rowsOf(third.root, 'Then: ATK-102').map(idOf)).toEqual([key(10), key(11), key(12)]);
+    // Said to all of them, the first one said is the next again.
+    const round = render(snapshot, uiOf({ later: snapshot.queue.decisions.map((v) => v.key) }));
+    expect(rowsOf(round.root, 'Your next decision').map(idOf)).toEqual([key(10)]);
+  });
+
+  it('UC-33 A1: when nothing is my move, Home says so and counts the rest', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 30, teo, { title: 'Headers', createdAt: at('07:00') }), teo, sam, at('08:00'));
+    const { snapshot } = await setUp(h);
+    const { root, text } = render(snapshot);
+    expect(text()).toContain('Nothing is your move.');
+    expect(root.querySelector('.nextcard')).toBeNull();
+    expect(Array.from(root.querySelectorAll('.elsewhere .pillx')).map((p) => p.textContent)).toEqual(['1 in review']);
+  });
+
+  it('UC-31 A3: several MRs of one ticket are one item, closed until opened, and can be dismissed and snoozed as one', async () => {
+    const { snapshot } = await busy();
+    const { root, a } = render(snapshot);
+    const ticket = root.querySelector('.tix[data-ticket="ATK-102"]') as HTMLElement;
+    expect(ticket.querySelector('.tixbtn')?.textContent).toBe('ATK-1022 MRs');
+    expect(ticket.querySelector('.tixbtn')?.getAttribute('aria-expanded')).toBe('false');
+    expect(ticket.querySelector('[data-row]')).toBeNull();
+    expect(ticket.querySelector('.tixhint')?.textContent).toBe('!11 Retry, the tests · !12 Retry, the docs');
+    (ticket.querySelector('.tixbtn') as HTMLElement).click();
+    expect(a.ticket).toHaveBeenCalledWith('Then|ATK-102');
+    (ticket.querySelector('[aria-label^="Dismiss ATK-102"]') as HTMLElement).click();
+    (ticket.querySelector('[aria-label^="Snooze ATK-102"]') as HTMLElement).click();
+    expect(vi.mocked(a.ticketAct).mock.calls.map(([item, act]) => [item.ticket, item.views.map((v) => v.iid), act])).toEqual([['ATK-102', [11, 12], 'dismiss'], ['ATK-102', [11, 12], 'snooze']]);
+    // Open: its MRs as rows, each with every action a row has.
+    const open = render(snapshot, uiOf({ openTickets: ['Then|ATK-102'] })).root.querySelector('.tix[data-ticket="ATK-102"]') as HTMLElement;
+    expect(rowsOf(open, 'Then: ATK-102').map(idOf)).toEqual([key(11), key(12)]);
+    expect(open.querySelector('.tixhint')).toBeNull();
+    // An MR shown from a notification opens its ticket.
+    expect(render(snapshot, uiOf({ openKey: key(12) })).root.querySelector('.tix[data-ticket="ATK-102"] [data-row]')).not.toBeNull();
+  });
+
+  it('UC-34: the line of stages counts the scope; a click on a stage lists it', async () => {
+    const { snapshot } = await busy();
+    const { root, a } = render(snapshot);
+    const line = root.querySelector('.life.pickable') as HTMLElement;
+    expect(line.getAttribute('aria-label')).toBe('Needs me: 11 in Review');
+    expect(Array.from(root.querySelectorAll('[role="tab"]')).map((t) => t.textContent)).toEqual(['Needs me 11', 'Mine 2']);
+    const stage = (name: string) => line.querySelector(`[data-fid="stage-${name}"]`) as HTMLButtonElement;
+    expect(stage('review').getAttribute('aria-label')).toBe('Review: 11 MRs');
+    expect(stage('draft').disabled).toBe(true);
+    // The most pressing clock of the stage colours its wheel: never colour alone, the count and the label are there.
+    expect(stage('review').querySelector('.stepdot')?.className).toContain('lvl-late');
+    stage('review').click();
+    expect(a.stage).toHaveBeenCalledWith('review');
+    const mine = render(snapshot, uiOf({ tab: 'mine', stage: 'draft' }));
+    expect(mine.root.querySelector('.life.pickable')?.getAttribute('aria-label')).toBe('Mine: 1 in Draft, 1 in Review');
+    expect(mine.root.querySelector('[data-fid="stage-draft"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(rowsOf(mine.root, 'Draft').map(idOf)).toEqual([key(31)]);
+    expect(mine.root.querySelector('[role="list"][aria-label="My MRs"]')).toBeNull();
+    (mine.root.querySelector('[data-fid="stage-all"]') as HTMLElement).click();
+    expect(mine.a.stage).toHaveBeenCalledWith(null);
+    // A second click on the picked stage shows every stage again.
+    (mine.root.querySelector('[data-fid="stage-draft"]') as HTMLElement).click();
+    expect(mine.a.stage).toHaveBeenLastCalledWith(null);
+  });
+
+  it('UC-34: what is not my move is numbers, and a number lists its stage', async () => {
+    const { snapshot } = await busy();
+    const { root, a } = render(snapshot);
+    const pills = Array.from(root.querySelectorAll<HTMLElement>('.elsewhere .pillx'));
+    expect(pills.map((p) => p.textContent)).toEqual(['1 draft', '1 in review']);
+    expect(root.querySelector(`[data-row="${key(30)}"]`)).toBeNull();
+    pills[0]!.click();
+    expect(a.stage).toHaveBeenCalledWith('draft', 'mine');
+  });
+
+  it('UC-35: an MR opened by an agent carries the tag "agent" beside the accountable person', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    const agent = h.s.model.user('coder-bot', 'Coder', { bot: true });
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 40, agent, { title: 'By the agent', assigneeIds: [sam.id], createdAt: at('07:00') }), sam, teo, at('08:00'));
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 41, sam, { title: 'By Sam', createdAt: at('07:00') }), sam, teo, at('08:00'));
+    const { snapshot } = await setUp(h);
+    const { root } = render(snapshot);
+    const tags = (iid: number) => Array.from(root.querySelectorAll(`[data-row="${key(iid)}"] .flag.agent`)).map((t) => t.textContent);
+    expect(tags(40)).toEqual(['agent']);
+    expect(tags(41)).toEqual([]);
+    expect(root.querySelector(`[data-row="${key(40)}"]`)?.textContent).toContain('Sam');
+  });
+
+  it('rule 1: nothing on Home offers to merge or approve, also not for a whole ticket', async () => {
+    const { snapshot } = await busy();
+    const { root } = render(snapshot, uiOf({ openTickets: ['Then|ATK-102'], more: ['Then'] }));
+    const names = Array.from(root.querySelectorAll('button, a')).map((b) => `${b.getAttribute('aria-label') ?? ''} ${b.textContent ?? ''}`.toLowerCase());
+    expect(names.filter((n) => /\bmerge\b(?! request)|approve/.test(n) && !/my merge requests|ready to merge/.test(n))).toEqual([]);
   });
 });
 

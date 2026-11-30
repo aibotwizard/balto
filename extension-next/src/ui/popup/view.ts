@@ -5,6 +5,7 @@ import type { MrView } from '../../engine/model';
 import { ago, dayAndTime, firstName, hostOf } from '../../words';
 import { append, avatar, gitlabLink, h, iconButton, mount } from '../dom';
 import { icon } from '../icons';
+import { lifeView, whereWords } from '../life';
 import { mrRow, type RowActions, type RowContext } from '../row';
 
 export type Detected = { base: string } | { notGitLab: true } | null;
@@ -114,6 +115,9 @@ function readyView(s: Snapshot, st: PopupState, a: PopupActions): HTMLElement {
   // UC-28 step 5: the last step of Setup says where the icon leads from now on.
   if (st.justSetUp && s.iconOpens === 'panel') append(body, h('p', { class: 'banner going', role: 'status' }, h('b', {}, 'Balto is ready. '), 'From now on the icon opens the side panel. ', h('button', { class: 'link', onclick: () => a.openSidePanel() }, 'Open the side panel')));
 
+  // UC-34: every open MR Balto shows the member, by stage, as on Home. The popup only shows the line; stages are picked in the side panel.
+  const stages = s.queue.stages.team;
+  if (stages.some((step) => step.count > 0)) append(body, lifeView(stages, `Open MRs: ${whereWords(stages)}`, { counts: true, ticks: false }));
   append(body, h('div', { class: 'sect' }, h('h2', {}, 'Waiting on me'), h('span', { class: 'count' }, String(s.waiting.length))));
   if (s.waiting.length > 0) append(body, list('Waiting on me', s.waiting, MAX_WAITING));
   else {

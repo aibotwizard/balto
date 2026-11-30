@@ -832,9 +832,9 @@ ATK-102 ↗                                   3 MRs
 
 > **UC-32 See my merge requests as a tree (proposed).** *Actor:* any member. *Trigger:* "Overview". 1. Balto lists the open MRs it shows the member under their Jira ticket. 2. An MR whose branch follows another MR's branch is drawn under it. 3. Each MR shows its state, whose move it is, and how long it has been so, in working time. 4. A click on a ticket opens it in Jira at the address the member or the team set. *E1 No Jira address is set:* tickets are not links, and the screen says where to set one. *A1 The lifecycle:* each ticket shows the five stages with how many of its MRs are in each; the state of an MR opens the same line for that MR.
 
-## 13. Proposed: the human in the loop (phase E4c)
+## 13. The human in the loop (phase E4c)
 
-**Asked for on 30 November 2026. Not built: a proposal, to be accepted before work starts.**
+**Asked for and accepted on 30 November 2026. Built, except what section 13.7 lists.** Where this section and sections 4 to 8 or 12 disagree about Home, this section wins.
 
 > "This tool is to make agentic code review in an agentic SDLC lifecycle easier for developers, human in the loop. Restructure everything around it to make it easier to deal with cognitive load and a mass amount of MRs."
 
@@ -894,13 +894,13 @@ Not your move                                        L1: numbers, not rows
 
 ### 13.5 Proposed use cases
 
-> **UC-33 Work my decisions one at a time (proposed).** *Actor:* any member. *Trigger:* Home. 1. Balto shows the most pressing MR that is the member's move, with its main action. 2. The member acts on it, or says "Later". 3. Balto shows the next. *A1 Nothing is the member's move:* Balto says so, and shows the counts by stage. *A2 Later:* the MR goes to the end of the queue until the view is closed; nothing is stored and no clock changes.
+> **UC-33 Work my decisions one at a time.** *Actor:* any member. *Trigger:* Home. 1. Balto shows the most pressing MR that is the member's move, with its main action. 2. The member acts on it, or says "Later". 3. Balto shows the next. *A1 Nothing is the member's move:* Balto says so, and shows the counts by stage. *A2 Later:* the MR goes to the end of the queue until the view is closed; nothing is stored and no clock changes.
 
-> **UC-34 See every open MR by stage (proposed).** *Actor:* any member. 1. Home shows the five stages with how many MRs of the chosen scope are in each. 2. A click on a stage lists its MRs by ticket. 3. MRs that are not the member's move are shown as counts until asked for.
+> **UC-34 See every open MR by stage.** *Actor:* any member. 1. Home shows the five stages with how many MRs of the chosen scope are in each. 2. A click on a stage lists its MRs by ticket. 3. MRs that are not the member's move are shown as counts until asked for.
 
-> **UC-31 A3 Dismiss or snooze a ticket (proposed).** The member dismisses or snoozes every MR of one ticket that Balto shows them, in one step, with one Undo. An MR of the ticket that appears later is not covered.
+> **UC-31 A3 Dismiss or snooze a ticket.** The member dismisses or snoozes every MR of one ticket that Balto shows them, in one step, with one Undo. An MR of the ticket that appears later is not covered.
 
-> **UC-35 Tell an agent's MR from a person's (proposed).** An MR whose author GitLab marks as a bot or a service account carries the tag "agent". The tag changes no rule, no clock and no order.
+> **UC-35 Tell an agent's MR from a person's.** An MR whose author GitLab marks as a bot or a service account carries the tag "agent". The tag changes no rule, no clock and no order.
 
 ### 13.6 Open decisions, with a recommendation
 
@@ -909,4 +909,22 @@ Not your move                                        L1: numbers, not rows
 3. **How many decisions at once?** Recommended: seven, not a setting.
 4. **Reminders by ticket?** Recommended: yes, only when several are due at the same moment; the cap counts the one notification.
 5. **Counts of AI findings beside an MR** (rule 11: counts for reviewers, findings for the author only) need a source that extension-next does not have. Not in this phase.
+
+### 13.7 As built, and what is not
+
+- **What a decision is.** A review that waits on the member; their own MR that came back, is ready to merge, or has no reviewer. Not a draft (its author is still writing it), not a snoozed or dismissed MR. The order is: past the target, due soon, urgent, the least time left, the longest held, then the reference.
+- **"Later" and tickets.** "Later" moves the MR to the end of the order, so the next decision is another one. In "Then" it is still drawn with the other MRs of its ticket.
+- **An item is an MR, or a ticket with several.** A ticket with one MR in a list is drawn as that MR's row. A closed ticket names its MRs in one line; it opens by itself when an MR in it is shown from a notification or the Inbox. A list shows seven items; while the member filters, it shows all.
+- **"Not your move"** lists a stage on Home itself (scope "Team", or "Mine" when the member works alone), not in the Overview: the same rows and actions as everywhere.
+- **A review that waits on the member keeps its clock chip** ("You: by 15:00"). Rows of lists that mix states show the state and whose move it is as pills.
+- **The full view** shows the same Home as the side panel, in one column; the two columns of section 8 are gone.
+- **The agent tag** reads GitLab's own `bot` mark of the account that opened the MR, which the reader already asks for. The accountable person stays the first assignee who is a person, as before. No label is read as a fallback: none was needed.
+- **The popup** shows the line of stages above its two lists. It keeps "Waiting on me" and "My MRs" as they were: it is where Setup happens and holds no sheets.
+
+Not built:
+
+1. **The Inbox by ticket** (13.4). It stays one group for each MR.
+2. **One reminder for several of a ticket** (13.4, decision 4). It changes the dispatcher's cap and freshness rules and needs its own tests against the ladder.
+3. **The line of stages in the pill on the MR page** (13.4).
+4. **Snooze and Dismiss for a ticket from the keyboard.** They are buttons on the ticket's line.
 

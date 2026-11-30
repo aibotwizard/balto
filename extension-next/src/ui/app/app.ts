@@ -22,6 +22,10 @@ const ui: UiState = {
   view: params.get('view') === 'full' ? 'full' : 'panel',
   route: ROUTES.includes(initial) ? initial : 'home',
   tab: 'waiting',
+  stage: null,
+  later: [],
+  more: [],
+  openTickets: [],
   openKey: null,
   menu: null,
   sheet: null,
@@ -161,6 +165,44 @@ const actions: AppActions = {
     ui.menu = null;
     draw();
   },
+  stage(stage, scope) {
+    ui.stage = stage;
+    if (scope) ui.tab = scope;
+    ui.menu = null;
+    draw();
+  },
+  later(key) {
+    // UC-33 A2: to the end of the queue for this sitting. Nothing is stored and no clock changes.
+    ui.later = [...ui.later.filter((k) => k !== key), key];
+    if (ui.openKey === key) ui.openKey = null;
+    ui.menu = null;
+    draw();
+  },
+  showMore(list) {
+    ui.more = [...ui.more, list];
+    draw();
+  },
+  ticket(id) {
+    ui.openTickets = ui.openTickets.includes(id) ? ui.openTickets.filter((t) => t !== id) : [...ui.openTickets, id];
+    draw();
+  },
+  async ticketAct(item, act) {
+    // UC-31 A3: every MR of the ticket that offers the act, in one step, with one Undo.
+    const name = item.ticket ?? 'The ticket';
+    if (act === 'dismiss') {
+      const views = item.views.filter((v) => v.actions.includes('dismiss'));
+      const keys = views.map((v) => v.key);
+      if (keys.length === 0 || !(await call({ type: 'ticket', act: 'dismiss', keys }, null))) return;
+      const held = views.some((v) => v.onMe && v.role === 'reviewer');
+      offerUndo({ text: `${name}: ${keys.length} ${keys.length === 1 ? 'MR is' : 'MRs are'} dismissed.${held ? ' You are still the reviewer in GitLab.' : ''}`, undo: { type: 'ticket', act: 'restore', keys }, said: 'Back in your list', handOffKey: null });
+    } else {
+      const until = snapshot?.commitChoices[snapshot.commitChoices.length - 1]?.by;
+      const keys = item.views.filter((v) => v.actions.includes('snooze') && !v.snoozedUntil).map((v) => v.key);
+      if (!until || keys.length === 0 || !(await call({ type: 'ticket', act: 'snooze', keys, until }, null))) return;
+      offerUndo({ text: `${name}: ${keys.length} ${keys.length === 1 ? 'review is' : 'reviews are'} hidden until ${dayAndTime(until)}.`, undo: { type: 'ticket', act: 'snooze', keys, until: null }, said: 'Back in your list', handOffKey: null });
+    }
+    draw();
+  },
   show(key, sheet = null) {
     if (!snapshot) return;
     // Where the MR is listed: the tab of the side panel, or one of the sections at the end.
@@ -171,6 +213,7 @@ const actions: AppActions = {
     else ui.tab = 'team';
     ui.route = 'home';
     ui.filter = '';
+    ui.stage = null;
     ui.openKey = key;
     ui.menu = null;
     ui.sheet = sheet;
@@ -376,6 +419,10 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === '?') return done(), actions.keys(true);
   if (e.key === 'z' || e.key === 'Z') return ui.undo ? (done(), actions.undo()) : undefined;
+  if ((e.key === 'n' || e.key === 'N') && ui.route === 'home') {
+    const later = root.querySelector<HTMLElement>('[data-fid="later"]');
+    if (later) return done(), later.click();
+  }
   if (!row) {
     if ((e.key === 'j' || e.key === 'ArrowDown') && target === document.body) return done(), focusRow(rows[0]);
     return;

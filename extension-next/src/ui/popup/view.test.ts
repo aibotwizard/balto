@@ -52,6 +52,9 @@ describe('The popup (UX section 4)', () => {
     });
     const { root, a, text } = render(s);
     expect(text).toContain('Waiting on me1');
+    // UC-34: the line of stages, as on Home.
+    expect(root.querySelector('.life')?.getAttribute('aria-label')).toBe('Open MRs: 1 in Review');
+    expect(root.querySelector('.life .step.now .stepcount')?.textContent).toBe('1');
     expect(text).toContain('Retry failed webhooks');
     expect(text).toContain('3 h left');
     expect(text).toContain('Read just now');

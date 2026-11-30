@@ -444,3 +444,83 @@ describe('The Overview: MRs as a tree under their Jira ticket', () => {
     expect(snapshot.mine.find((v) => v.iid === 1)?.links.ticket).toBe('https://jira.company.test/browse/ATK-102');
   });
 });
+
+describe('The human in the loop: decisions, stages and tickets (UX section 13)', () => {
+  /** !10 and !11 wait on Teo; !12 is Teo's without a reviewer; !13 is Teo's draft; !14 is Teo's and waits on Sam. */
+  async function day() {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    const m = h.s.model;
+    m.requestReview(m.mr(h.s.api, 10, sam, { title: 'Retry', sourceBranch: 'feat/ATK-102-retry', createdAt: at('07:00') }), sam, teo, at('08:00'));
+    const fresh = m.mr(h.s.api, 11, sam, { title: 'Retry, the tests', sourceBranch: 'feat/ATK-102-tests', createdAt: at('07:00') });
+    m.mr(h.s.api, 12, teo, { title: 'Typo', sourceBranch: 'fix/ATK-7-typo', createdAt: at('07:00') });
+    m.mr(h.s.api, 13, teo, { title: 'Sketch', sourceBranch: 'feat/ATK-7-sketch', createdAt: at('07:00'), draft: true });
+    m.requestReview(m.mr(h.s.api, 14, teo, { title: 'Headers', sourceBranch: 'feat/ATK-9-headers', createdAt: at('07:00') }), teo, sam, at('08:00'));
+    await setUp(h);
+    m.requestReview(fresh, sam, teo, at('13:30'));
+    h.s.clock.set(at('14:00'));
+    await h.send({ type: 'refresh' });
+    return h;
+  }
+  const counts = (steps: { stage: string; count: number }[]) => Object.fromEntries(steps.filter((s) => s.count > 0).map((s) => [s.stage, s.count]));
+
+  it('UC-33: the most pressing decision is first; a draft and an MR that waits on someone else are not decisions', async () => {
+    const h = await day();
+    const { snapshot } = await h.send({ type: 'snapshot' });
+    expect(snapshot.queue.decisions.map((v) => [v.iid, v.level])).toEqual([[10, 'late'], [11, 'ok'], [12, 'none']]);
+  });
+
+  it('UC-34: the stages count every MR of the scope once, and what is not my move is counted apart', async () => {
+    const h = await day();
+    const { queue } = (await h.send({ type: 'snapshot' })).snapshot;
+    expect(counts(queue.stages.needs)).toEqual({ review: 3 });
+    expect(counts(queue.stages.mine)).toEqual({ draft: 1, review: 2 });
+    expect(counts(queue.stages.team)).toEqual({ draft: 1, review: 4 });
+    expect(counts(queue.elsewhere)).toEqual({ draft: 1, review: 1 });
+  });
+
+  it('UC-31 A3: a ticket is dismissed and restored as one', async () => {
+    const h = await day();
+    const keys = ['payments/api!10', 'payments/api!11'];
+    const gone = (await h.send({ type: 'ticket', act: 'dismiss', keys })).snapshot;
+    expect(gone.queue.decisions.map((v) => v.iid)).toEqual([12]);
+    expect(gone.dismissed.map((v) => v.iid).sort()).toEqual([10, 11]);
+    const back = (await h.send({ type: 'ticket', act: 'restore', keys })).snapshot;
+    expect(back.queue.decisions.map((v) => v.iid)).toEqual([10, 11, 12]);
+  });
+
+  it('UC-31 A3: a ticket is snoozed and woken as one; only reviews that wait on me are hidden', async () => {
+    const h = await day();
+    const keys = ['payments/api!10', 'payments/api!11'];
+    const hidden = (await h.send({ type: 'ticket', act: 'snooze', keys, until: at('16:00') })).snapshot;
+    expect(hidden.snoozed.map((v) => v.iid).sort()).toEqual([10, 11]);
+    expect(hidden.queue.decisions.map((v) => v.iid)).toEqual([12]);
+    const awake = (await h.send({ type: 'ticket', act: 'snooze', keys, until: null })).snapshot;
+    expect(awake.queue.decisions.map((v) => v.iid)).toEqual([10, 11, 12]);
+  });
+
+  it('UC-35: an MR opened by an agent says so; the tag changes no order and no clock', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    const m = h.s.model;
+    const agent = m.user('coder-bot', 'Coder', { bot: true });
+    m.requestReview(m.mr(h.s.api, 40, agent, { title: 'By the agent', assigneeIds: [sam.id], createdAt: at('07:00') }), sam, teo, at('08:00'));
+    m.requestReview(m.mr(h.s.api, 41, sam, { title: 'By Sam', createdAt: at('07:00') }), sam, teo, at('08:00'));
+    await setUp(h);
+    h.s.clock.set(at('09:00'));
+    const { decisions } = (await h.send({ type: 'refresh' })).snapshot.queue;
+    // The accountable person is the assignee, as before: the tag is beside them, not instead of them.
+    expect(decisions.map((v) => [v.iid, v.byAgent, v.author.username, v.level, v.clock])).toEqual([
+      [40, true, 'sam', 'ok', { kind: 'left', minutes: 180 }],
+      [41, false, 'sam', 'ok', { kind: 'left', minutes: 180 }],
+    ]);
+    expect(decisions.map((v) => v.actions)).toEqual([decisions[1]!.actions, decisions[1]!.actions]);
+  });
+
+  it('UC-31 A3: a ticket act names at least one MR, and an unknown MR is refused', async () => {
+    const h = await day();
+    expect(await h.send({ type: 'ticket', act: 'dismiss', keys: [] })).toMatchObject({ ok: false });
+    expect(await h.send({ type: 'ticket', act: 'dismiss', keys: ['payments/api!999'] })).toMatchObject({ ok: false });
+  });
+});
+

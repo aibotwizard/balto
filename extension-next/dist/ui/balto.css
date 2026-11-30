@@ -365,6 +365,37 @@ kbd { padding: 1px 6px; border: 1px solid var(--color-border); border-radius: 6p
 @keyframes balto-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wheel { animation: none; } }
 
+/* Home, the human in the loop: stages to pick, the next decision, tickets as one item, numbers */
+.life.pickable { margin: 0 0 2px; }
+.stepbtn { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; border-radius: 8px; cursor: pointer; }
+.stepbtn:disabled { cursor: default; opacity: .7; }
+.stepbtn:not(:disabled):hover .steplabel { color: var(--color-text); }
+.step.picked .stepdot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent); }
+.step.picked .steplabel { color: var(--color-primary); font-weight: 700; }
+.life.pickable .step + .step::before { top: 12px; }
+.nextcard { display: flex; flex-direction: column; }
+.nextcard .card { border-width: 2px; border-color: var(--color-primary); box-shadow: var(--shadow-1); }
+.nextcard.lvl-late .card { border-color: var(--color-late-text); }
+.nextcard.lvl-soon .card { border-color: var(--color-warn-text); }
+.nextfoot { margin-top: 4px; }
+.tix { display: flex; flex-direction: column; gap: 2px; padding: 6px var(--space-3); border-left: 3px solid transparent; }
+.tix + .row, .row + .tix, .tix + .tix { border-top: 1px solid var(--color-border); }
+.tix.lvl-late { border-left-color: var(--color-late-text); }
+.tix.lvl-soon { border-left-color: var(--color-warn-text); }
+.tixhead { display: flex; align-items: center; gap: 6px; min-height: 30px; }
+.tixbtn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; font: 650 .875rem/1.25rem var(--font); color: var(--color-text); cursor: pointer; }
+.tixhint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 22px; }
+.tixrows { margin: 2px calc(-1 * var(--space-3)) -6px; border-top: 1px solid var(--color-border); }
+.elsewhere { display: flex; flex-direction: column; gap: 6px; margin-top: var(--space-2); }
+.elsewhere h3 { font: 650 .8125rem/1.125rem var(--font); color: var(--color-text-muted); }
+.flag.agent { border: 1px solid var(--color-border); background: none; line-height: 1rem; }
+.popup .life { margin: 0 0 var(--space-3); }
+.pillrow { display: flex; flex-wrap: wrap; gap: 6px; }
+.pillx.pick { border: 0; cursor: pointer; height: 22px; }
+.pillx.pick:hover { color: var(--color-text); }
+.link.more { align-self: flex-start; }
+.fullview .stack > .life.pickable, .fullview .stack > .seg { max-width: 560px; }
+
 /* the navigation with drawn icons */
 .sp-nav { grid-template-columns: repeat(5, 1fr); }
 .sp-nav button { display: flex; flex-direction: column; align-items: center; gap: 2px; }

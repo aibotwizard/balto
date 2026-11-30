@@ -1,6 +1,9 @@
 "use strict";
 (() => {
   // extension-next/src/gitlab/links.ts
+  function ticketLink(key, jiraBase) {
+    return key && jiraBase ? `${jiraBase.replace(/\/+$/, "")}/browse/${encodeURIComponent(key)}` : null;
+  }
   function mrRootOf(url) {
     const match = /^(.*\/-\/merge_requests\/\d+)(?:[/?#].*)?$/.exec(url);
     return match ? match[1] : null;
@@ -230,6 +233,9 @@
   }
   function metaLine(view) {
     return [view.author.name.split(" ")[0], view.projectPath, view.ticket].filter(Boolean).join(" \xB7 ");
+  }
+  function agentTag(view) {
+    return view.byAgent ? h("i", { class: "flag agent", title: "Opened by an agent: GitLab marks the account as a bot" }, "agent") : null;
   }
   function mount(root2, ...children) {
     const scrolls = /* @__PURE__ */ new Map();
@@ -589,6 +595,66 @@
     );
   }
 
+  // extension-next/src/engine/tree.ts
+  var STAGE_OF = { draft: "draft", automated_checks: "checks", needs_reviewer: "review", waiting_for_review: "review", with_author: "author", ready_to_merge: "ready" };
+  var stageOf = (view) => view.draft ? "draft" : STAGE_OF[view.state] ?? null;
+
+  // extension-next/src/engine/queue.ts
+  var PRESSING = ["none", "ok", "soon", "late"];
+  var left = (v) => v.clock.kind === "late" ? -v.clock.minutes : v.clock.kind === "left" ? v.clock.minutes : Number.MAX_SAFE_INTEGER;
+  function byPressing(a, b) {
+    const level = (v) => v.level === "late" ? 0 : v.level === "soon" ? 1 : 2;
+    return level(a) - level(b) || Number(b.urgent) - Number(a.urgent) || left(a) - left(b) || b.heldMinutes - a.heldMinutes || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  }
+  function byTicket(views2, jiraBase) {
+    const items = [];
+    const known = /* @__PURE__ */ new Map();
+    for (const view of views2) {
+      const found = view.ticket ? known.get(view.ticket) : void 0;
+      if (found) {
+        found.views.push(view);
+        if (PRESSING.indexOf(view.level) > PRESSING.indexOf(found.level)) found.level = view.level;
+        continue;
+      }
+      const item = { id: view.ticket ?? view.key, ticket: view.ticket, url: ticketLink(view.ticket, jiraBase), views: [view], level: view.level };
+      items.push(item);
+      if (view.ticket) known.set(view.ticket, item);
+    }
+    return items;
+  }
+
+  // extension-next/src/ui/life.ts
+  var STAGE_WORDS = { draft: "Draft", checks: "Pipeline", review: "Review", author: "Author", ready: "Ready" };
+  var STAGE_HINT = { draft: "Draft: no clock runs", checks: "The pipeline holds it", review: "With the reviewers, or waiting for one to be set", author: "Back with its author", ready: "Approved: ready to merge" };
+  var whereWords = (steps) => steps.filter((s) => s.count > 0).map((s) => `${s.count} in ${STAGE_WORDS[s.stage]}`).join(", ") || "no open MR";
+  function lifeView(steps, label, o) {
+    return h(
+      "ol",
+      { class: o.pick ? "life pickable" : "life", "aria-label": label },
+      ...steps.map((step) => {
+        const at = step.at === "behind" && o.ticks === false ? "ahead" : step.at;
+        const hint = o.counts && step.count > 0 ? `${step.count} ${step.count === 1 ? "MR" : "MRs"} \xB7 ${STAGE_HINT[step.stage]}` : STAGE_HINT[step.stage];
+        const picked = o.pick !== void 0 && o.selected === step.stage;
+        const parts = [
+          h(
+            "span",
+            { class: `stepdot lvl-${step.level}` },
+            at === "now" ? h("span", { class: "wheel" }, icon("wheel", { size: 22 })) : null,
+            at === "behind" ? icon("check", { size: 10 }) : null,
+            at === "now" && o.counts ? h("span", { class: "stepcount" }, String(step.count)) : null
+          ),
+          h("span", { class: "steplabel" }, STAGE_WORDS[step.stage])
+        ];
+        const pick = o.pick;
+        return h(
+          "li",
+          { class: picked ? `step ${at} picked` : `step ${at}`, "aria-current": at === "now" && !o.counts ? "step" : null, title: hint },
+          ...pick ? [h("button", { type: "button", class: "stepbtn", "aria-pressed": String(picked), "aria-label": `${STAGE_WORDS[step.stage]}: ${step.count} ${step.count === 1 ? "MR" : "MRs"}`, "data-fid": `stage-${step.stage}`, disabled: step.count === 0 && !picked, onclick: () => pick(step.stage) }, ...parts)] : parts
+        );
+      })
+    );
+  }
+
   // extension-next/src/ui/row.ts
   var rowId = (list2, key) => `${list2}|${key}`;
   function nextAction(v, ctx, a, id, long = false) {
@@ -660,7 +726,7 @@
     const title = gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `${id}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title);
     const pipeline = v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab", "data-fid": `${id}:pipe` }, a.open, icon("cross", { size: 12 }), "Pipeline") : v.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, icon("check", { size: 12, label: "Pipeline passed" })) : null;
     const foot = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
-    foot.push(pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
+    foot.push(agentTag(v), pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
     const bar = h(
       "span",
       { class: "rowbar" },
@@ -719,12 +785,87 @@
   function readLine(s, a) {
     return h("p", { class: "small muted", style: "margin-top:12px" }, `Read from ${hostOf(s.base)} ${ago(s.readAt, s.now)} \xB7 `, h("button", { class: "link", "data-fid": "refresh", onclick: a.refresh }, "Refresh"), " \xB7 ", h("button", { class: "link", "data-fid": "keys", onclick: () => a.keys(true) }, "Keys"));
   }
+  var CAP = 7;
+  var SCOPE = { waiting: "needs", mine: "mine", team: "team" };
+  var SCOPE_WORDS = { waiting: "Needs me", mine: "Mine", team: "Team" };
+  function scopeViews(s, tab) {
+    if (tab === "waiting") return s.queue.decisions;
+    if (tab === "mine") return s.mine;
+    return [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team].sort(byPressing);
+  }
+  function ticketItem(item, name, ui2, a, ctx, row) {
+    const id = `${name}|${item.id}`;
+    const ticket = item.ticket ?? "";
+    const n = item.views.length;
+    const open = ui2.openTickets.includes(id) || ui2.filter !== "" || item.views.some((v) => v.key === ui2.openKey);
+    const lead = item.views.find((v) => v.level === item.level) ?? item.views[0];
+    const reviews = item.views.filter((v) => v.actions.includes("snooze") && !v.snoozedUntil).length;
+    return h(
+      "div",
+      { class: `tix lvl-${item.level} ${open ? "open" : ""}`, role: "listitem", "data-ticket": item.id },
+      h(
+        "div",
+        { class: "tixhead" },
+        h("button", { type: "button", class: "tixbtn", "aria-expanded": String(open), "data-fid": `${id}:open`, onclick: () => a.ticket(id) }, icon(open ? "down" : "right"), h("b", {}, ticket), h("span", { class: "count" }, `${n} MRs`)),
+        clockPill(lead),
+        h("span", { class: "grow" }),
+        item.url ? gitlabLink(item.url, { class: "icon quiet", title: `Open ${ticket} in Jira`, "aria-label": `Open ${ticket} in Jira`, "data-fid": `${id}:jira` }, a.openUrl, icon("external")) : null,
+        reviews > 0 && ctx.snoozeUntil ? iconButton("clock", `Snooze ${ticket}: hide its ${reviews === 1 ? "review" : `${reviews} reviews`} until ${dayAndTime(ctx.snoozeUntil)}`, { class: "icon quiet", "data-fid": `${id}:snooze`, disabled: ctx.busy, onclick: () => a.ticketAct(item, "snooze") }) : null,
+        item.views.some((v) => v.actions.includes("dismiss")) ? iconButton("hide", `Dismiss ${ticket}: hide its ${n} MRs from my lists`, { class: "icon quiet", "data-fid": `${id}:dismiss`, disabled: ctx.busy, onclick: () => a.ticketAct(item, "dismiss") }) : null
+      ),
+      open ? null : h("span", { class: "small muted tixhint" }, item.views.map((v) => `!${v.iid} ${v.title}`).join(" \xB7 ")),
+      open ? h("div", { class: "tixrows", role: "list", "aria-label": `${name}: ${ticket}` }, ...item.views.map(row)) : null
+    );
+  }
   function list(s, ui2, a, name, views2, empty, options = {}) {
+    if (views2.length === 0) return empty ? [h("p", { class: "banner" }, empty)] : [];
     const shown = views2.filter((v) => matches(v, ui2.filter));
-    if (views2.length === 0) return h("p", { class: "banner" }, empty);
-    if (shown.length === 0) return h("p", { class: "banner" }, `Nothing here matches "${ui2.filter}".`);
+    if (shown.length === 0) return [h("p", { class: "banner" }, `Nothing here matches "${ui2.filter}".`)];
     const ctx = rowContext(s, ui2);
-    return h("div", { class: "card", role: "list", "aria-label": name }, ...shown.map((v) => mrRow(v, ctx, a, { list: name, variant: "compact", ...options })));
+    const items = byTicket(shown, s.jira.url);
+    const at = items.findIndex((item) => item.views.some((v) => v.key === ui2.openKey));
+    const visible = ui2.more.includes(name) || ui2.filter !== "" || at >= CAP ? items : items.slice(0, CAP);
+    const rest = items.length - visible.length;
+    const row = (v) => mrRow(v, ctx, a, { list: name, variant: "compact", showHolder: v.role === "author", pills: v.role !== "reviewer", ...options });
+    return [
+      h("div", { class: "card", role: "list", "aria-label": name }, ...visible.map((item) => item.views.length === 1 ? row(item.views[0]) : ticketItem(item, name, ui2, a, ctx, row))),
+      rest > 0 ? h("button", { class: "link more", "data-fid": `more-${name}`, onclick: () => a.showMore(name) }, `Show ${rest} more`) : null
+    ];
+  }
+  var ELSEWHERE = {
+    draft: (n) => `${n} ${n === 1 ? "draft" : "drafts"}`,
+    checks: (n) => `Pipeline holds ${n}`,
+    review: (n) => `${n} in review`,
+    author: (n) => `${n} with ${n === 1 ? "its author" : "authors"}`,
+    ready: (n) => `${n} ready to merge`
+  };
+  function elsewhere(s, a) {
+    const parts = s.queue.elsewhere.filter((step) => step.count > 0);
+    if (parts.length === 0) return null;
+    const scope = s.mode === "team" ? "team" : "mine";
+    return h("section", { class: "elsewhere", "aria-label": "Not your move" }, h("h3", {}, "Not your move"), h("div", { class: "pillrow" }, ...parts.map((step) => h("button", { type: "button", class: "pillx neutral pick", "data-fid": `else-${step.stage}`, title: `List them: ${STAGE_WORDS[step.stage]}`, onclick: () => a.stage(step.stage, scope) }, ELSEWHERE[step.stage](step.count)))));
+  }
+  function decisions(s, ui2, a) {
+    const all = s.queue.decisions;
+    if (all.length === 0) return [h("p", { class: "banner" }, "Nothing is your move."), elsewhere(s, a)];
+    const shown = all.filter((v) => matches(v, ui2.filter));
+    if (shown.length === 0) return [h("p", { class: "banner" }, `Nothing here matches "${ui2.filter}".`)];
+    const order = [...shown.filter((v) => !ui2.later.includes(v.key)), ...ui2.later.flatMap((key) => shown.filter((v) => v.key === key))];
+    const next = order[0];
+    const rest = order.slice(1);
+    const ctx = rowContext(s, ui2);
+    const later = rest.length > 0 ? h("p", { class: "small nextfoot" }, h("button", { class: "link", "data-fid": "later", title: "To the end of the queue, until you close this view. Key: N", onclick: () => a.later(next.key) }, "Later"), next.ticket ? h("span", { class: "muted" }, ` \xB7 ${next.ticket}`) : null) : null;
+    return [
+      h(
+        "section",
+        { class: `nextcard lvl-${next.level}`, "aria-label": "Your next decision" },
+        h("div", { class: "sect" }, h("h2", {}, "Your next decision"), h("span", { class: "count" }, `1 of ${shown.length}`)),
+        h("div", { class: "card", role: "list", "aria-label": "Your next decision" }, mrRow(next, ctx, a, { list: "Your next decision", variant: "compact", pills: next.role !== "reviewer", showHolder: next.role === "author", footer: later }))
+      ),
+      rest.length > 0 ? section2("Then", rest.length) : null,
+      ...list(s, ui2, a, "Then", rest, ""),
+      elsewhere(s, a)
+    ];
   }
   function section2(title, count, level = "h3") {
     return h("div", { class: "sect" }, h(level, {}, title), h("span", { class: "count" }, String(count)));
@@ -760,6 +901,7 @@
     ["M", 'The "More" menu'],
     ["S", "Snooze"],
     ["X", "Dismiss"],
+    ["N", "Later: the next decision"],
     ["Z", "Undo the last Snooze or Dismiss"],
     ["/", "The filter"],
     ["?", "This list"]
@@ -772,7 +914,7 @@
     );
   }
   function filterField(s, ui2, a) {
-    const longest = Math.max(s.waiting.length, s.mine.length, s.needsReviewer.length + s.team.length);
+    const longest = Math.max(s.queue.decisions.length, s.mine.length, s.needsReviewer.length + s.team.length);
     if (ui2.view === "panel" && longest <= FILTER_FROM && !ui2.filter) return null;
     return h("label", { class: "filter" }, icon("search"), h("input", { class: "field", type: "search", placeholder: "Filter: !131, title, project, author, ticket", "aria-label": "Filter the lists", value: ui2.filter, "data-fid": "filter", oninput: (e) => a.setFilter(e.target.value) }));
   }
@@ -786,25 +928,25 @@
     const all = [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team, ...s.snoozed, ...s.dismissed];
     const onTab = ui2.onTabKey ? all.find((v) => v.key === ui2.onTabKey) : void 0;
     if (onTab && ui2.view === "panel" && ui2.openKey !== onTab.key) append(root2, h("p", { class: "banner" }, `You are on !${onTab.iid} \xB7 `, h("button", { class: "link", "data-fid": "ontab", onclick: () => a.show(onTab.key) }, "Show it")));
-    append(root2, filterField(s, ui2, a));
     const needs = s.needsReviewer;
-    if (ui2.view === "full") {
-      append(
-        root2,
-        h("div", { class: "cols" }, h("div", {}, section2("Waiting on me", s.waiting.length, "h2"), list(s, ui2, a, "Waiting on me", s.waiting, "Nothing is waiting on you.")), h("div", {}, section2("My MRs", s.mine.length, "h2"), list(s, ui2, a, "My MRs", s.mine, "You have no open MRs.", { showHolder: true, pills: true }))),
-        s.mode === "team" ? h("div", {}, section2("Needs reviewer", needs.length, "h2"), list(s, ui2, a, "Needs reviewer", needs, "Every MR has a reviewer.", { pills: true })) : null,
-        s.mode === "team" ? h("div", {}, section2("The team's other MRs", s.team.length, "h2"), list(s, ui2, a, "The team's other MRs", s.team, "Nothing else is open.", { showHolder: true, pills: true })) : null
-      );
-    } else {
-      const tabs = [["waiting", "Waiting", s.waiting.length], ["mine", "Mine", s.mine.length]];
-      if (s.mode === "team") tabs.push(["team", "Team", needs.length + s.team.length]);
-      append(root2, h("div", { class: "seg", role: "tablist" }, ...tabs.map(([k, label, n]) => h("button", { role: "tab", "aria-selected": String(ui2.tab === k), "data-fid": `tab-${k}`, onclick: () => a.tab(k) }, `${label} ${n}`))));
-      if (ui2.tab === "waiting") {
-        append(root2, list(s, ui2, a, "Waiting on me", s.waiting, "Nothing is waiting on you."));
-        if (s.waiting.length === 0 && needs.length > 0) append(root2, section2("Needs reviewer", needs.length), list(s, ui2, a, "Needs reviewer", needs, "", { pills: true }));
-      } else if (ui2.tab === "mine") append(root2, list(s, ui2, a, "My MRs", s.mine, "You have no open MRs.", { showHolder: true, pills: true }));
-      else append(root2, section2("Needs reviewer", needs.length), list(s, ui2, a, "Needs reviewer", needs, "Every MR has a reviewer.", { pills: true }), section2("Everything else", s.team.length), list(s, ui2, a, "Everything else", s.team, "Nothing else is open.", { showHolder: true, pills: true }));
-    }
+    const tabs = [["waiting", s.queue.decisions.length], ["mine", s.mine.length]];
+    if (s.mode === "team") tabs.push(["team", s.waiting.length + s.mine.length + needs.length + s.team.length]);
+    const tab = tabs.some(([k]) => k === ui2.tab) ? ui2.tab : "waiting";
+    const steps = s.queue.stages[SCOPE[tab]];
+    append(
+      root2,
+      lifeView(steps, `${SCOPE_WORDS[tab]}: ${whereWords(steps)}`, { counts: true, ticks: false, selected: ui2.stage, pick: (stage) => a.stage(ui2.stage === stage ? null : stage) }),
+      h("div", { class: "seg", role: "tablist" }, ...tabs.map(([k, n]) => h("button", { role: "tab", "aria-selected": String(tab === k), "data-fid": `tab-${k}`, onclick: () => a.tab(k) }, `${SCOPE_WORDS[k]} ${n}`))),
+      filterField(s, ui2, a)
+    );
+    if (ui2.stage) {
+      const stage = ui2.stage;
+      const views2 = scopeViews(s, tab).filter((v) => stageOf(v) === stage);
+      const name = STAGE_WORDS[stage];
+      append(root2, h("div", { class: "sect" }, h("h2", {}, `${name} \xB7 ${SCOPE_WORDS[tab]}`), h("span", { class: "count" }, String(views2.length)), h("button", { class: "link small", "data-fid": "stage-all", onclick: () => a.stage(null) }, "All stages")), ...list(s, ui2, a, name, views2, `No MR is in "${name}" here.`, { pills: true }));
+    } else if (tab === "waiting") append(root2, ...decisions(s, ui2, a));
+    else if (tab === "mine") append(root2, section2("My MRs", s.mine.length, "h2"), ...list(s, ui2, a, "My MRs", s.mine, "You have no open MRs.", { showHolder: true, pills: true }));
+    else append(root2, section2("Needs reviewer", needs.length), ...list(s, ui2, a, "Needs reviewer", needs, "Every MR has a reviewer.", { pills: true }), section2("Everything else", s.team.length), ...list(s, ui2, a, "Everything else", s.team, "Nothing else is open.", { showHolder: true, pills: true }));
     append(root2, hidden(s, ui2, a, "snoozed"), hidden(s, ui2, a, "dismissed"));
     append(
       root2,
@@ -937,29 +1079,6 @@
   }
 
   // extension-next/src/ui/app/tree.ts
-  var STAGE_WORDS = { draft: "Draft", checks: "Pipeline", review: "Review", author: "Author", ready: "Ready" };
-  var STAGE_HINT = { draft: "Draft: no clock runs", checks: "The pipeline holds it", review: "With the reviewers, or waiting for one to be set", author: "Back with its author", ready: "Approved: ready to merge" };
-  function lifeView(steps, label, counts) {
-    return h(
-      "ol",
-      { class: "life", "aria-label": label },
-      ...steps.map(
-        (step) => h(
-          "li",
-          { class: `step ${step.at}`, "aria-current": step.at === "now" && !counts ? "step" : null, title: counts && step.count > 0 ? `${step.count} ${step.count === 1 ? "MR" : "MRs"} \xB7 ${STAGE_HINT[step.stage]}` : STAGE_HINT[step.stage] },
-          h(
-            "span",
-            { class: `stepdot lvl-${step.level}` },
-            step.at === "now" ? h("span", { class: "wheel" }, icon("wheel", { size: 22 })) : null,
-            step.at === "behind" ? icon("check", { size: 10 }) : null,
-            step.at === "now" && counts ? h("span", { class: "stepcount" }, String(step.count)) : null
-          ),
-          h("span", { class: "steplabel" }, STAGE_WORDS[step.stage])
-        )
-      )
-    );
-  }
-  var whereWords = (steps) => steps.filter((s) => s.count > 0).map((s) => `${s.count} in ${STAGE_WORDS[s.stage]}`).join(", ");
   var keeps = (node, filter) => matches(node.view, filter) || node.children.some((c) => keeps(c, filter));
   function nodeView(node, s, ui2, a) {
     const v = node.view;
@@ -983,11 +1102,12 @@
           // How long it has been in this state, with this holder, in working time.
           v.heldMinutes > 0 ? pill("neutral", "clock", `for ${duration(v.heldMinutes)}`, "Working time in this state, with this holder") : null,
           clockPill(v),
+          agentTag(v),
           v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab" }, a.open, icon("cross", { size: 12 }), "Pipeline") : null,
           h("span", { class: "grow" }),
           h("button", { class: "link small", "data-fid": `tree|${v.key}:show`, onclick: () => a.show(v.key) }, "Actions")
         ),
-        open && now >= 0 ? lifeView(node.steps, `!${v.iid}: stage ${now + 1} of ${node.steps.length}, ${STAGE_WORDS[node.steps[now].stage]}`, false) : null
+        open && now >= 0 ? lifeView(node.steps, `!${v.iid}: stage ${now + 1} of ${node.steps.length}, ${STAGE_WORDS[node.steps[now].stage]}`, { counts: false }) : null
       ),
       children.length > 0 ? h("ul", { class: "tbranch", role: "group" }, ...children.map((c) => nodeView(c, s, ui2, a))) : null
     );
@@ -997,7 +1117,7 @@
     if (nodes.length === 0) return null;
     const name = group.ticket ?? "No ticket";
     const title = group.ticket && group.url ? gitlabLink(group.url, { class: "link ticket", "data-fid": `ticket|${group.ticket}`, title: `Open ${group.ticket} in Jira` }, a.openUrl, group.ticket, icon("external", { size: 12 })) : h("span", { class: "ticket" }, name);
-    return h("section", { class: "tgroup", "aria-label": name }, h("div", { class: "sect" }, h("h3", {}, title), h("span", { class: "count" }, `${group.count} ${group.count === 1 ? "MR" : "MRs"}`)), lifeView(group.steps, `${name}: ${whereWords(group.steps)}`, true), h("ul", { class: "tree", role: "tree", "aria-label": `Merge requests of ${name}` }, ...nodes.map((n) => nodeView(n, s, ui2, a))));
+    return h("section", { class: "tgroup", "aria-label": name }, h("div", { class: "sect" }, h("h3", {}, title), h("span", { class: "count" }, `${group.count} ${group.count === 1 ? "MR" : "MRs"}`)), lifeView(group.steps, `${name}: ${whereWords(group.steps)}`, { counts: true }), h("ul", { class: "tree", role: "tree", "aria-label": `Merge requests of ${name}` }, ...nodes.map((n) => nodeView(n, s, ui2, a))));
   }
   function treeScreen(s, ui2, a) {
     const root2 = h("div", { class: "stack" }, h("h2", {}, "Overview"), h("p", { class: "small muted" }, "Every open MR Balto shows you, under its Jira ticket. An MR whose branch follows another branch hangs under it. Durations are working time."));
@@ -1350,6 +1470,10 @@
     view: params.get("view") === "full" ? "full" : "panel",
     route: ROUTES.includes(initial) ? initial : "home",
     tab: "waiting",
+    stage: null,
+    later: [],
+    more: [],
+    openTickets: [],
     openKey: null,
     menu: null,
     sheet: null,
@@ -1471,6 +1595,42 @@
       ui.menu = null;
       draw();
     },
+    stage(stage, scope) {
+      ui.stage = stage;
+      if (scope) ui.tab = scope;
+      ui.menu = null;
+      draw();
+    },
+    later(key) {
+      ui.later = [...ui.later.filter((k) => k !== key), key];
+      if (ui.openKey === key) ui.openKey = null;
+      ui.menu = null;
+      draw();
+    },
+    showMore(list2) {
+      ui.more = [...ui.more, list2];
+      draw();
+    },
+    ticket(id) {
+      ui.openTickets = ui.openTickets.includes(id) ? ui.openTickets.filter((t) => t !== id) : [...ui.openTickets, id];
+      draw();
+    },
+    async ticketAct(item, act) {
+      const name = item.ticket ?? "The ticket";
+      if (act === "dismiss") {
+        const views2 = item.views.filter((v) => v.actions.includes("dismiss"));
+        const keys = views2.map((v) => v.key);
+        if (keys.length === 0 || !await call({ type: "ticket", act: "dismiss", keys }, null)) return;
+        const held = views2.some((v) => v.onMe && v.role === "reviewer");
+        offerUndo({ text: `${name}: ${keys.length} ${keys.length === 1 ? "MR is" : "MRs are"} dismissed.${held ? " You are still the reviewer in GitLab." : ""}`, undo: { type: "ticket", act: "restore", keys }, said: "Back in your list", handOffKey: null });
+      } else {
+        const until = snapshot?.commitChoices[snapshot.commitChoices.length - 1]?.by;
+        const keys = item.views.filter((v) => v.actions.includes("snooze") && !v.snoozedUntil).map((v) => v.key);
+        if (!until || keys.length === 0 || !await call({ type: "ticket", act: "snooze", keys, until }, null)) return;
+        offerUndo({ text: `${name}: ${keys.length} ${keys.length === 1 ? "review is" : "reviews are"} hidden until ${dayAndTime(until)}.`, undo: { type: "ticket", act: "snooze", keys, until: null }, said: "Back in your list", handOffKey: null });
+      }
+      draw();
+    },
     show(key, sheet = null) {
       if (!snapshot) return;
       if (snapshot.snoozed.some((v) => v.key === key)) ui.showSnoozed = true;
@@ -1480,6 +1640,7 @@
       else ui.tab = "team";
       ui.route = "home";
       ui.filter = "";
+      ui.stage = null;
       ui.openKey = key;
       ui.menu = null;
       ui.sheet = sheet;
@@ -1675,6 +1836,10 @@
     }
     if (e.key === "?") return done(), actions.keys(true);
     if (e.key === "z" || e.key === "Z") return ui.undo ? (done(), actions.undo()) : void 0;
+    if ((e.key === "n" || e.key === "N") && ui.route === "home") {
+      const later = root.querySelector('[data-fid="later"]');
+      if (later) return done(), later.click();
+    }
     if (!row) {
       if ((e.key === "j" || e.key === "ArrowDown") && target === document.body) return done(), focusRow(rows[0]);
       return;

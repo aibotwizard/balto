@@ -5,7 +5,7 @@ import type { Instant } from '../core/clock';
 import type { MrView } from '../engine/model';
 import type { Message } from '../engine/service';
 import { ago, dayAndTime, duration, firstName } from '../words';
-import { avatar, chip, clockPill, gitlabLink, h, holderWords, iconButton, metaLine, movePill, pill, statePill, STATE_WORDS, type Child } from './dom';
+import { agentTag, avatar, chip, clockPill, gitlabLink, h, holderWords, iconButton, metaLine, movePill, pill, statePill, STATE_WORDS, type Child } from './dom';
 import { icon } from './icons';
 import { menuView, type MenuItem } from './menu';
 
@@ -150,7 +150,7 @@ export function mrRow(v: MrView, ctx: RowContext, a: RowActions, options: RowOpt
         ? h('span', { class: 'pipe', title: 'Pipeline passed' }, icon('check', { size: 12, label: 'Pipeline passed' }))
         : null;
   const foot: Child[] = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
-  foot.push(pipeline, v.urgent ? h('i', { class: 'flag' }, 'urgent') : null, v.returned ? h('i', { class: 'flag back' }, 'Back: asked again') : null, ctx.onTabKey === v.key ? h('i', { class: 'flag' }, 'open in this tab') : null);
+  foot.push(agentTag(v), pipeline, v.urgent ? h('i', { class: 'flag' }, 'urgent') : null, v.returned ? h('i', { class: 'flag back' }, 'Back: asked again') : null, ctx.onTabKey === v.key ? h('i', { class: 'flag' }, 'open in this tab') : null);
   const bar = h(
     'span',
     { class: 'rowbar' },

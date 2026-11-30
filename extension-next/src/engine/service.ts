@@ -11,6 +11,7 @@ import { applyBadge, badgeOf } from './badge';
 import { commitChoices, type CommitChoice } from './choices';
 import { boardOf, jiraBaseOf, myFileOf, valuesOf } from './board';
 import { treeOf, type TicketGroup } from './tree';
+import { queueOf, type Queue } from './queue';
 import { deliveryStatus, dispatch, testNotification, type DeliveryStatus } from './dispatcher';
 import { mrKey } from './evaluate';
 import { homeLinks, type HomeLinks } from '../gitlab/links';
@@ -56,6 +57,8 @@ export type Snapshot = {
   iconOpens: IconOpens;
   /** The Overview: the open MRs as trees of branches, under their Jira ticket. */
   tree: TicketGroup[];
+  /** The human in the loop (UX section 13): the member's decisions, and every MR counted by stage. */
+  queue: Queue;
   /** The Jira address in force, and whether the member set it in this browser. */
   jira: { url: string | null; own: boolean };
   offUntil: Instant | null;
@@ -99,6 +102,8 @@ export type Message =
   | { type: 'act'; act: 'commit'; key: string; by: Instant }
   | { type: 'act'; act: 'snooze'; key: string; until: Instant | null }
   | { type: 'act'; act: 'dismiss' | 'restore'; key: string }
+  /** UC-31 A3: every MR of one ticket in one step. `until` only with "snooze"; null wakes them. */
+  | { type: 'ticket'; act: 'dismiss' | 'restore' | 'snooze'; keys: string[]; until?: Instant | null }
   | { type: 'availability'; availability: Availability }
   | { type: 'hours'; workingHours: MemberFile['workingHours'] }
   | { type: 'timeoff:add'; from: Instant; to: Instant }
@@ -208,6 +213,7 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
     archivedProjects: s.settings.mode === 'team' ? (s.cache.space?.team.value?.projects ?? []).map((p) => p.path).filter((path) => s.cache.archived[path]?.archived === true) : [],
     iconOpens: s.settings.iconOpens,
     tree: treeOf([...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team, ...board.snoozed], jiraBaseOf(s)),
+    queue: queueOf(board),
     jira: { url: jiraBaseOf(s), own: s.settings.jiraUrl !== null },
     offUntil: board.offUntil,
     readAt: s.cache.readAt,
@@ -517,6 +523,13 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
       break;
     case 'act':
       error = await act(deps, message);
+      break;
+    case 'ticket':
+      // UC-31 A3: the same as the act on each MR, one after the other; private to this browser.
+      if (message.keys.length === 0) error = 'No merge request was named.';
+      for (const key of message.keys) {
+        error ??= await act(deps, message.act === 'snooze' ? { type: 'act', act: 'snooze', key, until: message.until ?? null } : { type: 'act', act: message.act, key });
+      }
       break;
     case 'availability':
       error = await changeMine(deps, (f) => ({ ...f, availability: message.availability }));

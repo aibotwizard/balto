@@ -280,20 +280,20 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 
 **Exit:** the two developers of E1 work a day's queue from the side panel. Opening an MR or its changes in GitLab takes one click from every list, and no MR of an archived project is shown. A list that jumped during use is a defect.
 
-## E4c The human in the loop: decisions as rows, the rest as numbers (proposed)
+## E4c The human in the loop: decisions as rows, the rest as numbers
 
-**Not started. To be accepted first:** [UX, section 13](ux.md#13-proposed-the-human-in-the-loop-phase-e4c) holds the layout, the proposed use cases UC-33, UC-34, UC-35 and UC-31 A3, and five open decisions with a recommendation each.
+**Accepted and built on 30 November 2026,** except E4c.6 and parts of E4c.5. [UX, section 13](ux.md#13-the-human-in-the-loop-phase-e4c) holds the layout, the use cases UC-33, UC-34, UC-35 and UC-31 A3, and in 13.7 what was built and what was not.
 
-| Task | What | Tests first |
-|---|---|---|
-| E4c.1 The queue in the engine | `Snapshot.queue`: the member's decisions in the engine's order, grouped by ticket; `Snapshot.stages` per scope (needs me, mine, team), from `stepsOf`. Pure, in `src/engine/queue.ts` | `UC-33: the most pressing decision is first`, `UC-34: the stages count every MR of the scope once` |
-| E4c.2 Home | The line of stages, the scope, "Your next decision", "Then" by ticket (seven, then "Show more"), "Not your move" as counts | `UC-33 A1`, `UC-33 A2: Later stores nothing`, `UC-34: a click on a stage lists it` |
-| E4c.3 A ticket as one | Snooze and Dismiss for a ticket, with one Undo | `UC-31 A3` |
-| E4c.4 The agent tag | The author's mark read with the MR in `src/gitlab/`; `PersonView.agent`; reader out of date when the field is missing | `UC-35: the tag changes no order and no clock` |
-| E4c.5 Popup, Inbox, pill | The same line and the same grouping | view tests per surface |
-| E4c.6 Reminders by ticket | In the dispatcher only (rule 4) | `X4: three reminders of one ticket due together are one, and count once` |
+| Task | What | Tests | State |
+|---|---|---|---|
+| E4c.1 The queue in the engine | `src/engine/queue.ts`, pure: `queueOf` (the decisions in order, the stages of each scope, what is not the member's move), `byTicket`, `byPressing`, `isDecision`; `Snapshot.queue` | `queue.test.ts` ("UC-33", "UC-34") | Built |
+| E4c.2 Home | `src/ui/app/home.ts`, `src/ui/life.ts`: the line of stages as buttons, the scope, "Your next decision" with "Later" (key N), "Then" by ticket (seven, then "Show more"), "Not your move" as numbers | `views.test.ts` ("Home, the human in the loop"), e2e "UC-33 and UC-34" | Built |
+| E4c.3 A ticket as one | The message `ticket` (dismiss, restore, snooze) in `service.ts`; one Undo | `queue.test.ts`, `views.test.ts` ("UC-31 A3") | Built |
+| E4c.4 The agent tag | `MrView.byAgent` from the reader's `isBot`; the tag on rows and in the Overview | `queue.test.ts`, `views.test.ts` ("UC-35") | Built |
+| E4c.5 Popup, Inbox, pill | The popup shows the line of stages | `popup/view.test.ts` | Popup built; Inbox by ticket and the pill's line not built |
+| E4c.6 Reminders by ticket | In the dispatcher only (rule 4) | `X4: three reminders of one ticket due together are one, and count once` | Not built |
 
-**Exit:** with sixty open MRs in the stub GitLab, Home shows one decision, at most seven more, and three numbers; no list is longer than the screen until the member asks.
+**Exit:** with sixty open MRs in the stub GitLab, Home shows one decision, at most seven more, and the rest as numbers; no list is longer than the screen until the member asks. **Checked with eleven reviews in the view tests, not with sixty in the stub.**
 
 ## E5 Plans, agreement and insights
 

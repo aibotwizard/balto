@@ -138,9 +138,12 @@ test('UC-31: dismiss from the side panel, find it under Dismissed, restore it', 
   const before = Number(await badge());
   const row = page.getByRole('listitem').filter({ hasText: '!128' });
   await row.hover();
+  // The member's decisions: the next one, and the others under "Then" (UX section 13.3).
+  const decisions = page.locator('.nextcard [data-row], [role="list"][aria-label="Then"] [data-row]');
+  const shown = await decisions.count();
   await row.getByRole('button', { name: 'Dismiss: hide from my lists' }).click();
   await expect(page.locator('.undo')).toContainText('!128 is dismissed. You are still its reviewer in GitLab.');
-  await expect(page.getByRole('list', { name: 'Waiting on me' }).getByRole('listitem')).toHaveCount(before - 1);
+  await expect(decisions).toHaveCount(shown - 1);
   await expect.poll(badge).toBe(String(before - 1));
   // Nothing went to GitLab for it.
   expect(model.log.filter((r) => r.method !== 'GET' && r.path.includes('merge_requests/128'))).toEqual([]);
@@ -149,14 +152,14 @@ test('UC-31: dismiss from the side panel, find it under Dismissed, restore it', 
   await expect(dismissed).toContainText('You hold it · Waiting for review');
   await page.screenshot({ path: join(here, 'screenshots', 'side-panel-dismissed.png') });
   await dismissed.getByRole('button', { name: 'Restore' }).click();
-  await expect(page.getByRole('list', { name: 'Waiting on me' }).getByRole('listitem')).toHaveCount(before);
+  await expect(decisions).toHaveCount(shown);
   await expect.poll(badge).toBe(String(before));
   // Keys, while a row has the focus (UX section 12.7): X dismisses, Z undoes, ? lists them.
   await page.getByRole('link', { name: /!128 Add rate limit headers/ }).focus();
   await page.keyboard.press('x');
   await expect(page.locator('.undo')).toContainText('!128 is dismissed.');
   await page.keyboard.press('z');
-  await expect(page.getByRole('list', { name: 'Waiting on me' }).getByRole('listitem')).toHaveCount(before);
+  await expect(decisions).toHaveCount(shown);
   await page.getByRole('link', { name: /!128 Add rate limit headers/ }).focus();
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('link', { name: /!131 Retry failed webhooks/ })).toBeFocused();
@@ -261,6 +264,34 @@ test('X4: a reminder reaches Chrome\'s notification centre, with sound; the red 
     return results;
   });
   expect(frames16).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+  await page.close();
+});
+
+test('UC-33 and UC-34: Home shows the next decision, the stages and the scope; a stage lists its MRs; Later moves on', async () => {
+  const page = await sidePanel();
+  const next = page.getByRole('list', { name: 'Your next decision' }).getByRole('listitem');
+  await expect(next).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Your next decision' })).toBeVisible();
+  const first = await next.getAttribute('data-row');
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-home.png') });
+  // Later: another decision takes its place; nothing is sent anywhere.
+  const writes = model.log.filter((r) => r.method !== 'GET').length;
+  await page.getByRole('button', { name: 'Later' }).click();
+  await expect(next).not.toHaveAttribute('data-row', first ?? '');
+  await page.keyboard.press('n');
+  await expect(next).toHaveCount(1);
+  expect(model.log.filter((r) => r.method !== 'GET').length).toBe(writes);
+  // The line of stages: Review holds MRs; a click lists that stage, "All stages" goes back.
+  const review = page.getByRole('button', { name: /^Review: \d+ MRs?$/ });
+  await review.click();
+  await expect(review).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Review · Needs me' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Review' }).getByRole('listitem').first()).toBeVisible();
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-stage.png') });
+  await page.getByRole('button', { name: 'All stages' }).click();
+  await expect(page.getByRole('heading', { name: 'Your next decision' })).toBeVisible();
+  await page.getByRole('tab', { name: /^Mine/ }).click();
+  await expect(page.getByRole('heading', { name: 'My MRs' })).toBeVisible();
   await page.close();
 });
 

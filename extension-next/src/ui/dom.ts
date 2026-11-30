@@ -143,6 +143,11 @@ export function metaLine(view: MrView): string {
   return [view.author.name.split(' ')[0], view.projectPath, view.ticket].filter(Boolean).join(' · ');
 }
 
+/** UC-35: the MR was opened by an agent. A label beside the accountable person; it changes nothing else. */
+export function agentTag(view: Pick<MrView, 'byAgent'>): HTMLElement | null {
+  return view.byAgent ? h('i', { class: 'flag agent', title: 'Opened by an agent: GitLab marks the account as a bot' }, 'agent') : null;
+}
+
 /**
  * Replaces the view, and holds it still (plan E4b.3): the scroll position of every scrolling area
  * (`data-scroll`), the focused control (`data-fid`) and the caret of a field are the same after it.
