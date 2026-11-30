@@ -3,7 +3,7 @@
 **Status:** proposal for a person to accept · 27 November 2026 · phases E1 to E4 built in [`extension-next/`](../../extension-next/README.md), not yet tried on a real GitLab ([plan, section 4](plan.md#4-status-of-the-build))
 **Read with:** [specification](specification.md), [UX specification](ux.md)
 
-Seven phases. Each ends with something a developer can use, and each has an exit a person checks. No phase starts before the one above it has passed its exit. Phase E0 writes no product code: it settles the risks on the team's real GitLab first.
+Seven phases, and E4b added on 30 November 2026. Each ends with something a developer can use, and each has an exit a person checks. No phase starts before the one above it has passed its exit. Phase E0 writes no product code: it settles the risks on the team's real GitLab first.
 
 Sizes are relative: **S** a day or two, **M** about a week, **L** two weeks or more, for one developer with an agent.
 
@@ -189,6 +189,67 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 
 **Exit:** the whole team uses it for two weeks beside the current Balto. A person compares who was named and when in both.
 
+## E4b The queue, faster: shortcuts to GitLab, Dismissed, archived projects
+
+**Size:** M to L · **Covers:** UC-31, UC-06 A6, UC-30 E1 and UC-07 A2 as proposed in [UX, section 12.9](ux.md#129-proposed-use-cases); UC-06, UC-08 · **Outcome:** GitLab is one click from every MR; every action is on the row; an MR can be dismissed and restored; MRs of archived projects are gone; the view holds still.
+
+**Asked for on 30 November 2026** by the person directing the work, as a plan only. The design, the findings behind it and the decisions Q1 to Q9 are in [UX, section 12](ux.md#12-proposed-the-queue-faster-phase-e4b). It changes only `extension-next/`. It adds no permission to the manifest, no write to GitLab and no field to the team space. The tasks are in the order to build them; E4b.1 is a defect and can ship alone.
+
+### E4b.1 Projects archived in GitLab (defect)
+
+- **Cause:** GitLab's list of all merge requests returns MRs of archived projects unless asked not to (`non_archived`, off by default there), and an MR's own answer does not say whether its project is archived. GitLab's list of one project's MRs has no such filter.
+- **Files:** `src/gitlab/api.ts`, `port.ts`, `src/engine/sync.ts`, `model.ts`, `src/ui/app/screens.ts` (Projects), `test/gitlab_model.ts`
+- **Interface:** `GitLabPort.projectArchived(projectPath): Promise<Result<boolean>>`, read from the project's own record; `Cache.archived: Record<projectPath, { archived: boolean; readAt: Instant }>`.
+- **AC:** 1. Both reads of `myMergeRequests` ask for MRs of projects that are not archived. 2. The project's record is the truth: for each project that has an MR in the cache, and for each tracked project, `archived` is read once a day and on "Refresh"; an MR of an archived project is not kept, also when its page is opened (`readOne`). 3. `syncTeam` reads no MRs of a tracked project that is archived; Projects shows "Archived in GitLab · not read" and offers an admin "Stop tracking". 4. A record without a boolean `archived` gives `reader_out_of_date`, never a guess (rule 19). 5. Such an MR is in no list, not in the icon's number, has no reminder and no pill; a notification on screen for it is withdrawn. 6. After the project is unarchived its MRs are back at the next read. 7. The requests added stay within the budget of E0.5: one per project a day.
+- **Tests first:** `it('UC-30 E1: an MR of an archived project is not shown, counted or reminded about', …)`, `it('UC-21 A2: a tracked project archived in GitLab is not read', …)`, `it('UC-30 E1: a project record without "archived" is reader out of date', …)`.
+
+### E4b.2 Links to GitLab
+
+- **Files:** `src/gitlab/links.ts` (new, pure), `src/engine/evaluate.ts`, `model.ts`, `src/ui/transport.ts`
+- **Interface:** `MrView.links: { overview; changes; pipeline: string | null; ticket: string | null; projectMrs }` and `Snapshot.links: { myMrs; members: string | null }`, built from the MR's `webUrl` as GitLab gave it, the observation's `jiraUrl` and the allowed address.
+- **AC:** 1. No file outside `src/gitlab/` builds a GitLab address; the lint rule that guards `/api/v4` also refuses `/-/`, `/diffs`, `/pipelines` and `/dashboard` elsewhere, and the "Manage people in GitLab" link moves behind it. 2. `openInGitLab(url)` brings forward a tab that already shows the same MR and moves it to the part asked for; otherwise it opens a tab beside the current one. 3. Opening a link sends no request from the extension: the guard's test for "never reads code or diffs" still passes. 4. E0 gains one check: the addresses of Changes and Pipeline on the team's GitLab version.
+- **Tests first:** `it('UC-06 A6: the links of an MR come from its own link, also under a sub-path', …)`.
+
+### E4b.3 A redraw that holds still, and drawn icons
+
+- **Files:** `src/ui/dom.ts`, `src/ui/icons.ts` (new), `src/ui/app/app.ts`, `src/ui/popup/popup.ts`, `src/ui/balto.css`
+- **AC:** 1. A snapshot equal to the one shown redraws nothing. 2. A redraw keeps the scroll position of each scrolling area, the focused control (by a stable id per row and control), the open details and an open menu. 3. The text characters used as icons are replaced by inline drawings in the current colour, each with a name for screen readers or hidden from them beside a label. 4. A test draws Home twice with a changed clock and finds the same focused element and scroll position.
+- **Why first:** the menu and the details of E4b.5 would close at every read without it.
+
+### E4b.4 Dismiss in the engine
+
+- **Files:** `src/engine/model.ts`, `evaluate.ts`, `service.ts`, `dispatcher.ts`, `badge.ts`, `sync.ts`
+- **Interface:** `Log.dismissed: Record<key, { at: Instant; round: number; held: boolean }>`; messages `{ type: 'act'; act: 'dismiss' | 'restore'; key }`; `Board.dismissed` and `Board.snoozed`; `MrView.dismissedAt`, `MrView.returned`; the actions `'dismiss'` and `'restore'` in `MrView.actions`.
+- **AC:** 1. A dismissed MR is in `Board.dismissed` and in no other list; the evaluator plans no reminder for it, the icon does not count it, the digest and the list before the weekend leave it out, and its notification on screen is withdrawn. 2. It returns by itself when the member holds it and either did not hold it when dismissing or the round is higher; the entry is removed and the view says so once. 3. Entries, and snoozes, of MRs that are no longer open are pruned at each read. 4. Nothing is sent to GitLab and nothing is written to the team space: the test "rule 1" and the writer's guard pass unchanged. 5. The entry holds a key, a time, a number and a flag, and no text. 6. A snoozed MR is in `Board.snoozed` with its moment; `snooze` with `until: null` wakes it. 7. The views decide none of this: they show the lists and the actions the engine returns.
+- **Tests first:** `it('UC-31: a dismissed MR leaves the lists, the number and the reminders', …)`, `it('UC-31 A1: Restore puts it back', …)`, `it('UC-31 A2: asked to review after dismissing, it returns', …)`, `it('UC-31 A2: a new round with me as the holder returns it', …)`, `it('UC-31 A3: merged, it leaves Dismissed', …)`, `it('UC-31 E1: I stay the reviewer in GitLab and the author is still offered Reassign', …)`, `it('UC-07 A2: a snoozed MR is listed with the moment it returns', …)`.
+
+### E4b.5 The row, its details and "More"
+
+- **Files:** `src/ui/dom.ts` (`mrRow`), `src/ui/menu.ts` (new), `src/ui/app/screens.ts`, `app.ts`, `balto.css`
+- **AC:** 1. The row is as [UX, section 12.3](ux.md#123-the-mr-row): the title is a link to GitLab; one next action; details; "More"; "Dismiss". 2. The route `card`, "Back" and `openCard` are gone; a notification, the Inbox, the pill and "You are on !131" open Home on the right tab with that row's details open and in view, and "Dismissed" when the MR is dismissed. 3. The details hold what the card held, the sheets work from them, and one row is open at a time. 4. "More" is a menu by the rules for one: arrow keys, Home and End, Esc closes and returns the focus, a click outside closes; it lists the shortcuts of section 12.4 and only the actions the engine allows. 5. "Copy link" and "Copy reference" put exactly that on the clipboard. 6. `screens.ts` is split while it is touched: `home.ts`, `row_details.ts`, `sheets.ts`; the screens it does not touch stay.
+- **Tests first:** `it('UC-06 A6: the title of a row is a link to the MR in GitLab', …)`, `it('UC-08: a row carries one next action, the rest is in More', …)`, an end-to-end test that opens the changes of an MR from the side panel in one click.
+
+### E4b.6 "Snoozed" and "Dismissed", and Undo
+
+- **Files:** `src/ui/app/home.ts`, `src/ui/dom.ts` (the undo line), `balto.css`
+- **AC:** 1. Home ends with "Snoozed" (only when it holds something) and "Dismissed", closed when Balto opens, each with its count; tab counts and headings leave both out. 2. A dismissed row is dimmed, shows the holder and the state in words and "Dismissed 3 days ago", and offers "Restore"; its title is still a link. 3. After Dismiss or Snooze a line offers "Undo" for 8 seconds or until the next action; it can be reached by keyboard and is announced. 4. Dismissing a review the member holds adds "You are still its reviewer in GitLab" and "Hand off instead".
+- **End-to-end:** `test('UC-31: dismiss from the side panel, find it under Dismissed, restore it', …)`.
+
+### E4b.7 Popup and the panel on the MR page
+
+- **Files:** `src/ui/popup/view.ts`, `src/content/pill.ts`, `content.ts`
+- **AC:** 1. The popup's row is the same component: title link, "More" and "Dismiss" with the pointer or the focus; the footer line names how many are dismissed. Still no sheet and no field. 2. The pill and its card follow [UX, section 12.8](ux.md#128-what-changes-on-each-surface): "Dismiss" on the card, `Dismissed · Ana holds it` and "Restore" for a dismissed MR.
+
+### E4b.8 Keys and the filter
+
+- **AC:** 1. The keys of [UX, section 12.7](ux.md#127-keys) work while a row has the focus and never while a field has it; "?" lists them. 2. A filter field above a list of more than seven rows in the side panel, always in the full view: by reference, title, project, author and ticket, in this browser, with no request. "/" focuses it, Esc empties it.
+
+### E4b.9 Documents, screenshots and the build
+
+- **AC:** 1. `docs/use-cases.md` gains the accepted text of UC-31, UC-06 A6, UC-30 E1 and the line for UC-07 A2. 2. Sections 4, 5, 6 and 8 of the UX specification are rewritten in place and section 12 is removed; section 9 gains the words. 3. The specification's table of where data lives names "dismissed MRs" beside snoozes. 4. The screenshots in `extension-next/e2e/screenshots/` are taken again; the prototype gets a first line that says it predates E4b. 5. `extension-next/dist` is built again. 6. `npm run verify` is green.
+
+**Exit:** the two developers of E1 work a day's queue from the side panel. Opening an MR or its changes in GitLab takes one click from every list, and no MR of an archived project is shown. A list that jumped during use is a defect.
+
 ## E5 Plans, agreement and insights
 
 **Size:** L · **Covers:** UC-22, UC-03, UC-13
@@ -248,4 +309,5 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 
 1. E0 on the team's GitLab, with `extension-next/dist` loaded unpacked: the session read, the session write through the tab, the token, the team space's permissions.
 2. Two developers use "Only my merge requests" for three days (the exit of E1), then a week of reminders (E2).
-3. The items of point 6, then E5 and E6.
+3. Phase E4b, starting with its defect E4b.1 (MRs of archived projects). Planned on 30 November 2026, not built.
+4. The items of point 6, then E5 and E6.

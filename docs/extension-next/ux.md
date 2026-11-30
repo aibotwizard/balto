@@ -411,3 +411,223 @@ As [foundations, section 11](../ux/foundations.md#11-accessibility). In addition
 1. Should a click on the toolbar icon open the popup, or the side panel directly? This document says the popup, because it also works when the side panel is closed and costs nothing to dismiss.
 2. Is the pill enough on the MR page, or should the card start open for the holder?
 3. Marks on GitLab's own MR list (decision N8): wanted at all?
+
+## 12. Proposed: the queue, faster (phase E4b)
+
+**Status:** proposal of 30 November 2026, asked for by the person directing the work. Not built. Tasks and acceptance criteria are in [plan, phase E4b](plan.md#e4b-the-queue-faster-shortcuts-to-gitlab-dismissed-archived-projects). When it is built, sections 4, 5, 6 and 8 are rewritten in place and this section is removed.
+
+### 12.1 What is wrong today
+
+| # | Finding | Where | What the member meets |
+|---|---|---|---|
+| 1 | In the side panel and the full view a row opens Balto's card. GitLab is a second click away, and the card's title is not a link. In the popup the same row opens GitLab. | `ui/dom.ts` `mrRow`, `ui/app/screens.ts` `card` | The same row means two things. To reach GitLab the member must pass through Balto's card. |
+| 2 | A row has no action of its own, except "Set as reviewer" in the popup. Commit to a time, Can't review and Snooze exist only on the card. | `screens.ts` `primaryButtons` | Every action costs a change of screen and a "Back". |
+| 3 | A snoozed MR leaves "Waiting on me" and is listed nowhere. | `engine/evaluate.ts`, the `waiting` filter | A snooze cannot be undone unless a notification or the inbox still leads to the card. |
+| 4 | Nothing can be removed from a list. MRs of projects archived in GitLab stay for ever: GitLab still calls them open, and nobody can merge or close them. | `gitlab/api.ts` `myMergeRequests` | Lists fill with MRs nobody can act on; their clocks run and they are counted. |
+| 5 | Every read in the background redraws the whole view. | `ui/dom.ts` `mount`, `ui/app/app.ts` `load` | The list jumps to the top and the keyboard focus is lost, about every two minutes. |
+| 6 | "Back" always leads to Home, also from a card opened from the Inbox. | `app.ts` `back` | The member loses their place. |
+| 7 | Icons are text characters (⌂ ✉ ▦ ⋯ ⤢ ▣). | `screens.ts` `NAV` | Each system draws them differently; some are hard to tell apart at 16 px. |
+| 8 | No row action has a key. | — | Principle P9 of the foundations is not met. |
+
+### 12.2 Principles for this rework
+
+1. **GitLab is one click from every MR, on every surface.** The title of an MR is a link to GitLab. Balto never stands between the member and the MR.
+2. **Balto's own actions stay, and come to the row.** A row opens where it is; there is no separate card screen and no "Back".
+3. **One next action on the row** (P2). Everything else is behind "More", in the same order everywhere.
+4. **Hide at once, and offer Undo.** Dismiss and Snooze ask nothing. A line at the bottom offers "Undo".
+5. **The view holds still.** A read in the background never moves the list, closes a menu or takes the focus.
+6. **The same row behaves the same** in the popup, the side panel and the full view.
+
+### 12.3 The MR row
+
+```text
+Compact: the side panel
+┌──────────────────────────────────────────┐
+│(S) !131 Retry failed webhooks            │  the title is a link: opens the MR in GitLab
+│    Sam · payments/api · PAY-123          │
+│    ● 1 h 15 min past target · ✕ pipeline │
+│    [ Review ↗ ]             ⌄   ⋯   ⦸   │  next action · details · more · dismiss
+└──────────────────────────────────────────┘
+
+Details open, in place
+┌──────────────────────────────────────────┐
+│(S) !131 Retry failed webhooks            │
+│    Sam · payments/api · PAY-123          │
+│    ● 1 h 15 min past target · ✕ pipeline │
+│    [ Review ↗ ]             ⌃   ⋯   ⦸   │
+│  ──────────────────────────────────────  │
+│  You hold it · Waiting for review        │
+│  [ Commit to a time ]  [ Can't review ]  │
+│  Snooze until Mon 08:40                  │
+│  In GitLab ↗  Overview · Changes ·       │
+│               Pipeline · PAY-123         │
+│  Held for 1 h 30 min of working time ·   │
+│  Round 1 · changed in GitLab 1 h ago     │
+└──────────────────────────────────────────┘
+
+Expanded: the full view
+┌──────────────────────────────────────────────────────────────────────────┐
+│(S) !131 Retry failed webhooks       ● 1 h 15 min past   [Review ↗] ⌄ ⋯ ⦸ │
+│    Sam · payments/api · PAY-123 · ✕ pipeline                             │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+| Part | A click | Notes |
+|---|---|---|
+| **Title** | Opens the MR's overview in GitLab | A real link: Ctrl or Cmd with a click, the middle button and "Copy link address" work as in any page. |
+| **Next action** | The one action the engine names for this member: "Review ↗" (opens the changes in GitLab), "Answer ↗", "Take it", "Set Ben as reviewer", "Reassign to Ben" | A row whose next action would only open the overview has no button: the title does that. A button that changes GitLab keeps the GitLab mark and its full words in the details ("Set Ben as reviewer in GitLab"). |
+| **⌄ Details** | Opens the details under the row; a second click closes them | What the card showed: the holder and the state in words, why the member was picked, the further actions, the shortcuts, the facts. One row is open at a time. The rest of the row, outside its controls, does the same. |
+| **⋯ More** | A menu | Section 12.4. Always shown. |
+| **⦸ Dismiss** | Hides the MR in "Dismissed" | Section 12.5. Shown on the row with the pointer or the focus, and always in the details and in "More". Its tooltip and name: "Dismiss: hide from my lists". |
+
+The marks ↗ ⌄ ⋯ ⦸ stand for drawn icons (an arrow out of a box, a chevron, three dots, an eye with a stroke). Every icon button has a name for screen readers and a tooltip, and is at least 28 px square.
+
+The sheets stay as they are: "Commit to a time", "Can't review", "Reassign", "Someone else".
+
+**A notification, the Inbox, the pill and "You are on !131"** no longer open a card. They show Home on the tab that holds the MR, open its details and scroll it into view. If the MR is dismissed, "Dismissed" opens instead.
+
+### 12.4 Shortcuts to GitLab, and the "More" menu
+
+```text
+┌──────────────────────────────┐
+│ In GitLab                    │
+│   Overview                 ↗ │
+│   Changes                  ↗ │
+│   Pipeline                 ↗ │
+│   PAY-123 in Jira          ↗ │
+│   payments/api: all MRs    ↗ │
+│ ──────────────────────────── │
+│   Copy link                  │
+│   Copy reference             │   payments/api!131
+│ ──────────────────────────── │
+│   Commit to a time…          │
+│   Can't review…              │
+│   Snooze until Mon 08:40     │
+│   Dismiss                    │
+└──────────────────────────────┘
+```
+
+| Shortcut | Opens | Shown |
+|---|---|---|
+| Overview | The MR | Always |
+| Changes | The MR's changes, where a review is written | Always |
+| Pipeline | The MR's pipelines | When the MR has a pipeline. A failed pipeline on the row is itself this link. |
+| The ticket | The Jira issue | When the MR names one and the team set the Jira address |
+| The project's MRs | The project's list of merge requests in GitLab | Always |
+| My merge requests in GitLab | GitLab's own list for the signed-in member | Once, in the header of the popup, the side panel and the full view |
+
+- **Balto only opens these pages.** It reads nothing from them: "never code, diffs or comments" is unchanged.
+- **Every address is built from the MR's own link as GitLab gave it** and the address the member allowed, in `src/gitlab/`. No view holds a GitLab address (rule 21).
+- **One tab per MR.** If a tab already shows the MR, that tab comes forward and moves to the part asked for. Otherwise a new tab opens beside the current one.
+- **Copy** puts the link or the reference on the clipboard and says "Copied". Nothing else is copied, ever.
+- The actions under the second line are the ones the engine allows for this member and this MR; a missing one is left out, not greyed.
+
+### 12.5 Dismiss, and the sections "Snoozed" and "Dismissed"
+
+```text
+Home, at the end of the lists
+│ ▸ Snoozed  1                             │   only when something is snoozed
+│ ▾ Dismissed  3                           │   closed until the member opens it
+│ ┌──────────────────────────────────────┐ │
+│ │ !88 Upgrade the linter               │ │   dimmed, no colour of a level
+│ │ You hold it · Waiting for review     │ │   the holder is still shown (P1)
+│ │ Dismissed 3 days ago       [Restore] │ │
+│ └──────────────────────────────────────┘ │
+
+After "Dismiss"
+│ ┌──────────────────────────────────────┐ │
+│ │ !88 is dismissed            [ Undo ] │ │   stays until the next action or 8 seconds
+│ └──────────────────────────────────────┘ │
+```
+
+- **Dismiss means: "do not show me this, and do not remind me about it".** The MR leaves "Waiting on me", "My MRs" and the team's lists, is not counted on the icon, is in no digest, and its notification on screen is withdrawn.
+- **It is private and changes nothing else.** It is kept in this browser. GitLab is not changed, the team space is not changed, and the response clock keeps running, exactly as for Snooze (UC-07 A2). Teammates still see the member as the holder, and the author is still offered "Reassign" after the target plus the buffer.
+- **Dismissing a review that waits on me says so:** "!88 is dismissed. You are still its reviewer in GitLab. · Hand off instead · Undo". "Hand off instead" opens "Can't review".
+- **It comes back by itself when it becomes the member's move anew:** they are asked to review it after the dismissal, or a new round starts with them as the holder. The row then carries "Back: asked again". An MR on which nothing happens stays dismissed.
+- **Restore** puts it back at once. A merged or closed MR leaves "Dismissed" by itself.
+- **Snoozed** lists what is hidden until a time, each with "until Mon 08:40" and "Wake now". Today a snoozed MR cannot be found again.
+- Both sections are closed when Balto opens, and say how many they hold. The counts on the tabs and in the headings leave both out.
+
+### 12.6 Projects archived in GitLab
+
+An archived project is read-only: its open MRs can be neither merged nor closed. Nobody has a move, so Balto does not show them.
+
+| Where | What changes |
+|---|---|
+| "Waiting on me", "My MRs", the team's lists, the icon's number, reminders, the digest | An MR of an archived project is in none of them. It is not in "Dismissed" either: there is nothing to restore. |
+| The pill on such an MR's page | Not shown |
+| Projects, for a tracked project that is archived | "Archived in GitLab · not read", and for an admin "Stop tracking" |
+| A project that is unarchived | Its MRs are back at the next read, with the clocks GitLab's times give |
+
+### 12.7 Keys
+
+Active only while a row has the focus, so they never fire while the member types.
+
+| Key | Does |
+|---|---|
+| ↓ ↑, or J K | Next and previous row |
+| Enter, or O | Open the MR in GitLab |
+| C | Open its changes in GitLab |
+| → or Space, ← or Esc | Open and close the details |
+| M | The "More" menu |
+| S | Snooze |
+| X | Dismiss |
+| Z | Undo the last Snooze or Dismiss |
+| / | The filter |
+| ? | This list |
+
+### 12.8 What changes on each surface
+
+| Surface | Changes |
+|---|---|
+| **X1 Popup** | The title is a link (a row already opens GitLab). "More" and "Dismiss" appear on the row with the pointer or the focus. The footer line becomes "1 more · 3 dismissed · Open in the side panel". Still no sheet and no field. |
+| **X2 Side panel** | The row of 12.3. The card screen and "Back" are gone. "Snoozed" and "Dismissed" end Home. A screen reached from More starts with "‹ More". A filter field appears above a list of more than seven rows: it filters by reference, title, project, author and ticket, in this browser. The header gains "My merge requests in GitLab ↗". |
+| **X3 Panel on the MR page** | For a dismissed MR the pill reads `◖ Dismissed · Ana holds it`; opened, it offers "Restore". The opened card gains "Dismiss". No pill in an archived project. |
+| **X4 Notifications** | Unchanged: two buttons at most. A click opens the MR in GitLab and its details in the side panel. None is shown for a dismissed MR. |
+| **X5 Full view** | The row of 12.3 in Expanded. Details open under the row. "Snoozed" and "Dismissed" end Home. The filter is always shown. |
+| **All views** | Drawn icons replace the text characters. A redraw keeps the scroll position, the focus, the open details and an open menu; a snapshot that changed nothing redraws nothing. |
+
+### 12.9 Proposed use cases
+
+New text, for a person to accept.
+
+> **UC-31 Dismiss an MR from my lists.** *Actor:* any member. *Trigger:* "Dismiss" on an MR's row, in its details, in "More" or on the panel of its page.
+> 1. The MR leaves the member's lists and is listed under "Dismissed". Balto offers "Undo".
+> 2. Balto does not count it on the icon and sends the member no reminder about it.
+> 3. Nothing else changes: not GitLab, not the team space, not the response clock, and not what anyone else sees.
+>
+> *A1 Restore:* the member chooses "Restore" under "Dismissed"; the MR is back in its list. *A2 It becomes the member's move anew:* they are asked to review it after the dismissal, or a new round starts with them as the holder; the MR returns by itself, marked "Back: asked again". *A3 The MR is merged or closed:* it leaves "Dismissed". *E1 The MR waits on the member as reviewer:* Balto says "You are still its reviewer in GitLab" and offers "Hand off instead" (UC-07).
+
+> **UC-06 A6 Open a part of the MR directly.** From a row, its details or "More", the member opens the MR's overview, its changes, its pipeline, its ticket or the project's list of MRs in GitLab, or copies the MR's link or reference. Balto opens the page and reads nothing from it.
+
+> **UC-30 E1, and UC-21 A2 in extension-next: the project is archived in GitLab.** Balto does not show, count or remind about its MRs. A tracked project that is archived is shown as "Archived in GitLab · not read". If GitLab's answer does not say whether a project is archived, Balto reports "reader out of date" and guesses nothing.
+
+> **UC-07 A2, added:** a snoozed MR is listed under "Snoozed" with the moment it returns and "Wake now".
+
+### 12.10 Words
+
+| Word | Meaning | Never |
+|---|---|---|
+| **Dismiss**, **Dismissed** | Hidden from this member's lists in this browser until restored or asked again | "archive", "delete", "ignore", "mute", "close" |
+| **Restore** | Puts a dismissed MR back | "undismiss" |
+| **Snoozed**, **Wake now** | Hidden until a moment; ends it now | "paused" |
+| **Archived in GitLab** | The project is archived in GitLab; Balto does not read its MRs | "archived" alone, which would read as something Balto did |
+| **Overview**, **Changes**, **Pipeline** | The parts of an MR in GitLab, in GitLab's own words | "diff" |
+
+"Dismiss" is already used in [use-cases.md](../use-cases.md) for an AI finding the author dismisses in GitLab. The two never meet on one screen; if a person prefers another word here, "Hide" and "Hidden" are the alternative.
+
+### 12.11 Decisions taken by recommendation
+
+Each can be overruled before the phase starts.
+
+| # | Decision | Taken | The alternative |
+|---|---|---|---|
+| Q1 | An MR of an archived project | Not shown at all | Shown in "Dismissed" by itself. Rejected: nothing can be restored or done. |
+| Q2 | What the title of a row does | Opens GitLab, on every surface. The details open from the chevron and the rest of the row | Keep "the whole row opens the card" of [foundations 7.2](../ux/foundations.md#72-mr-row). Rejected for the extension: it is the cause of finding 1. The web app's row is unchanged. |
+| Q3 | Card screen or details in place | Details in place, one row open at a time | A list beside a card in the full view. More code for the same content; reconsider when the timeline bar is built. |
+| Q4 | "Review ↗" opens | The changes | The overview. The title already opens the overview. |
+| Q5 | Does a dismissed MR come back by itself | Yes, when it becomes the member's move anew | Never. Rejected: a member who dismissed a teammate's MR and is later asked to review it would not be told, against "every MR has one named person whose move it is". |
+| Q6 | Does Dismiss stop reminders about a review I still hold | Yes, with the line "You are still its reviewer in GitLab" and "Hand off instead" | Hide only and keep reminding. Rejected: a reminder about a row the member cannot see is noise. |
+| Q7 | Where "Dismissed" is kept | This browser, like snoozes | The member file. Rejected: the team would see what a member hides, and it is no use to anyone else. |
+| Q8 | One "Dismissed" section, or one in each tab | One, at the end of Home | One per tab. More places to look. |
+| Q9 | The views stay plain TypeScript | Yes, with a redraw that keeps scroll, focus and menus | Port to React now. That stays with decision N1. |
