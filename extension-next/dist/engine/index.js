@@ -2973,10 +2973,30 @@
   }
 
   // extension-next/src/engine/tree.ts
+  var STAGES = ["draft", "checks", "review", "author", "ready"];
+  var STAGE_OF = { draft: "draft", automated_checks: "checks", needs_reviewer: "review", waiting_for_review: "review", with_author: "author", ready_to_merge: "ready" };
+  var PRESSING = ["none", "ok", "soon", "late"];
+  var stageOf = (view) => view.draft ? "draft" : STAGE_OF[view.state] ?? null;
+  function stepsOf(views) {
+    const steps = STAGES.map((stage) => ({ stage, at: "ahead", count: 0, level: "none" }));
+    for (const view of views) {
+      const step = steps.find((s2) => s2.stage === stageOf(view));
+      if (!step) continue;
+      step.count += 1;
+      step.at = "now";
+      if (PRESSING.indexOf(view.level) > PRESSING.indexOf(step.level)) step.level = view.level;
+    }
+    const first = steps.findIndex((s2) => s2.at === "now");
+    steps.forEach((step, i) => {
+      if (i < first) step.at = "behind";
+    });
+    return steps;
+  }
+  var viewsOf = (node) => [node.view, ...node.children.flatMap(viewsOf)];
   var sizeOf = (node) => 1 + node.children.reduce((n, c) => n + sizeOf(c), 0);
   function treeOf(views, jiraBase) {
     const sorted = [...views].sort((a, b) => a.projectPath < b.projectPath ? -1 : a.projectPath > b.projectPath ? 1 : a.iid - b.iid);
-    const nodes = new Map(sorted.map((view) => [view.key, { view, children: [] }]));
+    const nodes = new Map(sorted.map((view) => [view.key, { view, children: [], steps: stepsOf([view]) }]));
     const bySource = /* @__PURE__ */ new Map();
     for (const node of nodes.values()) bySource.set(`${node.view.projectPath}
 ${node.view.sourceBranch}`, node);
@@ -2997,9 +3017,10 @@ ${up.view.targetBranch}`);
     for (const root of roots) {
       const ticket = root.view.ticket;
       const id = ticket ?? "";
-      const group = groups.get(id) ?? { ticket, url: ticketLink(ticket, jiraBase), nodes: [], count: 0 };
+      const group = groups.get(id) ?? { ticket, url: ticketLink(ticket, jiraBase), nodes: [], count: 0, steps: stepsOf([]) };
       group.nodes.push(root);
       group.count += sizeOf(root);
+      group.steps = stepsOf([...group.nodes.flatMap(viewsOf)]);
       groups.set(id, group);
     }
     return [...groups.values()].sort((a, b) => a.ticket === null ? 1 : b.ticket === null ? -1 : a.ticket.localeCompare(b.ticket, "en", { numeric: true }));

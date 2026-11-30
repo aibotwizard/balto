@@ -399,6 +399,40 @@ describe('The Overview: MRs as a tree under their Jira ticket', () => {
     expect(tidy).toMatchObject({ iid: 5, state: 'waiting_for_review', onMe: true, heldMinutes: 120 });
   });
 
+  it('UC-32 A1: each MR and each ticket say where they stand in the lifecycle', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    const m = h.s.model;
+    m.mr(h.s.api, 1, teo, { title: 'Retry', sourceBranch: 'feat/ATK-102-retry', createdAt: at('07:00'), pipeline: 'running' });
+    m.mr(h.s.api, 2, teo, { title: 'Retry, the tests', sourceBranch: 'feat/ATK-102-tests', targetBranch: 'feat/ATK-102-retry', createdAt: at('07:10'), draft: true });
+    m.requestReview(m.mr(h.s.api, 3, sam, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), sam, teo, at('07:40'));
+    m.requestReview(m.mr(h.s.api, 4, sam, { title: 'Typo, again', sourceBranch: 'fix/ATK-102-typo-2', createdAt: at('07:00') }), sam, teo, at('07:40'));
+    await setUp(h);
+    const { snapshot } = await h.send({ type: 'snapshot' });
+    const group = snapshot.tree[0]!;
+    const short = (steps: { stage: string; at: string; count: number }[]) => steps.map((s) => `${s.stage}:${s.at}:${s.count}`);
+    // The stages, always the same five in the same order.
+    expect(group.steps.map((s) => s.stage)).toEqual(['draft', 'checks', 'review', 'author', 'ready']);
+    // One MR: the stages behind it, the one it is in, the ones ahead.
+    const [retry, typo] = group.nodes;
+    expect(retry?.view.state).toBe('automated_checks');
+    expect(short(retry!.steps)).toEqual(['draft:behind:0', 'checks:now:1', 'review:ahead:0', 'author:ahead:0', 'ready:ahead:0']);
+    expect(short(retry!.children[0]!.steps)).toEqual(['draft:now:1', 'checks:ahead:0', 'review:ahead:0', 'author:ahead:0', 'ready:ahead:0']);
+    expect(short(typo!.steps)).toEqual(['draft:behind:0', 'checks:behind:0', 'review:now:1', 'author:ahead:0', 'ready:ahead:0']);
+    // The ticket: how many of its MRs are in each stage, at every depth.
+    expect(short(group.steps)).toEqual(['draft:now:1', 'checks:now:1', 'review:now:2', 'author:ahead:0', 'ready:ahead:0']);
+  });
+
+  it('UC-32 A1: a stage carries the most pressing clock of its MRs', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 3, sam, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), sam, teo, at('08:00'));
+    await setUp(h);
+    h.s.clock.set(at('14:00'));
+    const { snapshot } = await h.send({ type: 'refresh' });
+    expect(snapshot.tree[0]?.steps.find((s) => s.at === 'now')).toEqual({ stage: 'review', at: 'now', count: 1, level: 'late' });
+  });
+
   it('rule 21: a ticket is a link only once a Jira address is set in Settings, and then to that address', async () => {
     const h = await stack();
     expect((await h.send({ type: 'snapshot' })).snapshot.tree[0]?.url).toBeNull();

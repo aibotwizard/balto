@@ -300,6 +300,45 @@ describe('The Overview and Settings', () => {
     expect(roots[0]?.querySelector('.tcard code')?.textContent).toBe('feat/ATK-102-retry');
   });
 
+  it('UC-32 A1: the ticket shows its lifecycle, and the state of an MR opens that MR\'s own', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    h.s.model.mr(h.s.api, 1, teo, { title: 'Retry', sourceBranch: 'feat/ATK-102-retry', createdAt: at('07:00'), pipeline: 'running' });
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 3, sam, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), sam, teo, at('07:40'));
+    const { snapshot } = await setUp(h);
+    const { root, a } = render(snapshot, uiOf({ route: 'tree' }));
+    const group = root.querySelector('.tgroup') as HTMLElement;
+    // The ticket's own line of stages: where its MRs are, with a wheel in each stage that holds one.
+    const ticket = group.querySelector(':scope > .life') as HTMLElement;
+    expect(ticket.getAttribute('aria-label')).toBe('ATK-102: 1 in Pipeline, 1 in Review');
+    expect(Array.from(ticket.querySelectorAll('.step')).map((s) => [s.querySelector('.steplabel')?.textContent, s.className.replace('step ', ''), s.querySelector('.stepcount')?.textContent ?? ''])).toEqual([
+      ['Draft', 'behind', ''],
+      ['Pipeline', 'now', '1'],
+      ['Review', 'now', '1'],
+      ['Author', 'ahead', ''],
+      ['Ready', 'ahead', ''],
+    ]);
+    expect(ticket.querySelectorAll('.step.now .wheel')).toHaveLength(2);
+    expect(ticket.querySelectorAll('.step.behind .ic-check')).toHaveLength(1);
+    // An MR's card shows its state as a button; closed, the card has no line of stages.
+    const card = group.querySelector('.tcard') as HTMLElement;
+    const state = card.querySelector('button.statebtn') as HTMLButtonElement;
+    expect(state.textContent).toBe('Checks running');
+    expect(state.getAttribute('aria-expanded')).toBe('false');
+    expect(card.querySelector('.life')).toBeNull();
+    state.click();
+    expect(a.toggle).toHaveBeenCalledWith('payments/api!1');
+    // Open: the MR's own stages, the wheel in "Pipeline".
+    const open = render(snapshot, uiOf({ route: 'tree', openKey: 'payments/api!1' }));
+    const life = open.root.querySelector('.tcard .life') as HTMLElement;
+    expect(open.root.querySelector('.tcard button.statebtn')?.getAttribute('aria-expanded')).toBe('true');
+    expect(life.getAttribute('aria-label')).toBe('!1: stage 2 of 5, Pipeline');
+    expect(life.querySelector('[aria-current="step"] .steplabel')?.textContent).toBe('Pipeline');
+    expect(life.querySelectorAll('.wheel')).toHaveLength(1);
+    expect(life.querySelector('.stepcount')).toBeNull();
+    expect(open.root.querySelectorAll('.tcard .life')).toHaveLength(1);
+  });
+
   it('UC-28 A1: Settings offers what the Balto icon opens, and says which side is Chrome\'s choice', async () => {
     const { snapshot } = await waiting();
     const { root, a, text } = render(snapshot, uiOf({ view: 'full', route: 'settings' }));

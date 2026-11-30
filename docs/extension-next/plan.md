@@ -271,7 +271,29 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 - **AC:** 1. The sheets "Reassign", "Can't review" and "Someone else" list the developers who can take the review, the next developer first; never the author and never the current holder. 2. Someone on time off, away, on a team holiday or on a day they do not work cannot be chosen, and the engine refuses such a write (rule 17); the reason is never shown. 3. The reassign notification's buttons are "Reassign to Ben" and "Choose someone". 4. The side panel and the full view read the board again every half minute. 5. The Overview draws an MR under the MR whose source branch is its target, groups the trees by the Jira key of the branch, and shows each MR's state, holder and working time in that state. 6. A ticket is a link only when a Jira address is set by the member (Settings) or the team (`team.json`); the address is checked to start with `http://` or `https://`.
 - **Tests:** `queue.test.ts` ("Reassigning when the time has passed", "The Overview"), `views.test.ts`.
 
+### E4b.13 The lifecycle in the Overview
+
+- **Asked for on 30 November 2026** ([UX, section 12.15](ux.md#1215-the-overview-mrs-as-a-tree-under-their-jira-ticket), UC-32 A1).
+- **Files:** `src/engine/tree.ts` (`STAGES`, `stageOf`, `stepsOf`; `TreeNode.steps`, `TicketGroup.steps`), `src/ui/app/tree.ts` (`lifeView`), `icons.ts` (`wheel`), `balto.css`
+- **AC:** 1. The engine gives five stages in a fixed order, and for each whether it is behind, holds an MR, or is ahead, how many MRs it holds and their most pressing clock; the view decides none of it. 2. A ticket shows the line for all its MRs at every depth. 3. The state of an MR is a button that opens the line for that MR; one is open at a time. 4. The wheel does not turn under "reduce motion", and the line is said in words to a screen reader.
+- **Tests:** `queue.test.ts` ("UC-32 A1"), `views.test.ts` ("UC-32 A1"), e2e "X4 Inbox and the Overview".
+
 **Exit:** the two developers of E1 work a day's queue from the side panel. Opening an MR or its changes in GitLab takes one click from every list, and no MR of an archived project is shown. A list that jumped during use is a defect.
+
+## E4c The human in the loop: decisions as rows, the rest as numbers (proposed)
+
+**Not started. To be accepted first:** [UX, section 13](ux.md#13-proposed-the-human-in-the-loop-phase-e4c) holds the layout, the proposed use cases UC-33, UC-34, UC-35 and UC-31 A3, and five open decisions with a recommendation each.
+
+| Task | What | Tests first |
+|---|---|---|
+| E4c.1 The queue in the engine | `Snapshot.queue`: the member's decisions in the engine's order, grouped by ticket; `Snapshot.stages` per scope (needs me, mine, team), from `stepsOf`. Pure, in `src/engine/queue.ts` | `UC-33: the most pressing decision is first`, `UC-34: the stages count every MR of the scope once` |
+| E4c.2 Home | The line of stages, the scope, "Your next decision", "Then" by ticket (seven, then "Show more"), "Not your move" as counts | `UC-33 A1`, `UC-33 A2: Later stores nothing`, `UC-34: a click on a stage lists it` |
+| E4c.3 A ticket as one | Snooze and Dismiss for a ticket, with one Undo | `UC-31 A3` |
+| E4c.4 The agent tag | The author's mark read with the MR in `src/gitlab/`; `PersonView.agent`; reader out of date when the field is missing | `UC-35: the tag changes no order and no clock` |
+| E4c.5 Popup, Inbox, pill | The same line and the same grouping | view tests per surface |
+| E4c.6 Reminders by ticket | In the dispatcher only (rule 4) | `X4: three reminders of one ticket due together are one, and count once` |
+
+**Exit:** with sixty open MRs in the stub GitLab, Home shows one decision, at most seven more, and three numbers; no list is longer than the screen until the member asks.
 
 ## E5 Plans, agreement and insights
 
@@ -332,6 +354,7 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 | E4b.10 The icon | The side panel by default once set up; the popup during Setup, when not signed in, and when chosen in Settings | `queue.test.ts` ("What the toolbar icon opens") |
 | E4b.11 Inbox | One entry per MR with the moment's icon, the MR as a link, pills for the state now, and the row's own fast actions; settled entries dimmed; "Only what needs me" | `queue.test.ts` ("The Inbox"), `views.test.ts`, e2e "X4 Inbox" |
 | E4b.12 Reassign list and Overview | As the task above | `queue.test.ts`, `views.test.ts`, e2e "X4 Inbox and the Overview" |
+| E4b.13 The lifecycle | A line of five stages under each ticket of the Overview, with a wheel and a count where its MRs are; the state of an MR opens that MR's own line | `queue.test.ts`, `views.test.ts` ("UC-32 A1"), e2e "X4 Inbox and the Overview" |
 
 Not done in E4b, and why:
 

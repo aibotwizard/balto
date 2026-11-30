@@ -822,6 +822,91 @@ No ticket                                              1 MR
 - **A click on the ticket opens it in Jira,** at the address set in Settings, "Jira": `{address}/browse/ATK-102`. The member sets the address in this browser; without it, a team's own address from `team.json` is used. With no address, a ticket is plain text and the screen says where to set one (rule 21: never a guessed address). Balto opens the page and reads nothing from Jira.
 - **What is listed:** every open MR Balto shows the member, also the snoozed ones; not the dismissed ones and not those of archived projects.
 - The filter narrows by ticket, reference, title, branch, project and author, in this browser.
+- **The lifecycle, as a line of stages (asked for on 30 November 2026).** Under each ticket: `Draft — Pipeline — Review — Author — Ready`. A stage that holds an MR of the ticket shows a turning wheel with how many are there; the stages behind every MR of the ticket show a tick; the stages ahead an empty ring. The wheel takes the colour of the most pressing clock in its stage. The state pill of an MR is a button: it opens the same line for that one MR, under its card, with the wheel in the stage it is in. One MR is open at a time. "Review" holds an MR that needs a reviewer and one that waits for its review; "Author" one that went back to its author. The line says where an MR stands now, not what it went through. The wheel does not turn for a member who asked their system for less motion; a screen reader hears "ATK-102: 1 in Pipeline, 2 in Review" and "!1: stage 2 of 5, Pipeline".
 
-> **UC-32 See my merge requests as a tree (proposed).** *Actor:* any member. *Trigger:* "Overview". 1. Balto lists the open MRs it shows the member under their Jira ticket. 2. An MR whose branch follows another MR's branch is drawn under it. 3. Each MR shows its state, whose move it is, and how long it has been so, in working time. 4. A click on a ticket opens it in Jira at the address the member or the team set. *E1 No Jira address is set:* tickets are not links, and the screen says where to set one.
+```text
+ATK-102 ↗                                   3 MRs
+ (✓)──────(◌1)──────(◌2)──────( )──────( )
+ Draft   Pipeline   Review   Author   Ready
+```
+
+> **UC-32 See my merge requests as a tree (proposed).** *Actor:* any member. *Trigger:* "Overview". 1. Balto lists the open MRs it shows the member under their Jira ticket. 2. An MR whose branch follows another MR's branch is drawn under it. 3. Each MR shows its state, whose move it is, and how long it has been so, in working time. 4. A click on a ticket opens it in Jira at the address the member or the team set. *E1 No Jira address is set:* tickets are not links, and the screen says where to set one. *A1 The lifecycle:* each ticket shows the five stages with how many of its MRs are in each; the state of an MR opens the same line for that MR.
+
+## 13. Proposed: the human in the loop (phase E4c)
+
+**Asked for on 30 November 2026. Not built: a proposal, to be accepted before work starts.**
+
+> "This tool is to make agentic code review in an agentic SDLC lifecycle easier for developers, human in the loop. Restructure everything around it to make it easier to deal with cognitive load and a mass amount of MRs."
+
+### 13.1 What changes when agents write the MRs
+
+- **There are many more MRs than people.** A list of rows, one per MR, does not scale: thirty rows are not read, they are scrolled.
+- **Most of them do not need a person now.** They are in the pipeline, with an agent that answers a review, or with someone else. Showing them costs attention and gives nothing to do.
+- **One piece of work is several MRs.** An agent splits a ticket into a stack of branches. The person thinks in tickets.
+- **The person is the gate.** What Balto must make cheap is the moment a person has to decide: review this, answer that, set a reviewer, merge in GitLab.
+
+### 13.2 Principles
+
+- **L1 A decision is a row; everything else is a number.** Only what is the member's move is listed. The rest is counted by stage, and opens on a click.
+- **L2 The lifecycle is the map.** The five stages of section 12.15 are on every surface, in the same order, with the same words.
+- **L3 The ticket is the unit.** MRs of one ticket are one group with one line of stages; a ticket with nothing for the member is one collapsed line.
+- **L4 One at a time.** The member can work the queue without choosing: Balto offers the next decision, in the engine's order.
+- **L5 Few at once.** A list shows seven decisions; more are behind "Show 12 more". The count is always said, never hidden.
+- **L6 Nothing new is decided by Balto.** The order is the engine's, as today: past the target, due soon, urgent, then the longest held. No model ranks, no recommender (rules 10, 12, 18). Balto still cannot approve or merge (rule 1).
+
+### 13.3 Home, restructured
+
+```text
+Payments                                         ↻  ⤢
+ (◌3)──────(◌12)──────(◌9)──────(◌4)──────(◌2)       all 30 open MRs, by stage: a click lists a stage
+ Draft    Pipeline    Review    Author    Ready
+[ Needs me 5 ]  [ Mine 8 ]  [ Team 30 ]              whose MRs the line counts and the list shows
+
+Your next decision                                   L4
+┌────────────────────────────────────────────────┐
+│ !131 Retry failed webhooks        ATK-102 · agent│
+│ (◉ Waiting for review) (◔ 30 min left)          │
+│ [ Review ↗ ]  [ Later ]  [ Can't review ]        │
+└────────────────────────────────────────────────┘
+Then                                          4 more
+ ATK-102  Retry          2 MRs  (◔ 2 h left)      ⌄   a ticket: opens to its MRs
+ ATK-88   Rate limits    1 MR   (⚑ by 15:00)      ⌄
+ No ticket               1 MR                     ⌄
+
+Not your move                                        L1: numbers, not rows
+ Pipeline holds 12 · With others 9 · With authors 4
+```
+
+- **The line of stages replaces the three tabs' counts.** "Needs me", "Mine" and "Team" stay as the scope; a click on a stage lists the MRs of that stage in that scope, grouped by ticket.
+- **"Your next decision"** is the first MR of "Needs me", drawn large, with its one main action. After the member acts on it, or presses "Later" (it goes to the end for this sitting, nothing is stored), the next one takes its place. Key: `N`.
+- **"Then"** lists the other decisions by ticket, most pressing ticket first. A ticket opens to its MRs as rows of section 12.3, with every action they have today.
+- **"Not your move"** is one line of counts. A click opens the Overview filtered to that stage.
+- **A whole ticket can be snoozed or dismissed** from its line ("Snooze ATK-102", "Dismiss ATK-102"): the same as doing it for each of its MRs, with one Undo.
+- **An MR made by an agent says so:** a small "agent" tag beside the author, when GitLab marks the author as a bot or a service account. It is a label, never a rule: an agent's MR gets the same review as any other (rule 12).
+
+### 13.4 The other surfaces
+
+- **Popup:** the line of stages, "Your next decision", and the count of the rest.
+- **Inbox:** grouped by ticket, then by MR.
+- **Notifications:** unchanged in number and in rule (the dispatcher's cap). Several reminders of one ticket due at the same moment become one: "ATK-102: 3 reviews wait for you".
+- **Overview:** unchanged; it is the map that "Not your move" opens.
+- **The pill on the MR page:** gains the line of stages for the MR's ticket when the pill is opened.
+
+### 13.5 Proposed use cases
+
+> **UC-33 Work my decisions one at a time (proposed).** *Actor:* any member. *Trigger:* Home. 1. Balto shows the most pressing MR that is the member's move, with its main action. 2. The member acts on it, or says "Later". 3. Balto shows the next. *A1 Nothing is the member's move:* Balto says so, and shows the counts by stage. *A2 Later:* the MR goes to the end of the queue until the view is closed; nothing is stored and no clock changes.
+
+> **UC-34 See every open MR by stage (proposed).** *Actor:* any member. 1. Home shows the five stages with how many MRs of the chosen scope are in each. 2. A click on a stage lists its MRs by ticket. 3. MRs that are not the member's move are shown as counts until asked for.
+
+> **UC-31 A3 Dismiss or snooze a ticket (proposed).** The member dismisses or snoozes every MR of one ticket that Balto shows them, in one step, with one Undo. An MR of the ticket that appears later is not covered.
+
+> **UC-35 Tell an agent's MR from a person's (proposed).** An MR whose author GitLab marks as a bot or a service account carries the tag "agent". The tag changes no rule, no clock and no order.
+
+### 13.6 Open decisions, with a recommendation
+
+1. **Do the three tabs go?** Recommended: they stay as the scope ("Needs me", "Mine", "Team"), and the line of stages filters within it.
+2. **How is an agent recognised?** Recommended: GitLab's own mark on the author (`bot`, or a service account), read with the MR. A label chosen in the working agreement is the fallback if the team's agents use people's accounts. To check on the team's GitLab with E0.
+3. **How many decisions at once?** Recommended: seven, not a setting.
+4. **Reminders by ticket?** Recommended: yes, only when several are due at the same moment; the cap counts the one notification.
+5. **Counts of AI findings beside an MR** (rule 11: counts for reviewers, findings for the author only) need a source that extension-next does not have. Not in this phase.
 

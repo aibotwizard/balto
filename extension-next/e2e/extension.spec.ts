@@ -275,6 +275,13 @@ test('X4 Inbox and the Overview: entries with pills and fast actions; MRs as a t
   await page.getByRole('button', { name: 'Overview' }).click();
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await expect(page.getByRole('tree').first().getByRole('treeitem').first()).toBeVisible();
+  // UC-32 A1: the ticket's line of stages is there; an MR's own opens from its state.
+  await expect(page.locator('.tgroup > .life').first()).toBeVisible();
+  await expect(page.locator('.tgroup > .life .step.now .wheel').first()).toBeVisible();
+  const state = page.locator('.tcard .statebtn').first();
+  await state.click();
+  await expect(page.locator('.tcard .statebtn').first()).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.tcard .life [aria-current="step"]')).toHaveCount(1);
   await page.screenshot({ path: join(here, 'screenshots', 'side-panel-overview.png') });
   await page.close();
 });
