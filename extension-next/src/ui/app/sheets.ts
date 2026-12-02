@@ -5,6 +5,7 @@ import type { MrView } from '../../engine/model';
 import type { PersonRow, Snapshot } from '../../engine/service';
 import { dateText, dayAndTime, firstName } from '../../words';
 import { append, h } from '../dom';
+import { keptHere } from '../host';
 import type { AppActions, UiState } from './types';
 
 export function availabilityWords(p: PersonRow): string {
@@ -33,7 +34,7 @@ export function sheetView(s: Snapshot, v: MrView, ui: UiState, a: AppActions): H
   if (!ui.sheet) return null;
   const me = s.me?.username ?? '';
   const busy = ui.busy !== null;
-  const saved = s.mode === 'team' ? 'Saved for your team' : 'Kept in this browser';
+  const saved = s.mode === 'team' ? 'Saved for your team' : keptHere(s);
   const body = h('div', { class: 'sheet', role: 'dialog', 'aria-label': 'Balto' });
   const close = h('button', { class: 'btn', onclick: a.closeSheet }, 'Cancel');
   const next = v.suggestion;

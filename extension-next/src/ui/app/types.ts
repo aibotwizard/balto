@@ -64,7 +64,7 @@ export type AppActions = RowActions & {
   showMore(list: string): void;
   /** Opens or closes a ticket of a list. */
   ticket(id: string): void;
-  /** UC-31 A3. */
+  /** UC-31 A4. */
   ticketAct(item: TicketItem, act: 'dismiss' | 'snooze'): void;
   /** Shows an MR where it is listed, with its details open (and a sheet, when a notification asked for one). */
   show(key: string, sheet?: Sheet): void;
@@ -80,6 +80,8 @@ export type AppActions = RowActions & {
   openUrl(url: string): void;
   openFull(route: Route): void;
   refresh(): void;
+  /** Settings, "Forget everything": asked once more, then done. */
+  forget(question: string, said: string): void;
   loadGroups(form: 'space' | 'track'): void;
   pickGroup(form: 'space' | 'track', groupId: number): void;
   setSpaceForm(change: Partial<SpaceForm>): void;

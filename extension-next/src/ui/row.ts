@@ -41,6 +41,8 @@ export type RowContext = {
   menu: string | null;
   /** The MR shown in the browser tab beside the panel. */
   onTabKey: string | null;
+  /** What that flag says where the host has no tabs: in VS Code, the branch that is checked out. */
+  onTabWords?: string;
 };
 
 export type RowOptions = {
@@ -150,7 +152,7 @@ export function mrRow(v: MrView, ctx: RowContext, a: RowActions, options: RowOpt
         ? h('span', { class: 'pipe', title: 'Pipeline passed' }, icon('check', { size: 12, label: 'Pipeline passed' }))
         : null;
   const foot: Child[] = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
-  foot.push(agentTag(v), pipeline, v.urgent ? h('i', { class: 'flag' }, 'urgent') : null, v.returned ? h('i', { class: 'flag back' }, 'Back: asked again') : null, ctx.onTabKey === v.key ? h('i', { class: 'flag' }, 'open in this tab') : null);
+  foot.push(agentTag(v), pipeline, v.urgent ? h('i', { class: 'flag' }, 'urgent') : null, v.returned ? h('i', { class: 'flag back' }, 'Back: asked again') : null, ctx.onTabKey === v.key ? h('i', { class: 'flag' }, ctx.onTabWords ?? 'open in this tab') : null);
   const bar = h(
     'span',
     { class: 'rowbar' },

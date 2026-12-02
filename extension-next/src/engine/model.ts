@@ -45,6 +45,9 @@ export type NotificationPrefs = {
   keep: boolean;
 };
 
+/** Where Balto runs: the Chrome extension, or the VS Code extension (docs/extension-next/vscode.md). Views choose words by it; no rule depends on it. */
+export type Host = 'chrome' | 'vscode';
+
 export const DEFAULT_PREFS: NotificationPrefs = { reviews: true, myMrs: true, digest: true, weekend: true, sound: true, keep: false };
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -115,8 +118,17 @@ export type InboxGroup = {
 export type Dismissal = { at: Instant; round: number; held: boolean };
 
 export type Log = {
-  /** Reminder keys already decided: shown, or held for good, with when. */
-  done: Record<string, { at: Instant; outcome: 'shown' | 'held_cap' | 'stale' | 'off' | 'failed' }>;
+  /**
+   * Reminder keys already decided, with when. One notification settles every due moment of its MR:
+   * the latest moment carries what became of the notification, the others are `earlier`.
+   * - `shown`: on the desktop, and counted against the daily cap.
+   * - `urgent`: on the desktop, urgent, and not counted.
+   * - `held_cap`: over the daily cap: in the Inbox, not on the desktop.
+   * - `off`: notifications or this kind turned off, or blocked by the host: in the Inbox, not on the desktop.
+   * - `failed`: the host refused it: in the Inbox. `stale`: not told any more.
+   * An entry kept by an earlier version is `shown` or `held_cap` for each moment; it is read as it is.
+   */
+  done: Record<string, { at: Instant; outcome: 'shown' | 'urgent' | 'earlier' | 'held_cap' | 'stale' | 'off' | 'failed' }>;
   /** The notification on screen for each MR, so a newer one replaces it and a finished one is withdrawn. */
   onScreen: Record<string, { step: string; at: Instant }>;
   inbox: InboxEntry[];
@@ -176,6 +188,8 @@ export type MrView = {
   state: MrState;
   holders: PersonView[];
   holderKind: 'author' | 'reviewers' | 'automation' | 'nobody' | 'none';
+  /** UC-10 step 1: the named reviewers whose answer waits on the author. Empty once the author handed it back. */
+  answeredBy: PersonView[];
   /** How the member is involved. */
   role: 'reviewer' | 'author' | 'other';
   /** The member holds it: it is their move. */

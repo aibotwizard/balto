@@ -35,7 +35,57 @@ describe('Extension-next\'s structure (plan, section 1)', () => {
     for (const file of files.filter((f) => rel(f).startsWith('content/') || rel(f).startsWith('ui/'))) expect(/\.token\b|PRIVATE-TOKEN/.test(text(file)), rel(file)).toBe(false);
   });
 
+  it('rule 4 in VS Code: a notification is shown in one place, and only the dispatcher reaches it', () => {
+    const vscode = files.filter((f) => rel(f).startsWith('vscode/'));
+    // The shell's `toast` is the one line that shows a VS Code notification; a question before "Forget everything" is a dialog.
+    const shows = vscode.flatMap((f) => text(f).split('\n').filter((line) => /show(Information|Warning|Error)Message/.test(line)).map((line) => `${rel(f)}: ${/modal: true/.test(line) ? 'dialog' : line.trim().split(':')[0]}`));
+    expect(shows).toEqual(['vscode/extension.ts: toast', 'vscode/extension.ts: dialog']);
+    // And `toast` is called from the engine's port alone, inside what the dispatcher calls: notifications.create.
+    const callers = files.filter((f) => /\.toast\s*\(/.test(text(f))).map(rel);
+    expect(callers).toEqual(['vscode/platform.ts']);
+    expect(text(join(src, 'vscode/platform.ts')).match(/\.toast\s*\(/g)).toHaveLength(1);
+  });
+
+  it('UC-36: only extension.ts knows VS Code\'s API, so the host runs in the tests as it runs in VS Code', () => {
+    const importers = files.filter((f) => /from 'vscode'/.test(text(f))).map(rel);
+    expect(importers).toEqual(['vscode/extension.ts']);
+  });
+
+  it('rule 20 in VS Code: the shell has no token and no header for one', () => {
+    for (const file of files.filter((f) => rel(f).startsWith('vscode/'))) expect(/PRIVATE-TOKEN|settings\.token|Authorization/.test(text(file)), rel(file)).toBe(false);
+    expect(text(join(src, 'vscode/http.ts'))).toMatch(/credentials: 'omit'/);
+  });
+
+  it('UC-36: the VS Code manifest runs Balto in the workspace, asks for no fixed address, and its commands exist', () => {
+    const manifest = JSON.parse(readFileSync(join(src, '..', 'vscode', 'package.json'), 'utf8')) as { extensionKind: string[]; main: string; contributes: { commands: { command: string }[]; menus: Record<string, { command: string }[]>; configuration: { properties: Record<string, { default: string }> } } };
+    // Where the workspace is, for example in the dev container: that is where GitLab is reached.
+    expect(manifest.extensionKind[0]).toBe('workspace');
+    expect(Object.values(manifest.contributes.configuration.properties).map((p) => p.default)).toEqual(['', '']);
+    const registered = [...text(join(src, 'vscode/extension.ts')).matchAll(/registerCommand\('([\w.]+)'/g)].map((m) => m[1]).sort();
+    expect(manifest.contributes.commands.map((c) => c.command).sort()).toEqual(registered);
+    for (const item of Object.values(manifest.contributes.menus).flat()) expect(registered).toContain(item.command);
+  });
+
   it('rule 21: no GitLab or Jira address is written in the code', () => {
     for (const file of files) expect(/https?:\/\/(gitlab|jira)\.[a-z]/i.test(text(file)), rel(file)).toBe(false);
+  });
+
+  it('no server, in Chrome and in VS Code (UC-36): a request leaves from three places, each to the GitLab address it was given', () => {
+    // Every call of fetch in the source, with what it is sent to. Two shells hand the global fetch to the GitLab port; nothing else calls it.
+    const calls = files.flatMap((f) => [...text(f).matchAll(/\b(?:fetch|doFetch)\(([^,)]*)/g)].map((m) => `${rel(f)}: ${m[1]}`)).sort();
+    const toGitLab = '`$' + '{base}$' + '{path}`';
+    expect(calls).toEqual([
+      'content/bridge.ts: `$' + '{base}$' + '{request.path}`',
+      `engine/http.ts: ${toGitLab}`,
+      `engine/http.ts: ${toGitLab}`,
+      'engine/index.ts: ...args',
+      'vscode/extension.ts: ...args',
+      `vscode/http.ts: ${toGitLab}`,
+      `vscode/http.ts: ${toGitLab}`,
+    ]);
+    // And there is no other way out: no socket, no beacon, no second process and no Node network module.
+    const other = /new (XMLHttpRequest|WebSocket|EventSource)\b|sendBeacon|importScripts|connectNative|sendNativeMessage|from '(node:)?(https?|http2|net|tls|dgram|dns|child_process|worker_threads)'|\brequire\(/g;
+    const found = files.flatMap((f) => (text(f).match(other) ?? []).map((match) => `${rel(f)}: ${match}`)).sort();
+    expect(found).toEqual([]);
   });
 });

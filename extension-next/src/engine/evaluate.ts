@@ -49,6 +49,23 @@ export function hoursOfFile(file: MemberFile | null, holidays: string[]): Workin
   return { pattern, timeOff, teamHolidays: holidays, reviewWindows: [] };
 }
 
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/**
+ * Rule 17: whether a member is off today: away, on time off, on a team holiday, or on a day they do
+ * not work. The one test for both the suggestion (UC-05) and the write (UC-07 E4): nobody the write
+ * would refuse is suggested.
+ */
+export function isOffToday(file: MemberFile | null, holidays: string[], now: Instant): boolean {
+  if (!file) return false;
+  if (file.availability.state === 'away') return true;
+  if (file.timeOff.some((t) => t.from <= now && t.to > now)) return true;
+  const day = localDateOfInstant(now);
+  if (holidays.includes(day)) return true;
+  const weekday = WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()] as (typeof WEEKDAYS)[number];
+  return file.workingHours[weekday] === undefined;
+}
+
 type Context = {
   input: EvalInput;
   members: { id: string; gitlabUsername: string; name: string }[];
@@ -184,6 +201,7 @@ function candidatesOf(ctx: Context, replays: Map<string, ReplayResult>): Candida
   const today = localDateOfInstant(now);
   const weekAgo = new Date(Date.parse(now) - 7 * DAY).toISOString();
   const clock = createWorkingClock(ctx.hours);
+  const holidays = ctx.input.space?.team.value?.holidays ?? [];
   return ctx.members
     .filter((m) => ctx.input.space?.members.some((x) => x.username === m.id && isDeveloper(x)))
     .map((m) => {
@@ -203,6 +221,8 @@ function candidatesOf(ctx: Context, replays: Map<string, ReplayResult>): Candida
       }
       const hours = ctx.hours(m.id);
       const current = hours.timeOff.find((t) => t.startsAt <= now && t.endsAt > now);
+      // UC-05 E6: the same test as the write. Off today also means a team holiday or a day they do not work.
+      const off = isOffToday(file, holidays, now);
       const next = hours.timeOff.filter((t) => t.startsAt > now).sort((a, b) => (a.startsAt < b.startsAt ? -1 : 1))[0];
       return {
         member: m.id,
@@ -215,7 +235,7 @@ function candidatesOf(ctx: Context, replays: Map<string, ReplayResult>): Candida
         assignedLastFiveWorkingDays: assignedWeek,
         lastAssignedAt,
         workingMinutesBeforeNextTimeOff: next ? clock.workingMinutesBetween(m.id, now, next.startsAt) : Number.POSITIVE_INFINITY,
-        offUntil: current ? current.endsAt : null,
+        offUntil: off ? (current?.endsAt ?? clock.nextDeliveryMoment(m.id, now, true)) : null,
         workingNow: clock.isWorkingAt(m.id, now),
       };
     });
@@ -301,8 +321,9 @@ export function evaluate(input: EvalInput): Board {
       actions.push('open');
     } else if (ctx.team && amDeveloper && result.state === 'needs_reviewer') {
       actions.push('take');
-    } else if (ctx.team && amDeveloper && result.state === 'waiting_for_review' && clock.kind === 'late' && !standing && !onMe) {
+    } else if (ctx.team && amDeveloper && result.state === 'waiting_for_review' && clock.kind === 'late' && !standing && !onMe && !isReviewer) {
       // UC-06 A5: a take-over only after the target is missed, and never while a commitment stands.
+      // Not for someone who is a reviewer of it already and has answered: there is nothing for them to take.
       actions.push('take');
     }
 
@@ -334,6 +355,7 @@ export function evaluate(input: EvalInput): Board {
       state: result.state,
       holders: holders.map((p) => personView(ctx, p)),
       holderKind: result.holder.kind,
+      answeredBy: result.answeredBy.map((p) => personView(ctx, p)),
       role,
       onMe,
       clock,
@@ -377,8 +399,10 @@ export function evaluate(input: EvalInput): Board {
     waiting: shown.filter((v) => v.onMe && v.role === 'reviewer' && v.state === 'waiting_for_review' && !v.snoozedUntil).sort(byClock),
     mine: shown.filter((v) => v.role === 'author').sort((a, b) => Number(b.onMe || b.state === 'needs_reviewer') - Number(a.onMe || a.state === 'needs_reviewer') || byClock(a, b)),
     needsReviewer: shown.filter((v) => v.state === 'needs_reviewer' && v.role !== 'author' && !snoozed.includes(v)).sort(byClock),
-    // An MR without a reviewer is in "Needs reviewer", not in both lists.
-    team: shown.filter((v) => v.role === 'other' && v.state !== 'needs_reviewer').sort(byClock),
+    // An MR without a reviewer is in "Needs reviewer", not in both lists. An MR the member reviews and does
+    // not hold (they asked for changes, or approved while another approval is awaited) is not their move:
+    // it is listed here, so it is counted once and can be found (UC-34).
+    team: shown.filter((v) => v.state !== 'needs_reviewer' && (v.role === 'other' || (v.role === 'reviewer' && !v.onMe && v.author.username !== me))).sort(byClock),
     dismissed: views.filter((v) => v.dismissedAt).sort((a, b) => ((a.dismissedAt ?? '') > (b.dismissedAt ?? '') ? -1 : 1)),
     snoozed,
     returnedKeys,

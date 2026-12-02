@@ -24,7 +24,7 @@ Balto is a web application for computers and phones that makes sure every merge 
 | | [C4 Code](architecture/c4-code.md) | Domain model, the holder rule, the reviewer rule, the public API, tables, folder layout |
 | 7 | [Plan](plan.md) | Phases, work packages, risks, open decisions |
 | 8 | [Implementation plan](implementation-plan.md) | Tasks with acceptance criteria, the verification loop, and what is built so far. The self-hosting guide is [deployment/deployment.md](deployment/deployment.md) |
-| | [Extension-next](extension-next/README.md) | **Proposal, built beside the server:** Balto as one Chrome extension with no server, with the self-hosted GitLab as its only backend. Specification, UX specification, a clickable prototype, the plan and the status of the build in `extension-next/` |
+| | [Extension-next](extension-next/README.md) | **Proposal, built beside the server:** Balto as one Chrome extension with no server, with the self-hosted GitLab as its only backend. Specification, UX specification, a clickable prototype, the plan and the status of the build in `extension-next/`. **What it does today is documented with the package itself:** [extension-next/docs](../extension-next/docs/README.md) has its own use cases with acceptance criteria, C4 architecture, rules and traceability |
 | | [Development guide](development.md), [contributing](contributing.md) | Commands, running Balto locally and testing; how a change is made and the MR template |
 
 ## Graphics

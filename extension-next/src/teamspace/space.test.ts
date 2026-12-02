@@ -70,7 +70,7 @@ describe('The team space (UC-29, plan E4)', () => {
     expect(writes.map((r) => decodeURIComponent(r.path))).toEqual(['/api/v4/projects/payments/balto-team/repository/files/members/ana.json']);
   });
 
-  it('UC-29 E2 / UC-03: a Developer cannot change team.json; an admin can', async () => {
+  it('UC-03 E4: a Developer cannot change team.json; an admin can', async () => {
     const { s, gitlab, ref } = await created();
     s.model.signedInAs = s.people.ana.id;
     expect(await updateTeamFile(gitlab, ref, (t) => ({ ...t, name: 'Mine' }), 'Balto')).toMatchObject({ kind: 'refused' });

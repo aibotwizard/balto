@@ -5,10 +5,12 @@ import type { Snapshot } from '../../engine/service';
 import type { MemberFile } from '../../teamspace/schemas';
 import { dateText, dayAndTime, duration, firstName, hostOf } from '../../words';
 import { append, applyTheme, avatar, gitlabLink, h, iconButton, mount } from '../dom';
+import { appName, here, inVsCode, keptHere, savedHere } from '../host';
 import { icon, type IconName } from '../icons';
 import { agreementScreen } from './agreement';
 import { home, keysHelp, myMrsLink, undoLine } from './home';
 import { inbox } from './inbox';
+import { setupScreen } from './setup';
 import { availabilityWords, sheetView } from './sheets';
 import { treeScreen } from './tree';
 import type { AppActions, Route, UiState } from './types';
@@ -39,7 +41,7 @@ function bernMidnight(date: string): string {
 }
 
 function days(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
-  const saved = s.mode === 'team' ? 'Saved for your team' : 'Kept in this browser';
+  const saved = s.mode === 'team' ? 'Saved for your team' : keptHere(s);
   const hours = h('div', { class: 'panel' }, h('h3', {}, 'My working hours, Bern time'));
   for (const [day, label] of DAYS) {
     const value = s.myFile.workingHours[day];
@@ -161,19 +163,22 @@ type UiThemeChoice = Snapshot['theme'];
 
 function notificationsPanel(s: Snapshot, a: AppActions): HTMLElement {
   const n = s.notifications;
+  const vscode = inVsCode(s);
   const denied = n.permission !== 'granted';
   const times = s.teamFile?.agreement ?? { digestTime: s.own.digestTime, preWeekendTime: s.own.preWeekendTime };
   const pref = (key: keyof Snapshot['notifications']['prefs'], label: string, hint?: string) =>
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: `pref-${key}`, checked: n.prefs[key], onchange: (e: Event) => a.act({ type: 'settings', prefs: { [key]: (e.target as HTMLInputElement).checked } }, 'Saved in this browser') }), h('span', {}, label, hint ? h('span', { class: 'small muted', style: 'display:block' }, hint) : null));
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: `pref-${key}`, checked: n.prefs[key], onchange: (e: Event) => a.act({ type: 'settings', prefs: { [key]: (e.target as HTMLInputElement).checked } }, savedHere(s)) }), h('span', {}, label, hint ? h('span', { class: 'small muted', style: 'display:block' }, hint) : null));
   return h(
     'div',
     { class: 'panel', 'aria-label': 'Notifications' },
-    h('h3', {}, 'Notifications on the desktop'),
-    h('p', { class: 'small muted' }, 'Balto\'s reminders are your computer\'s own notifications: Chrome hands them to macOS, Windows or Linux. They come while Chrome runs, also with no Chrome window open, and only within your working hours.'),
-    denied ? h('p', { class: 'banner late', style: 'margin-top:8px' }, 'Chrome blocks Balto\'s notifications. Allow them for Chrome in your system settings, then reload Balto in chrome://extensions. The icon\'s number and the inbox keep working.') : h('p', { style: 'margin-top:8px' }, h('span', { class: 'tag' }, 'Chrome allows them')),
+    h('h3', {}, vscode ? 'Notifications in VS Code' : 'Notifications on the desktop'),
+    vscode
+      ? h('p', { class: 'small muted' }, 'Balto\'s reminders are VS Code\'s own notifications: they appear in this window, bottom right, and stay in the bell\'s list. They come while VS Code runs, and only within your working hours.')
+      : h('p', { class: 'small muted' }, 'Balto\'s reminders are your computer\'s own notifications: Chrome hands them to macOS, Windows or Linux. They come while Chrome runs, also with no Chrome window open, and only within your working hours.'),
+    vscode ? null : denied ? h('p', { class: 'banner late', style: 'margin-top:8px' }, 'Chrome blocks Balto\'s notifications. Allow them for Chrome in your system settings, then reload Balto in chrome://extensions. The icon\'s number and the inbox keep working.') : h('p', { style: 'margin-top:8px' }, h('span', { class: 'tag' }, 'Chrome allows them')),
     h('p', { class: `banner ${n.status.going ? 'going' : ''}`, role: 'status', 'aria-label': 'Right now', style: 'margin-top:8px' }, h('b', {}, 'Right now: '), n.status.words),
-    n.status.lastFailure ? h('p', { class: 'banner late', style: 'margin-top:6px' }, `Chrome refused a notification on ${dayAndTime(n.status.lastFailure.at)}: ${n.status.lastFailure.detail} It is in the Inbox.`) : null,
-    h('label', { class: 'check', style: 'margin-top:8px' }, h('input', { type: 'checkbox', name: 'notifications', checked: n.enabled, onchange: (e: Event) => a.act({ type: 'settings', notifications: (e.target as HTMLInputElement).checked }, 'Saved in this browser') }), h('b', {}, 'Show reminders on the desktop')),
+    n.status.lastFailure ? h('p', { class: 'banner late', style: 'margin-top:6px' }, `${appName(s)} refused a notification on ${dayAndTime(n.status.lastFailure.at)}: ${n.status.lastFailure.detail} It is in the Inbox.`) : null,
+    h('label', { class: 'check', style: 'margin-top:8px' }, h('input', { type: 'checkbox', name: 'notifications', checked: n.enabled, onchange: (e: Event) => a.act({ type: 'settings', notifications: (e.target as HTMLInputElement).checked }, savedHere(s)) }), h('b', {}, vscode ? 'Show reminders as notifications' : 'Show reminders on the desktop')),
     h(
       'fieldset',
       { class: 'plain', disabled: !n.enabled },
@@ -183,33 +188,39 @@ function notificationsPanel(s: Snapshot, a: AppActions): HTMLElement {
       pref('digest', `The daily digest at ${times.digestTime}`),
       pref('weekend', `The list before the weekend at ${times.preWeekendTime}`),
     ),
-    h('fieldset', { class: 'plain', disabled: !n.enabled }, h('legend', {}, 'How'), pref('sound', 'Play the system\'s sound', 'On a Mac, also allow sounds for Google Chrome in System Settings, Notifications'), pref('keep', 'Keep each one on screen until I act on it')),
-    h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Turned off, a reminder still goes to the Inbox and the icon\'s number. The working agreement caps them at ' + (s.teamFile?.agreement.reminderCapPerDay ?? s.own.reminderCapPerDay) + ' a day; urgent ones pass the cap.'),
+    // VS Code's notifications have no sound of their own and stay in the bell's list.
+    vscode ? null : h('fieldset', { class: 'plain', disabled: !n.enabled }, h('legend', {}, 'How'), pref('sound', 'Play the system\'s sound', 'On a Mac, also allow sounds for Google Chrome in System Settings, Notifications'), pref('keep', 'Keep each one on screen until I act on it')),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, `Turned off, a reminder still goes to the Inbox and ${vscode ? 'the number in the status bar' : 'the icon\'s number'}. The working agreement caps them at ` + (s.teamFile?.agreement.reminderCapPerDay ?? s.own.reminderCapPerDay) + ' a day; urgent ones pass the cap.'),
     h('div', { class: 'btnrow', style: 'margin-top:8px' }, h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'notify:test' }, 'A test notification was sent') }, 'Show a test notification')),
-    h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Nothing appears after the test? On a Mac: System Settings, Notifications, Google Chrome, allow notifications and choose Alerts to keep them on screen. On Windows: Settings, System, Notifications, Google Chrome. Focus or Do Not Disturb also hides them.'),
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, vscode ? 'Nothing appears after the test? VS Code\'s Do Not Disturb hides notifications: click the bell at the right end of the status bar.' : 'Nothing appears after the test? On a Mac: System Settings, Notifications, Google Chrome, allow notifications and choose Alerts to keep them on screen. On Windows: Settings, System, Notifications, Google Chrome. Focus or Do Not Disturb also hides them.'),
   );
 }
 
 function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const team = s.mode === 'team';
+  const vscode = inVsCode(s);
+  const place = here(s);
   return h(
     'div',
     { class: 'stack' },
     h('h2', {}, 'Settings'),
-    h('p', { class: 'muted' }, 'This browser'),
-    h('div', { class: 'panel' }, h('h3', {}, 'GitLab'), h('p', {}, `${hostOf(s.base)} · signed in as @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, 'Allowed')), h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto uses your GitLab sign-in${s.tokenSet ? ' and the access token you gave' : ''}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ''}`)),
+    h('p', { class: 'muted' }, `${place[0]?.toUpperCase()}${place.slice(1)}`),
+    vscode
+      ? h('div', { class: 'panel', 'aria-label': 'GitLab' }, h('h3', {}, 'GitLab'), h('p', {}, `${hostOf(s.base)} · you are @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, 'No sign-in needed')), h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto calls GitLab from this workspace and keeps no token and no password. To use another address, set balto.gitlabUrl in VS Code's settings. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ''}`))
+      : h('div', { class: 'panel' }, h('h3', {}, 'GitLab'), h('p', {}, `${hostOf(s.base)} · signed in as @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, 'Allowed')), h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto uses your GitLab sign-in${s.tokenSet ? ' and the access token you gave' : ''}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ''}`)),
     h(
       'div',
       { class: 'panel' },
       h('h3', {}, 'Team space'),
       h('p', {}, s.space ? `${s.space.name} · ${s.space.path}${s.space.admin ? ' · you are an admin' : ''}` : 'None: only my merge requests.'),
-      h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'setup:switch' }, 'Click the Balto icon to choose your team') }, 'Switch team'), h('button', { class: 'btn', style: 'flex:none', onclick: () => a.openFull('space') }, 'Set up a team space')),
+      h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'setup:switch' }, vscode ? 'Choose your team' : 'Click the Balto icon to choose your team') }, 'Switch team'), h('button', { class: 'btn', style: 'flex:none', onclick: () => a.openFull('space') }, 'Set up a team space')),
     ),
-    h(
+    // VS Code has no popup: the icon in the activity bar opens the view.
+    vscode ? null : h(
       'div',
       { class: 'panel', 'aria-label': 'The Balto icon opens' },
       h('h3', {}, 'The Balto icon opens'),
-      h('div', { class: 'radio' }, ...([['panel', 'The side panel'], ['popup', 'The popup']] as const).map(([value, label]) => h('label', {}, h('input', { type: 'radio', name: 'iconOpens', value, checked: s.iconOpens === value, onchange: () => a.act({ type: 'settings', iconOpens: value }, 'Saved in this browser') }), h('span', {}, label)))),
+      h('div', { class: 'radio' }, ...([['panel', 'The side panel'], ['popup', 'The popup']] as const).map(([value, label]) => h('label', {}, h('input', { type: 'radio', name: 'iconOpens', value, checked: s.iconOpens === value, onchange: () => a.act({ type: 'settings', iconOpens: value }, savedHere(s)) }), h('span', {}, label)))),
       h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Chrome shows its side panel on the right. To move it: Chrome\'s settings, Appearance, Side panel position.'),
     ),
     h(
@@ -217,7 +228,7 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
       { class: 'panel', 'aria-label': 'Jira' },
       h('h3', {}, 'Jira'),
       h('p', { class: 'small muted' }, `Where a ticket such as ATK-102 opens. Balto only opens the page; it reads nothing from Jira.${!s.jira.own && s.jira.url ? ` Your team set ${hostOf(s.jira.url)}.` : ''}`),
-      h('div', { class: 'btnrow', style: 'margin-top:8px' }, h('input', { class: 'field', type: 'url', name: 'jira', placeholder: 'https://your-jira.example', value: s.jira.own ? (s.jira.url ?? '') : '', autocomplete: 'off', 'aria-label': 'Jira address', 'data-fid': 'jira' }), h('button', { class: 'btn', style: 'flex:none', onclick: (e: Event) => a.act({ type: 'settings', jiraUrl: ((e.target as HTMLElement).parentElement?.querySelector('input') as HTMLInputElement).value }, 'Saved in this browser') }, 'Use this address'), s.jira.own ? h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'settings', jiraUrl: null }, 'The address is removed') }, 'Remove') : null),
+      h('div', { class: 'btnrow', style: 'margin-top:8px' }, h('input', { class: 'field', type: 'url', name: 'jira', placeholder: 'https://your-jira.example', value: s.jira.own ? (s.jira.url ?? '') : '', autocomplete: 'off', 'aria-label': 'Jira address', 'data-fid': 'jira' }), h('button', { class: 'btn', style: 'flex:none', onclick: (e: Event) => a.act({ type: 'settings', jiraUrl: ((e.target as HTMLElement).parentElement?.querySelector('input') as HTMLInputElement).value }, savedHere(s)) }, 'Use this address'), s.jira.own ? h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'settings', jiraUrl: null }, 'The address is removed') }, 'Remove') : null),
     ),
     notificationsPanel(s, a),
     h(
@@ -227,19 +238,20 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
       h(
         'div',
         { class: 'list' },
-        h('button', { class: 'item', onclick: () => a.go('days') }, h('span', { class: 'grow' }, h('b', {}, 'Working hours, time off, availability'), h('span', { class: 'small muted' }, team ? 'Saved for your team in your member file' : 'Kept in this browser')), '›'),
+        h('button', { class: 'item', onclick: () => a.go('days') }, h('span', { class: 'grow' }, h('b', {}, 'Working hours, time off, availability'), h('span', { class: 'small muted' }, team ? 'Saved for your team in your member file' : keptHere(s))), '›'),
         h('button', { class: 'item', onclick: () => a.go('agreement') }, h('span', { class: 'grow' }, h('b', {}, team ? 'Working agreement' : 'My way of working'), h('span', { class: 'small muted' }, team ? `Version ${s.teamFile?.agreement.version ?? '?'} · response target ${duration((s.teamFile?.agreement.responseTargetHours ?? 4) * 60)}` : `Response target ${duration(s.own.responseTargetHours * 60)} · at most ${s.own.reminderCapPerDay} reminders a day`)), '›'),
       ),
     ),
-    h('div', { class: 'panel', 'aria-label': 'Appearance' }, h('h3', {}, 'Appearance'), h('div', { class: 'radio themes' }, ...THEMES.map(([value, label]) => h('label', {}, h('input', { type: 'radio', name: 'theme', value, checked: s.theme === value, onchange: () => a.act({ type: 'settings', theme: value }, 'Saved in this browser') }), h('span', {}, label))))),
-    h(
+    // In VS Code the view follows VS Code's colour theme, and Balto keeps no token.
+    vscode ? null : h('div', { class: 'panel', 'aria-label': 'Appearance' }, h('h3', {}, 'Appearance'), h('div', { class: 'radio themes' }, ...THEMES.map(([value, label]) => h('label', {}, h('input', { type: 'radio', name: 'theme', value, checked: s.theme === value, onchange: () => a.act({ type: 'settings', theme: value }, savedHere(s)) }), h('span', {}, label))))),
+    vscode ? null : h(
       'div',
       { class: 'panel' },
       h('h3', {}, 'GitLab access token'),
       h('p', { class: 'small muted' }, 'Only if your GitLab does not accept Balto with your sign-in. Create a personal access token with the scope api, and paste it here. It stays in this browser.'),
-      h('div', { class: 'btnrow', style: 'margin-top:8px' }, h('input', { class: 'field', type: 'password', name: 'token', placeholder: s.tokenSet ? 'A token is set' : 'glpat-…', autocomplete: 'off', 'aria-label': 'GitLab access token' }), h('button', { class: 'btn', style: 'flex:none', onclick: (e: Event) => a.act({ type: 'settings', token: ((e.target as HTMLElement).parentElement?.querySelector('input') as HTMLInputElement).value }, 'Saved in this browser') }, 'Use this token'), s.tokenSet ? h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'settings', token: null }, 'The token is removed') }, 'Remove') : null),
+      h('div', { class: 'btnrow', style: 'margin-top:8px' }, h('input', { class: 'field', type: 'password', name: 'token', placeholder: s.tokenSet ? 'A token is set' : 'glpat-…', autocomplete: 'off', 'aria-label': 'GitLab access token' }), h('button', { class: 'btn', style: 'flex:none', onclick: (e: Event) => a.act({ type: 'settings', token: ((e.target as HTMLElement).parentElement?.querySelector('input') as HTMLInputElement).value }, savedHere(s)) }, 'Use this token'), s.tokenSet ? h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'settings', token: null }, 'The token is removed') }, 'Remove') : null),
     ),
-    h('div', { class: 'panel' }, h('h3', {}, 'Data in this browser'), h('p', { class: 'small muted' }, 'A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company\'s GitLab.'), h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', onclick: () => confirm('Forget everything Balto keeps in this browser?') && a.act({ type: 'forget' }, 'Balto forgot everything in this browser') }, 'Forget everything in this browser'))),
+    h('div', { class: 'panel', 'aria-label': 'Data' }, h('h3', {}, `Data in ${place}`), h('p', { class: 'small muted' }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab.${vscode ? ' In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays.' : ''}`), h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'forget', onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
     ui.error ? h('p', { class: 'error', role: 'alert' }, ui.error) : null,
   );
 }
@@ -257,7 +269,7 @@ function spaceSetup(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
     h(
       'div',
       { class: 'panel' },
-      h('div', { class: 'kv' }, h('label', { for: 'sp-group' }, 'GitLab group'), h('select', { id: 'sp-group', class: 'field', style: 'width:auto', onchange: (e: Event) => a.pickGroup('space', Number((e.target as HTMLSelectElement).value)) }, h('option', { value: '' }, f.groups.length ? 'Choose' : 'You maintain no group'), ...f.groups.map((g) => h('option', { value: String(g.id), selected: g.id === f.groupId }, g.fullPath))), h('label', { for: 'sp-name' }, 'Team name'), h('input', { id: 'sp-name', class: 'field', style: 'width:auto', value: f.name, oninput: (e: Event) => a.setSpaceForm({ name: (e.target as HTMLInputElement).value }) })),
+      h('div', { class: 'kv' }, h('label', { for: 'sp-group' }, 'GitLab group'), h('select', { id: 'sp-group', class: 'field', style: 'width:auto', onchange: (e: Event) => a.pickGroup('space', Number((e.target as HTMLSelectElement).value)) }, h('option', { value: '' }, f.groups.length ? 'Choose' : 'You maintain no group'), ...f.groups.map((g) => h('option', { value: String(g.id), selected: g.id === f.groupId }, g.fullPath))), h('label', { for: 'sp-name' }, 'Team name'), h('input', { id: 'sp-name', class: 'field', style: 'width:auto', value: f.name, 'data-fid': 'sp-name', oninput: (e: Event) => a.setSpaceForm({ name: (e.target as HTMLInputElement).value }) })),
     ),
   );
   if (f.projects) {
@@ -270,7 +282,7 @@ function spaceSetup(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
 
 function more(s: Snapshot, a: AppActions): HTMLElement {
   const team = s.mode === 'team';
-  const items: [Route, string, string][] = [['team', 'Team', 'The people of the team space'], ['projects', 'Projects', 'What the team tracks'], ['agreement', team ? 'Agreement' : 'My way of working', team ? 'The working agreement' : 'Response target, reminders, digest'], ['settings', 'Settings', 'Notifications, appearance, this browser']];
+  const items: [Route, string, string][] = [['team', 'Team', 'The people of the team space'], ['projects', 'Projects', 'What the team tracks'], ['agreement', team ? 'Agreement' : 'My way of working', team ? 'The working agreement' : 'Response target, reminders, digest'], ['settings', 'Settings', inVsCode(s) ? 'Notifications, Jira, this VS Code' : 'Notifications, appearance, this browser']];
   return h(
     'div',
     { class: 'stack' },
@@ -322,7 +334,7 @@ export function renderApp(root: HTMLElement, s: Snapshot | null, ui: UiState, a:
   const ready = s.setup === 'ready' || (ui.route === 'space' && s.me !== null);
   const v = ui.sheet && ui.sheetKey ? allViews(s).find((x) => x.key === ui.sheetKey) : undefined;
   const back = ready && ui.view === 'panel' && UNDER_MORE.includes(ui.route) ? h('button', { class: 'link backline', 'data-fid': 'back-more', onclick: () => a.go('more') }, icon('left', { size: 14 }), 'More') : null;
-  const content = ready ? screen(s, ui, a) : notReady(s);
+  const content = ready ? screen(s, ui, a) : inVsCode(s) ? setupScreen(s, ui, a) : notReady(s);
   const toast = ui.toast ? h('p', { class: 'toast', role: 'status' }, ui.toast) : null;
   const sheet = v ? sheetView(s, v, ui, a) : ui.keysHelp ? keysHelp(a) : null;
   const undo = undoLine(ui, a);

@@ -384,19 +384,29 @@ describe('The Overview: MRs as a tree under their Jira ticket', () => {
   it('a branch that follows another branch hangs under it, and branches of one ticket are bound together', async () => {
     const h = await stack();
     const { snapshot } = await h.send({ type: 'snapshot' });
+    // Only the member's own MRs: !5 is Sam's and waits on Teo, so it is on Home, not here.
+    expect(snapshot.waiting.map((v) => v.iid)).toEqual([5]);
     expect(snapshot.tree.map((g) => [g.ticket, g.count, shape(g.nodes)])).toEqual([
       ['ATK-7', 1, [4]],
       ['ATK-102', 3, [[1, [2]], 3]],
-      [null, 1, [5]],
     ]);
+  });
+
+  it('an MR of mine whose branch follows a colleague\'s branch is a root: the colleague\'s MR is not listed', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { teo, sam } = h.s.people;
+    h.s.model.mr(h.s.api, 7, sam, { title: 'Base', sourceBranch: 'feat/ATK-5-base', createdAt: at('07:00') });
+    h.s.model.mr(h.s.api, 8, teo, { title: 'On top', sourceBranch: 'feat/ATK-5-top', targetBranch: 'feat/ATK-5-base', createdAt: at('07:00') });
+    const { snapshot } = await setUp(h);
+    expect(snapshot.tree.map((g) => [g.ticket, g.count, shape(g.nodes)])).toEqual([['ATK-5', 1, [8]]]);
   });
 
   it('each MR says what state it is in and how long, in working time', async () => {
     const h = await stack();
     h.s.clock.set(at('09:40'));
     const { snapshot } = await h.send({ type: 'refresh' });
-    const tidy = snapshot.tree.at(-1)?.nodes[0]?.view;
-    expect(tidy).toMatchObject({ iid: 5, state: 'waiting_for_review', onMe: true, heldMinutes: 120 });
+    const headers = snapshot.tree[0]?.nodes[0]?.view;
+    expect(headers).toMatchObject({ iid: 4, state: 'needs_reviewer', role: 'author', heldMinutes: 130 });
   });
 
   it('UC-32 A1: each MR and each ticket say where they stand in the lifecycle', async () => {
@@ -405,8 +415,8 @@ describe('The Overview: MRs as a tree under their Jira ticket', () => {
     const m = h.s.model;
     m.mr(h.s.api, 1, teo, { title: 'Retry', sourceBranch: 'feat/ATK-102-retry', createdAt: at('07:00'), pipeline: 'running' });
     m.mr(h.s.api, 2, teo, { title: 'Retry, the tests', sourceBranch: 'feat/ATK-102-tests', targetBranch: 'feat/ATK-102-retry', createdAt: at('07:10'), draft: true });
-    m.requestReview(m.mr(h.s.api, 3, sam, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), sam, teo, at('07:40'));
-    m.requestReview(m.mr(h.s.api, 4, sam, { title: 'Typo, again', sourceBranch: 'fix/ATK-102-typo-2', createdAt: at('07:00') }), sam, teo, at('07:40'));
+    m.requestReview(m.mr(h.s.api, 3, teo, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), teo, sam, at('07:40'));
+    m.requestReview(m.mr(h.s.api, 4, teo, { title: 'Typo, again', sourceBranch: 'fix/ATK-102-typo-2', createdAt: at('07:00') }), teo, sam, at('07:40'));
     await setUp(h);
     const { snapshot } = await h.send({ type: 'snapshot' });
     const group = snapshot.tree[0]!;
@@ -426,7 +436,7 @@ describe('The Overview: MRs as a tree under their Jira ticket', () => {
   it('UC-32 A1: a stage carries the most pressing clock of its MRs', async () => {
     const h = harness(scenario(at('08:00')));
     const { teo, sam } = h.s.people;
-    h.s.model.requestReview(h.s.model.mr(h.s.api, 3, sam, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), sam, teo, at('08:00'));
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 3, teo, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), teo, sam, at('08:00'));
     await setUp(h);
     h.s.clock.set(at('14:00'));
     const { snapshot } = await h.send({ type: 'refresh' });
@@ -440,7 +450,7 @@ describe('The Overview: MRs as a tree under their Jira ticket', () => {
     expect(refused).toMatchObject({ ok: false, error: 'A Jira address starts with https:// or http://.' });
     const { snapshot } = await h.send({ type: 'settings', jiraUrl: 'https://jira.company.test/' });
     expect(snapshot.jira).toEqual({ url: 'https://jira.company.test', own: true });
-    expect(snapshot.tree.map((g) => g.url)).toEqual(['https://jira.company.test/browse/ATK-7', 'https://jira.company.test/browse/ATK-102', null]);
+    expect(snapshot.tree.map((g) => g.url)).toEqual(['https://jira.company.test/browse/ATK-7', 'https://jira.company.test/browse/ATK-102']);
     expect(snapshot.mine.find((v) => v.iid === 1)?.links.ticket).toBe('https://jira.company.test/browse/ATK-102');
   });
 });
@@ -479,7 +489,7 @@ describe('The human in the loop: decisions, stages and tickets (UX section 13)',
     expect(counts(queue.elsewhere)).toEqual({ draft: 1, review: 1 });
   });
 
-  it('UC-31 A3: a ticket is dismissed and restored as one', async () => {
+  it('UC-31 A4: a ticket is dismissed and restored as one', async () => {
     const h = await day();
     const keys = ['payments/api!10', 'payments/api!11'];
     const gone = (await h.send({ type: 'ticket', act: 'dismiss', keys })).snapshot;
@@ -489,7 +499,7 @@ describe('The human in the loop: decisions, stages and tickets (UX section 13)',
     expect(back.queue.decisions.map((v) => v.iid)).toEqual([10, 11, 12]);
   });
 
-  it('UC-31 A3: a ticket is snoozed and woken as one; only reviews that wait on me are hidden', async () => {
+  it('UC-31 A4: a ticket is snoozed and woken as one; only reviews that wait on me are hidden', async () => {
     const h = await day();
     const keys = ['payments/api!10', 'payments/api!11'];
     const hidden = (await h.send({ type: 'ticket', act: 'snooze', keys, until: at('16:00') })).snapshot;
@@ -517,7 +527,7 @@ describe('The human in the loop: decisions, stages and tickets (UX section 13)',
     expect(decisions.map((v) => v.actions)).toEqual([decisions[1]!.actions, decisions[1]!.actions]);
   });
 
-  it('UC-31 A3: a ticket act names at least one MR, and an unknown MR is refused', async () => {
+  it('UC-31 A4: a ticket act names at least one MR, and an unknown MR is refused', async () => {
     const h = await day();
     expect(await h.send({ type: 'ticket', act: 'dismiss', keys: [] })).toMatchObject({ ok: false });
     expect(await h.send({ type: 'ticket', act: 'dismiss', keys: ['payments/api!999'] })).toMatchObject({ ok: false });

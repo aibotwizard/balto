@@ -6,7 +6,7 @@ import { isFailure, type GitLabPort, type MrRef, type ReaderFailure } from '../g
 import { readSpace } from '../teamspace/space';
 import type { ChromeApi } from './chrome';
 import { mrKey } from './evaluate';
-import type { Cache, Settings, Stored } from './model';
+import type { Cache, Host, Settings, Stored } from './model';
 import { load, save } from './store';
 
 export type Deps = {
@@ -15,6 +15,8 @@ export type Deps = {
   gitlab(settings: Settings): GitLabPort;
   /** Starts or stops the pulse of the red icon. Only the service worker has one; it is not state: an alarm restarts it. */
   pulse?(on: boolean): void;
+  /** Left out, the host is Chrome. */
+  host?: Host;
 };
 
 export const isReady = (s: Stored): boolean => Boolean(s.settings.base && s.settings.me && s.settings.mode);

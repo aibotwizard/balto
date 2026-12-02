@@ -157,7 +157,8 @@ export function mount(root: HTMLElement, ...children: (Node | null)[]): void {
   for (const el of root.querySelectorAll<HTMLElement>('[data-scroll]')) scrolls.set(el.dataset.scroll ?? '', el.scrollTop);
   const active = root.ownerDocument.activeElement;
   const fid = active instanceof HTMLElement && root.contains(active) ? (active.dataset.fid ?? null) : null;
-  const caret = active instanceof HTMLInputElement && fid ? [active.selectionStart, active.selectionEnd] : null;
+  const isField = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+  const caret = isField(active) && fid ? [active.selectionStart, active.selectionEnd] : null;
   root.replaceChildren(...children.filter((c): c is Node => c !== null));
   for (const el of root.querySelectorAll<HTMLElement>('[data-scroll]')) {
     const top = scrolls.get(el.dataset.scroll ?? '');
@@ -167,7 +168,7 @@ export function mount(root: HTMLElement, ...children: (Node | null)[]): void {
   const next = Array.from(root.querySelectorAll<HTMLElement>('[data-fid]')).find((el) => el.dataset.fid === fid);
   if (!next) return;
   next.focus({ preventScroll: true });
-  if (caret && next instanceof HTMLInputElement) {
+  if (caret && isField(next)) {
     try {
       next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
     } catch {

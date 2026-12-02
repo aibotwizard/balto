@@ -5,6 +5,8 @@
 
 Extension-next is Balto as **one Chrome extension and nothing else**. There is no Balto server, no web app address, no database and no join link. The company's self-hosted GitLab is the only system the extension talks to: it reads merge requests (MRs) from it with the member's own signed-in session, and it keeps the team's few shared settings in a small GitLab project.
 
+Since 1 December 2026 the same source also builds a VS Code extension, for a workspace that reaches GitLab without a sign-in. [Section 11](#11-in-vs-code) says what differs there; sections 1 to 10 describe the Chrome extension.
+
 The current product (the Go server, the web app and the current extension) is not touched by this proposal. Extension-next is built beside it in `extension-next/` until a person decides which one stays.
 
 ## 1. Why, and what it costs
@@ -286,3 +288,132 @@ Each is a spike in [phase E0 of the plan](plan.md#e0-spikes-on-the-teams-gitlab)
 | S5 | Ten browsers reading the same projects may reach GitLab's rate limits | Longer intervals, `updated_after`, and no detail read for an MR that did not change |
 | S6 | Re-requesting a review may have no REST request in the team's GitLab version | "Hand back" opens the MR and points at GitLab's own button; the extension notices the result |
 | S7 | The reader breaks when GitLab is upgraded | As today: "reader out of date" is shown, nothing is guessed, admins are told |
+
+## 11. In VS Code
+
+**Asked for and built on 1 December 2026.** The same extension-next also runs in VS Code, from the same source, beside the Chrome extension. This section says what differs from sections 1 to 10; what is not named here is the same. How it is built is in [Extension-next in VS Code](vscode.md), what the member sees is in [UX, section 14](ux.md#14-balto-in-vs-code), and how to install it is in [Install Balto in VS Code](vscode-install.md).
+
+### 11.1 What it is, and what it assumes
+
+Balto for VS Code is one VS Code extension and nothing else: no server, no account, no token. It is for a developer whose workspace, typically a dev container, **reaches the team's GitLab without a sign-in.** The extension runs in that workspace and calls GitLab's REST interface from there.
+
+That assumption is the whole of its authentication. Balto does not sign in, holds no credential, and has no setting for one. If GitLab does not name a user for a request from the workspace, Balto shows no merge request and says why ([UX, section 14.3](ux.md#143-setup)).
+
+The five principles of section 2 hold unchanged. Principle 3 reads: each **VS Code** speaks only to its own user. Principle 4 is unchanged: a person clicks before anything changes in GitLab.
+
+| | Chrome | VS Code |
+|---|---|---|
+| To start using Balto | Install, open GitLab, allow the address, choose a team | Install, choose a team |
+| Who you are | The GitLab user signed in in the browser | The GitLab user GitLab names for the workspace's requests |
+| The GitLab address | The one the member allows in Chrome | The setting `balto.gitlabUrl`, else the environment, else the git remote of the workspace |
+| How a write reaches GitLab | Through a GitLab page with its CSRF token, or with an access token | Straight from the extension, with no token of any kind |
+| Notifications | The operating system's, through Chrome | VS Code's own, in the VS Code window |
+| While it is closed | Nothing happens until Chrome runs again | Nothing happens until VS Code runs again |
+
+### 11.2 Where data lives
+
+The table of section 3 holds, with one change: what Chrome keeps in `chrome.storage.local`, VS Code keeps as files in the extension's own folder (`globalStorageUri`), or in the folder the setting `balto.dataFolder` names.
+
+| File | Holds |
+|---|---|
+| `settings.json` | The GitLab address, who the member is (id, username, name, the address of their avatar), alone or which team space, the notification choices, the member's own Jira address, "My way of working" |
+| `cache.json` | The cache of open MRs and the team space. Disposable; rebuilt from GitLab |
+| `log.json` | The notification log, the daily cap counter, the inbox, snoozes, dismissed MRs, the review session |
+| `local.json` | The member's hours, time off and availability while they work alone |
+| `focus.json` | The MR a notification asked the view to show |
+| `alarms.json` | When each timer last ran, in any window |
+| `lock/` | A folder that exists while one window writes |
+
+- **The same data as in Chrome, and no more:** titles, people and states. Never code, diffs, comments or descriptions (rule 2). No token is in any file, because there is none.
+- **Each file is written whole and swapped in,** so another window never reads half of one.
+- **In a dev container the folder is inside the container.** Rebuilding the container forgets these files: the team is asked again, and what was dismissed or snoozed returns. What is saved for the team is in GitLab and is not affected. `balto.dataFolder` can name a folder that outlives the container.
+
+### 11.3 What it reads, from GitLab and from the workspace
+
+**From GitLab:** the same requests as section 3.2, through the same reader and the same guard. They are sent by the extension host with the header `Accept: application/json`, no cookie and no token. A request that gets no answer in 20 seconds is given up.
+
+**From the workspace,** to find the address and the branch, and nothing else:
+
+| What | Why |
+|---|---|
+| The setting `balto.gitlabUrl` | The member's own word for the address |
+| The environment variables `BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL` | The address, when the setting is empty. No other variable is read |
+| `.git/config` of each folder of the workspace (for a worktree, the file its `.git` names) | The remotes: where the GitLab may be, and which project the folder is |
+| `.git/HEAD` of each folder | The branch that is checked out, to name its MR in the status bar |
+
+No other file of the workspace is opened. Balto runs no `git` program.
+
+**Using a found address.** The member's setting is used as it is. An address from the environment or a git remote is only a candidate: Balto asks `GET /api/v4/user` there and uses the address only if GitLab names a user. A host that is not the team's GitLab receives that one request and no other.
+
+**How often.** The timers of section 4 are the same (the member's MRs every 2 minutes, the team every 5, reminders every minute). They are times kept in `alarms.json`: every VS Code window looks every 30 seconds and runs only what is due and has not run in another window.
+
+### 11.4 What it changes in GitLab
+
+The same four changes as section 5, after the same clicks, through the same guard: the reviewer field, the member's own file, `team.json`, and creating the team space. **Never** approve, merge, close, comment, label or edit a description.
+
+What differs is the way: the write goes from the extension host as `POST` or `PUT` with `Accept` and `Content-Type` and nothing else. There is no GitLab page in between and no "Open GitLab in a tab" state. If GitLab refuses the write, the row says so in GitLab's own words.
+
+### 11.5 Use cases
+
+Every row of section 6 holds in VS Code as it does in Chrome, with these differences.
+
+| Use case | In VS Code | How |
+|---|---|---|
+| UC-28 Set up Balto | Changed | Steps 1 and 2 (allow the address, be recognised) need no action. Step 3, the team, is the same. Replaced by UC-36 |
+| UC-28 A1 What the icon opens | Not applicable | There is no popup. The icon in the activity bar opens the view |
+| UC-25 Choose the reviewer from the GitLab page | Changed | There is no GitLab page in VS Code. The status bar names the MR of the branch that is checked out; a click opens its row, which has the same actions |
+| UC-06 A6 Shortcuts to GitLab | Kept | A link opens in the member's browser |
+| UC-31, UC-32, UC-33, UC-34, UC-35 | Kept | The same screens |
+| Notification ladder | Changed | VS Code's notifications. Not in the operating system; no sound; no "keep on screen" |
+
+**New use case, proposed** (the text is in [UX, section 14.7](ux.md#147-proposed-use-case), for a person to accept):
+
+- **UC-36 Use Balto in VS Code:** the address is found, GitLab names the member without a sign-in, the member chooses a team once, and the view, the status bar and VS Code's notifications do what the side panel, the icon and the notifications do in Chrome.
+
+### 11.6 The rules, in VS Code
+
+No rule of AGENTS.md is changed or set aside for VS Code. This is how each rule that touches it is held, and what checks it.
+
+| Rule | In VS Code | Checked by |
+|---|---|---|
+| 1. Never approve or merge; the reviewer field only after a click | The same guard and the same handlers as Chrome. No timer reaches a writer | `src/gitlab/guard.test.ts`, `src/vscode/host.test.ts` ("rule 1") |
+| 2. Never store or send diffs, file contents, comment or description text | The same reader. From the workspace only `.git/HEAD` and `.git/config` are read | `src/vscode/detect.test.ts` |
+| 4. Only the dispatcher notifies | A VS Code notification is shown in one line of `extension.ts`, reached only through the engine's port, which only the dispatcher calls | `src/architecture.test.ts` ("rule 4 in VS Code") |
+| 5. No business rules in a view | The view is the Chrome screens. `Snapshot.host` decides words and which panels exist, never a rule | `src/vscode/view.test.ts` |
+| 19. "Reader out of date", never a guess | The same reader. When GitLab names no user, no user is guessed | `src/vscode/host.test.ts` ("UC-36 A2") |
+| 20. Never store a token in clear, log one, or let one reach a web page | There is no token. A message from the view that carries one is refused before anything is kept; no code of the extension can put a token on a request | `src/vscode/host.test.ts` ("rule 20"), the build check in `build.mjs`, `e2e/vscode.spec.ts` ("rule 20") |
+| 21. Never hard-code a GitLab or Jira address | The address comes from the setting, the environment or the git remote | `src/architecture.test.ts` ("rule 21") |
+| 17, 18 | Unchanged: the same core | The core's tests |
+
+### 11.7 Permissions and privacy
+
+VS Code has no permission question for an extension. What the extension can do is stated here instead.
+
+- **The manifest:** it runs in the workspace (`extensionKind: workspace`), starts when VS Code has started, and contributes one view, seven commands and two settings. It does not run in an untrusted workspace or in a virtual one.
+- **Connections:** to the team's GitLab, from the extension host. A link to GitLab or Jira is handed to the member's browser; only `http` and `https` addresses are. No analytics, no error reporting, nothing loaded from the network.
+- **The view is a page without a network.** Its content security policy allows its own script and stylesheets and no connection at all. Everything it shows comes from the extension host as messages, and what it may ask is a closed list: an engine message, opening a web address, the full view, copying, a yes-or-no question, and the MR of the branch.
+- **What VS Code holds:** the files of section 11.2. "Forget everything in this VS Code" in Settings deletes them.
+- **Who Balto says you are** is whoever GitLab names for the workspace's requests. In a container shared by several people, all of them are that one GitLab user to Balto, as they are to GitLab.
+
+### 11.8 Decisions for a person
+
+| # | Decision | Recommendation |
+|---|---|---|
+| N10 | Is UC-36 accepted as written? | Yes, after reading it. It was written with the build, not before it |
+| N11 | May Balto use an address it found, without asking? | Yes, when GitLab named a user there, as built. A team that wants the address fixed sets `balto.gitlabUrl` in `devcontainer.json` |
+| N12 | Is "the workspace reaches GitLab without a sign-in" the only way in, or is a token wanted as a fallback, as in Chrome (N2)? | The only way, as asked for. A token would bring rule 20 back as something to guard; decide again only if a team cannot give its containers that access |
+| N13 | Where is Balto's data kept in a dev container? | In VS Code's folder for the extension by default; a team that rebuilds containers often mounts a volume and names it in `balto.dataFolder` |
+| N14 | How is the extension given to the team? | As the `.vsix` built from this repository, until N1 and N6 are decided. A marketplace listing or a private registry is a later decision |
+| N15 | Are reminders inside the VS Code window enough, with none in the operating system? | Accept it: VS Code offers an extension nothing else. A member who wants the operating system's notifications uses the Chrome extension beside it |
+
+### 11.9 Risks
+
+None of these was tried on a real GitLab or in a real dev container. Each belongs with the spikes of phase E0.
+
+| # | Risk | If it fails |
+|---|---|---|
+| S8 | The workspace does not in fact reach GitLab without a sign-in, or reaches it as nobody | The view says "GitLab did not say who you are." Balto cannot be used there until the workspace has that access, or N12 is decided otherwise |
+| S9 | GitLab accepts reads from the workspace but refuses writes (the reviewer field, the team space's files) | Reading and reminding work; a click that writes shows GitLab's refusal. The member sets the reviewer in GitLab |
+| S10 | The folder of Balto's files is on a file system where a folder lock or change notices do not work (some container mounts) | Two windows may read GitLab twice. The view still reads again every 30 seconds |
+| S11 | A found address is a GitLab, but not the team's (a mirror, a second installation) | Balto would show that GitLab's MRs. The member sets `balto.gitlabUrl` |
+| S12 | Many VS Code windows and browsers of one member each remind them | Each host reminds once. Chrome and VS Code do not know of each other: a member who runs both gets each reminder twice, and turns reminders off in one |

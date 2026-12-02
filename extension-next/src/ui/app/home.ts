@@ -8,6 +8,7 @@ import { stageOf, type Stage } from '../../engine/tree';
 import { ago, dayAndTime, hostOf, timeOfDay } from '../../words';
 import { append, clockPill, gitlabLink, h, iconButton } from '../dom';
 import { icon } from '../icons';
+import { inVsCode } from '../host';
 import { lifeView, STAGE_WORDS, whereWords } from '../life';
 import { hiddenRow, mrRow, type RowContext, type RowOptions } from '../row';
 import type { AppActions, UiState } from './types';
@@ -16,7 +17,7 @@ import type { AppActions, UiState } from './types';
 const FILTER_FROM = 7;
 
 export function rowContext(s: Snapshot, ui: UiState): RowContext {
-  return { me: s.me?.username ?? '', now: s.now, team: s.mode === 'team', busy: ui.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: ui.openKey, menu: ui.menu, onTabKey: ui.view === 'panel' ? ui.onTabKey : null };
+  return { me: s.me?.username ?? '', now: s.now, team: s.mode === 'team', busy: ui.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: ui.openKey, menu: ui.menu, onTabKey: ui.view === 'panel' ? ui.onTabKey : null, ...(inVsCode(s) ? { onTabWords: 'your branch' } : {}) };
 }
 
 /** The filter: by reference, title, project, author and ticket, in this browser, with no request. */
@@ -36,6 +37,11 @@ export const CAP = 7;
 
 const SCOPE: Record<UiState['tab'], Scope> = { waiting: 'needs', mine: 'mine', team: 'team' };
 const SCOPE_WORDS: Record<UiState['tab'], string> = { waiting: 'Needs me', mine: 'Mine', team: 'Team' };
+/**
+ * Alone there is no scope "Team" to choose. Every open MR Balto shows the member is then reached only
+ * through a stage, from a number under "Not your move", and is called "Open MRs" as in the popup.
+ */
+const scopeWords = (s: Snapshot, tab: UiState['tab']): string => (tab === 'team' && s.mode !== 'team' ? 'Open MRs' : SCOPE_WORDS[tab]);
 
 /** The MRs of a scope, as the engine listed them. */
 function scopeViews(s: Snapshot, tab: UiState['tab']): MrView[] {
@@ -97,12 +103,14 @@ const ELSEWHERE: Record<Stage, (n: number) => string> = {
   ready: (n) => `${n} ready to merge`,
 };
 
-/** L1: what is not the member's move is a number, not a row. A click lists that stage. */
+/**
+ * L1: what is not the member's move is a number, not a row. A click lists that stage among every open
+ * MR Balto shows the member, which is what the engine counted: the scope "Team", also when alone.
+ */
 function elsewhere(s: Snapshot, a: AppActions): HTMLElement | null {
   const parts = s.queue.elsewhere.filter((step) => step.count > 0);
   if (parts.length === 0) return null;
-  const scope = s.mode === 'team' ? 'team' : 'mine';
-  return h('section', { class: 'elsewhere', 'aria-label': 'Not your move' }, h('h3', {}, 'Not your move'), h('div', { class: 'pillrow' }, ...parts.map((step) => h('button', { type: 'button', class: 'pillx neutral pick', 'data-fid': `else-${step.stage}`, title: `List them: ${STAGE_WORDS[step.stage]}`, onclick: () => a.stage(step.stage, scope) }, ELSEWHERE[step.stage](step.count)))));
+  return h('section', { class: 'elsewhere', 'aria-label': 'Not your move' }, h('h3', {}, 'Not your move'), h('div', { class: 'pillrow' }, ...parts.map((step) => h('button', { type: 'button', class: 'pillx neutral pick', 'data-fid': `else-${step.stage}`, title: `List them: ${STAGE_WORDS[step.stage]}`, onclick: () => a.stage(step.stage, 'team') }, ELSEWHERE[step.stage](step.count)))));
 }
 
 /** UC-33: the most pressing decision, alone and large; then the others, by ticket. */
@@ -200,16 +208,16 @@ export function home(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   if (s.authorLimit) append(root, h('p', { class: 'banner', role: 'status' }, h('b', {}, 'Review before requesting more. '), `${s.authorLimit.open} of your MRs wait for review; your team agreed on at most ${s.authorLimit.limit}. `, ui.view === 'panel' ? h('button', { class: 'link', onclick: () => a.tab('waiting') }, 'See what waits on you') : null));
   const all = [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team, ...s.snoozed, ...s.dismissed];
   const onTab = ui.onTabKey ? all.find((v) => v.key === ui.onTabKey) : undefined;
-  if (onTab && ui.view === 'panel' && ui.openKey !== onTab.key) append(root, h('p', { class: 'banner' }, `You are on !${onTab.iid} · `, h('button', { class: 'link', 'data-fid': 'ontab', onclick: () => a.show(onTab.key) }, 'Show it')));
+  if (onTab && ui.view === 'panel' && ui.openKey !== onTab.key) append(root, h('p', { class: 'banner' }, inVsCode(s) ? `Your branch is !${onTab.iid} · ` : `You are on !${onTab.iid} · `, h('button', { class: 'link', 'data-fid': 'ontab', onclick: () => a.show(onTab.key) }, 'Show it')));
   const needs = s.needsReviewer;
   // The line of stages and the scope (UC-34): whose MRs, and optionally which stage.
   const tabs: [UiState['tab'], number][] = [['waiting', s.queue.decisions.length], ['mine', s.mine.length]];
   if (s.mode === 'team') tabs.push(['team', s.waiting.length + s.mine.length + needs.length + s.team.length]);
-  const tab = tabs.some(([k]) => k === ui.tab) ? ui.tab : 'waiting';
+  const tab = tabs.some(([k]) => k === ui.tab) || (ui.tab === 'team' && ui.stage !== null) ? ui.tab : 'waiting';
   const steps = s.queue.stages[SCOPE[tab]];
   append(
     root,
-    lifeView(steps, `${SCOPE_WORDS[tab]}: ${whereWords(steps)}`, { counts: true, ticks: false, selected: ui.stage, pick: (stage) => a.stage(ui.stage === stage ? null : stage) }),
+    lifeView(steps, `${scopeWords(s, tab)}: ${whereWords(steps)}`, { counts: true, ticks: false, selected: ui.stage, pick: (stage) => a.stage(ui.stage === stage ? null : stage) }),
     h('div', { class: 'seg', role: 'tablist' }, ...tabs.map(([k, n]) => h('button', { role: 'tab', 'aria-selected': String(tab === k), 'data-fid': `tab-${k}`, onclick: () => a.tab(k) }, `${SCOPE_WORDS[k]} ${n}`))),
     filterField(s, ui, a),
   );
@@ -217,7 +225,7 @@ export function home(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
     const stage = ui.stage;
     const views = scopeViews(s, tab).filter((v) => stageOf(v) === stage);
     const name = STAGE_WORDS[stage];
-    append(root, h('div', { class: 'sect' }, h('h2', {}, `${name} · ${SCOPE_WORDS[tab]}`), h('span', { class: 'count' }, String(views.length)), h('button', { class: 'link small', 'data-fid': 'stage-all', onclick: () => a.stage(null) }, 'All stages')), ...list(s, ui, a, name, views, `No MR is in "${name}" here.`, { pills: true }));
+    append(root, h('div', { class: 'sect' }, h('h2', {}, `${name} · ${scopeWords(s, tab)}`), h('span', { class: 'count' }, String(views.length)), h('button', { class: 'link small', 'data-fid': 'stage-all', onclick: () => a.stage(null) }, 'All stages')), ...list(s, ui, a, name, views, `No MR is in "${name}" here.`, { pills: true }));
   } else if (tab === 'waiting') append(root, ...decisions(s, ui, a));
   else if (tab === 'mine') append(root, section('My MRs', s.mine.length, 'h2'), ...list(s, ui, a, 'My MRs', s.mine, 'You have no open MRs.', { showHolder: true, pills: true }));
   else append(root, section('Needs reviewer', needs.length), ...list(s, ui, a, 'Needs reviewer', needs, 'Every MR has a reviewer.', { pills: true }), section('Everything else', s.team.length), ...list(s, ui, a, 'Everything else', s.team, 'Nothing else is open.', { showHolder: true, pills: true }));

@@ -3,7 +3,6 @@
 // here, from a message a view sent after a click; no alarm reaches a writer (plan E3.4 AC4).
 import type { Instant } from '../core/clock';
 import { ACCESS, isFailure, isWriteFailure, type GroupRef, type ProjectRef, type SpaceRef, type WriteFailure } from '../gitlab/port';
-import { localDateOfInstant } from '../core/calendar/days';
 import { emptyMemberFile, type Availability, type MemberFile, type TeamAgreement, type TeamFile } from '../teamspace/schemas';
 import { createSpace, isAdmin, isDeveloper, memberOf, prune, updateMyFile, updateTeamFile } from '../teamspace/space';
 import { agreementHistory, changesBetween, checkAgreement, checkOwn, normalisedInput, type AgreementInput, type Refusal } from './agreement';
@@ -12,10 +11,10 @@ import { commitChoices, type CommitChoice } from './choices';
 import { boardOf, jiraBaseOf, myFileOf, valuesOf } from './board';
 import { treeOf, type TicketGroup } from './tree';
 import { queueOf, type Queue } from './queue';
-import { deliveryStatus, dispatch, testNotification, type DeliveryStatus } from './dispatcher';
-import { mrKey } from './evaluate';
+import { deliveryStatus, dispatch, testNotification, withdrawAll, type DeliveryStatus } from './dispatcher';
+import { isOffToday, mrKey } from './evaluate';
 import { homeLinks, type HomeLinks } from '../gitlab/links';
-import { allViews, DEFAULT_OWN, type Board, type IconOpens, type InboxGroup, type Log, type Mode, type MrView, type NotificationPrefs, type OwnAgreement, type Settings, type Stored, type Theme } from './model';
+import { allViews, DEFAULT_OWN, EMPTY_LOG, type Board, type Host, type IconOpens, type InboxGroup, type Log, type Mode, type MrView, type NotificationPrefs, type OwnAgreement, type Settings, type Stored, type Theme } from './model';
 import { forget, load, save } from './store';
 import { readOne, syncMine, syncTeam, type Deps } from './sync';
 
@@ -36,6 +35,8 @@ export type PersonRow = {
 
 export type Snapshot = {
   now: Instant;
+  /** Where Balto runs. It decides words and which panels of Settings exist, never a rule. */
+  host: Host;
   setup: Setup;
   base: string | null;
   me: Settings['me'];
@@ -55,7 +56,7 @@ export type Snapshot = {
   archivedProjects: string[];
   /** What a click on the toolbar icon opens (UC-28 A1). */
   iconOpens: IconOpens;
-  /** The Overview: the open MRs as trees of branches, under their Jira ticket. */
+  /** The Overview: the member's own open MRs as trees of branches, under their Jira ticket. */
   tree: TicketGroup[];
   /** The human in the loop (UX section 13): the member's decisions, and every MR counted by stage. */
   queue: Queue;
@@ -102,7 +103,7 @@ export type Message =
   | { type: 'act'; act: 'commit'; key: string; by: Instant }
   | { type: 'act'; act: 'snooze'; key: string; until: Instant | null }
   | { type: 'act'; act: 'dismiss' | 'restore'; key: string }
-  /** UC-31 A3: every MR of one ticket in one step. `until` only with "snooze"; null wakes them. */
+  /** UC-31 A4: every MR of one ticket in one step. `until` only with "snooze"; null wakes them. */
   | { type: 'ticket'; act: 'dismiss' | 'restore' | 'snooze'; keys: string[]; until?: Instant | null }
   | { type: 'availability'; availability: Availability }
   | { type: 'hours'; workingHours: MemberFile['workingHours'] }
@@ -133,19 +134,6 @@ export function setupOf(stored: Stored): Setup {
   if (!settings.me || cache.failure?.kind === 'not_signed_in') return 'signin';
   if (!settings.mode) return 'team';
   return 'ready';
-}
-
-const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-
-/** Rule 17: whether a member is off today: away, on time off, on a team holiday, or on a day they do not work. */
-export function isOffToday(file: MemberFile | null, holidays: string[], now: Instant): boolean {
-  if (!file) return false;
-  if (file.availability.state === 'away') return true;
-  if (file.timeOff.some((t) => t.from <= now && t.to > now)) return true;
-  const day = localDateOfInstant(now);
-  if (holidays.includes(day)) return true;
-  const weekday = WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()] as (typeof WEEKDAYS)[number];
-  return file.workingHours[weekday] === undefined;
 }
 
 /** UC-03 A1: a prompt, not a block. Counts the member's own MRs that wait for a reviewer or a review. */
@@ -197,6 +185,7 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
   }
   return {
     now,
+    host: deps.host ?? 'chrome',
     setup: allowed ? setupOf(s) : 'address',
     base: s.settings.base,
     me: s.settings.me,
@@ -212,7 +201,8 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
     links: s.settings.base ? homeLinks(s.settings.base, s.settings.mode === 'team' ? (s.settings.space?.path ?? null) : null) : null,
     archivedProjects: s.settings.mode === 'team' ? (s.cache.space?.team.value?.projects ?? []).map((p) => p.path).filter((path) => s.cache.archived[path]?.archived === true) : [],
     iconOpens: s.settings.iconOpens,
-    tree: treeOf([...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team, ...board.snoozed], jiraBaseOf(s)),
+    // The member's own MRs only: what others wrote is on Home, where it is a decision or a number.
+    tree: treeOf(board.mine, jiraBaseOf(s)),
     queue: queueOf(board),
     jira: { url: jiraBaseOf(s), own: s.settings.jiraUrl !== null },
     offUntil: board.offUntil,
@@ -226,7 +216,7 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
     teamFile: s.settings.mode === 'team' ? (s.cache.space?.team.value ?? null) : null,
     inbox: inboxOf(s.log, board),
     unread: s.log.inbox.filter((e) => !e.read).length,
-    notifications: { enabled: s.settings.notifications, permission, prefs: s.settings.prefs, status: deliveryStatus(s, now, permission) },
+    notifications: { enabled: s.settings.notifications, permission, prefs: s.settings.prefs, status: deliveryStatus(s, now, permission, deps.host) },
     alert: board.alert,
     theme: s.settings.theme,
     own: s.settings.own ?? DEFAULT_OWN,
@@ -487,7 +477,14 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
         break;
       }
       const changed = stored.settings.me && stored.settings.me.username !== me.username;
-      await save(deps.chrome, { settings: { ...stored.settings, me, ...(changed ? { mode: null, space: null } : {}) }, cache: changed ? { ...stored.cache, mrs: {}, mine: [], team: [], failure: null } : { ...stored.cache, failure: null } });
+      // UC-28 E6: another person. What the first one was told and what they hid, their session and their
+      // own hours are theirs: the notifications on screen are withdrawn, the log and the local file forgotten.
+      if (changed) await withdrawAll(deps);
+      await save(deps.chrome, {
+        settings: { ...stored.settings, me, ...(changed ? { mode: null, space: null } : {}) },
+        cache: changed ? { ...stored.cache, mrs: {}, mine: [], team: [], failure: null } : { ...stored.cache, failure: null },
+        ...(changed ? { log: EMPTY_LOG, local: null } : {}),
+      });
       const found = await gitlab.spaces();
       spaces = isFailure(found) ? [] : found;
       break;
@@ -525,7 +522,7 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
       error = await act(deps, message);
       break;
     case 'ticket':
-      // UC-31 A3: the same as the act on each MR, one after the other; private to this browser.
+      // UC-31 A4: the same as the act on each MR, one after the other; private to this browser.
       if (message.keys.length === 0) error = 'No merge request was named.';
       for (const key of message.keys) {
         error ??= await act(deps, message.act === 'snooze' ? { type: 'act', act: 'snooze', key, until: message.until ?? null } : { type: 'act', act: message.act, key });
@@ -693,4 +690,4 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
   return error ? { ok: false, error, snapshot } : { ok: true, snapshot, ...(data !== undefined ? { data } : {}) };
 }
 
-export { mrKey };
+export { isOffToday, mrKey };

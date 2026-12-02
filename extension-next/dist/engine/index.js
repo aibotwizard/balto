@@ -651,15 +651,343 @@
     await chrome2.action.setIcon({ path: iconPaths(badge.glow) }).catch(() => void 0);
   }
 
-  // extension-next/src/core/clock/types.ts
-  var DEFAULT_PATTERN = {
-    mon: { from: "09:00", to: "17:00" },
-    tue: { from: "09:00", to: "17:00" },
-    wed: { from: "09:00", to: "17:00" },
-    thu: { from: "09:00", to: "17:00" },
-    fri: { from: "09:00", to: "17:00" }
+  // extension-next/src/engine/http.ts
+  function answerOf(status, headers, body) {
+    return { status, header: (name) => headers[name.toLowerCase()] ?? null, json: async () => body };
+  }
+  async function fromResponse(response) {
+    const headers = {};
+    response.headers.forEach((value, key) => {
+      headers[key.toLowerCase()] = value;
+    });
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    return answerOf(response.status, headers, body);
+  }
+  function createHttp(options) {
+    const { chrome: chrome2, base, token } = options;
+    const headers = (json) => ({ Accept: "application/json", ...json ? { "Content-Type": "application/json" } : {}, ...token ? { "PRIVATE-TOKEN": token } : {} });
+    return {
+      async get(path) {
+        const response = await options.fetch(`${base}${path}`, { credentials: token ? "omit" : "include", headers: headers(false), cache: "no-store" });
+        return fromResponse(response);
+      },
+      async send(method, path, body) {
+        if (token) {
+          const response = await options.fetch(`${base}${path}`, { method, credentials: "omit", headers: headers(true), body: JSON.stringify(body) });
+          return fromResponse(response);
+        }
+        const request = { type: "balto:gitlab-write", method, path, body };
+        const through = async (tabId) => {
+          try {
+            const answer = await chrome2.tabs.sendMessage(tabId, request);
+            if (answer && "status" in answer) return answerOf(answer.status, answer.headers, answer.body);
+            if (answer && "error" in answer) throw { kind: "not_allowed", detail: answer.error };
+          } catch (error) {
+            if (typeof error === "object" && error !== null && "kind" in error) throw error;
+          }
+          return null;
+        };
+        for (const tab of await chrome2.tabs.query({ url: `${base}/*` })) {
+          const answer = tab.id === void 0 ? null : await through(tab.id);
+          if (answer) return answer;
+        }
+        const opened = await chrome2.tabs.create({ url: `${base}/`, active: false });
+        try {
+          for (let i = 0; i < 40 && opened.id !== void 0; i += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            const answer = await through(opened.id);
+            if (answer) return answer;
+          }
+        } finally {
+          if (opened.id !== void 0) await chrome2.tabs.remove?.(opened.id).catch(() => void 0);
+        }
+        throw { kind: "needs_gitlab_tab" };
+      }
+    };
+  }
+
+  // extension-next/src/teamspace/schemas.ts
+  var SchemaError = class extends Error {
   };
-  var FAR_FUTURE = "9999-12-31T23:59:59.999Z";
+  var fail = (at, what) => {
+    throw new SchemaError(`${at || "the file"}: ${what}`);
+  };
+  var TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+  var DATE = /^\d{4}-\d{2}-\d{2}$/;
+  var USERNAME = /^[A-Za-z0-9_.-]{1,255}$/;
+  var s = {
+    string(pattern, max = 200) {
+      return {
+        describe: { kind: "string" },
+        parse(v, at) {
+          if (typeof v !== "string" || v.length > max || pattern && !pattern.test(v)) fail(at, "not a valid value");
+          return v;
+        }
+      };
+    },
+    number(min, max, integer = true) {
+      return {
+        describe: { kind: "number" },
+        parse(v, at) {
+          if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || integer && !Number.isInteger(v)) fail(at, `a number from ${min} to ${max}`);
+          return v;
+        }
+      };
+    },
+    literal(...values) {
+      return {
+        describe: { kind: "literal" },
+        parse(v, at) {
+          if (!values.includes(v)) fail(at, `one of ${values.join(", ")}`);
+          return v;
+        }
+      };
+    },
+    instant() {
+      return {
+        describe: { kind: "instant" },
+        parse(v, at) {
+          if (typeof v !== "string" || Number.isNaN(Date.parse(v))) fail(at, "a moment in ISO 8601");
+          return new Date(Date.parse(v)).toISOString();
+        }
+      };
+    },
+    nullable(inner) {
+      return { describe: { kind: "nullable", item: inner.describe }, parse: (v, at) => v === null ? null : inner.parse(v, at) };
+    },
+    array(inner, max = 500) {
+      return {
+        describe: { kind: "array", item: inner.describe },
+        parse(v, at) {
+          if (!Array.isArray(v) || v.length > max) fail(at, `a list of at most ${max}`);
+          return v.map((x, i) => inner.parse(x, `${at}[${i}]`));
+        }
+      };
+    },
+    /** A closed object: every field named, every field required unless it is in `optional`. */
+    object(fields, optional = []) {
+      const describe = { kind: "object", fields: Object.fromEntries(Object.entries(fields).map(([k, c]) => [k, c.describe])) };
+      return {
+        describe,
+        parse(v, at) {
+          if (typeof v !== "object" || v === null || Array.isArray(v)) fail(at, "an object");
+          const record = v;
+          for (const key of Object.keys(record)) if (!(key in fields)) fail(at, `the field "${key}" is not allowed`);
+          const out = {};
+          for (const [key, check] of Object.entries(fields)) {
+            if (!(key in record)) {
+              if (optional.includes(key)) continue;
+              fail(at, `the field "${key}" is missing`);
+            }
+            out[key] = check.parse(record[key], at ? `${at}.${key}` : key);
+          }
+          return out;
+        }
+      };
+    },
+    /** A map from a weekday to a value; absent days are not worked. */
+    week(inner) {
+      const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+      return {
+        describe: { kind: "week", item: inner.describe },
+        parse(v, at) {
+          if (typeof v !== "object" || v === null || Array.isArray(v)) fail(at, "the days of the week");
+          const out = {};
+          for (const [key, value] of Object.entries(v)) {
+            if (!days.includes(key)) fail(at, `"${key}" is not a weekday`);
+            out[key] = inner.parse(value, `${at}.${key}`);
+          }
+          return out;
+        }
+      };
+    }
+  };
+  var PROJECT_PATH = /^[A-Za-z0-9_.\-/]{1,255}$/;
+  var AGREEMENT_LIMITS = {
+    responseTargetHours: { min: 0.5, max: 40 },
+    escalationBufferHours: { min: 0, max: 40 },
+    reminderCapPerDay: { min: 1, max: 20 },
+    openReviewLimit: { min: 1, max: 50 },
+    sparringLimit: { min: 1, max: 10 },
+    hintSizeLines: { min: 50, max: 5e3 },
+    authorOpenMrLimit: { min: 1, max: 50 }
+  };
+  var L = AGREEMENT_LIMITS;
+  var agreement = s.object({
+    version: s.number(1, 1e5),
+    publishedAt: s.instant(),
+    publishedBy: s.string(USERNAME),
+    responseTargetHours: s.number(L.responseTargetHours.min, L.responseTargetHours.max, false),
+    escalationBufferHours: s.number(L.escalationBufferHours.min, L.escalationBufferHours.max, false),
+    reminderCapPerDay: s.number(L.reminderCapPerDay.min, L.reminderCapPerDay.max),
+    openReviewLimit: s.number(L.openReviewLimit.min, L.openReviewLimit.max),
+    sparringLimit: s.number(L.sparringLimit.min, L.sparringLimit.max),
+    hintSizeLines: s.number(L.hintSizeLines.min, L.hintSizeLines.max),
+    digestTime: s.string(TIME),
+    preWeekendTime: s.string(TIME),
+    urgentLabel: s.string(/^[^\n]{1,60}$/),
+    authorOpenMrLimit: s.nullable(s.number(L.authorOpenMrLimit.min, L.authorOpenMrLimit.max)),
+    projectTargets: s.array(s.object({ path: s.string(PROJECT_PATH, 255), responseTargetHours: s.number(L.responseTargetHours.min, L.responseTargetHours.max, false) }), 200)
+  }, ["authorOpenMrLimit", "projectTargets"]);
+  var teamSchema = s.object({
+    schema: s.literal(1),
+    name: s.string(/^[^\n]{1,80}$/),
+    projects: s.array(s.object({ path: s.string(/^[A-Za-z0-9_.\-/]{1,255}$/, 255) }), 200),
+    agreement,
+    holidays: s.array(s.string(DATE), 100),
+    jiraUrl: s.nullable(s.string(/^https?:\/\/[^\s]{1,250}$/, 255))
+  });
+  var projectPath = s.string(/^[A-Za-z0-9_.\-/]{1,255}$/, 255);
+  var memberSchema = s.object({
+    schema: s.literal(1),
+    workingHours: s.week(s.object({ from: s.string(TIME), to: s.string(TIME) })),
+    timeOff: s.array(s.object({ from: s.instant(), to: s.instant() }), 100),
+    availability: s.object({ state: s.literal("available", "at_capacity", "away"), until: s.nullable(s.instant()) }),
+    generalPartner: s.nullable(s.string(USERNAME)),
+    commitments: s.array(s.object({ project: projectPath, iid: s.number(1, 1e9), round: s.number(1, 1e3), by: s.instant(), made: s.instant() }), 200),
+    declined: s.array(s.object({ project: projectPath, iid: s.number(1, 1e9), reason: s.literal("wrong_person"), at: s.instant() }), 200)
+  });
+  function parseFile(check, text2) {
+    let json;
+    try {
+      json = JSON.parse(text2);
+    } catch {
+      return { ok: false, error: "not JSON" };
+    }
+    try {
+      return { ok: true, value: check.parse(json, "") };
+    } catch (error) {
+      if (error instanceof SchemaError) return { ok: false, error: error.message };
+      throw error;
+    }
+  }
+  var DEFAULT_HOURS = {
+    mon: { from: "08:00", to: "17:00" },
+    tue: { from: "08:00", to: "17:00" },
+    wed: { from: "08:00", to: "17:00" },
+    thu: { from: "08:00", to: "17:00" },
+    fri: { from: "08:00", to: "17:00" }
+  };
+  function emptyMemberFile() {
+    return { schema: 1, workingHours: { ...DEFAULT_HOURS }, timeOff: [], availability: { state: "available", until: null }, generalPartner: null, commitments: [], declined: [] };
+  }
+  function defaultAgreement(publishedBy, at) {
+    return {
+      version: 1,
+      publishedAt: at,
+      publishedBy,
+      responseTargetHours: 4,
+      escalationBufferHours: 2,
+      reminderCapPerDay: 3,
+      openReviewLimit: 5,
+      sparringLimit: 2,
+      hintSizeLines: 400,
+      digestTime: "09:00",
+      preWeekendTime: "15:00",
+      urgentLabel: "urgent"
+    };
+  }
+  var serialise = (value) => `${JSON.stringify(value, null, 2)}
+`;
+
+  // extension-next/src/teamspace/space.ts
+  var MEMBERS_BRANCH = "members";
+  var TEAM_FILE = "team.json";
+  var memberPath = (username) => `members/${username}.json`;
+  var isAdmin = (member) => (member?.accessLevel ?? 0) >= ACCESS.maintainer;
+  var isDeveloper = (member) => member.accessLevel >= ACCESS.developer;
+  async function readFile(gitlab, project, path, ref, blobId, previous, parse) {
+    if (previous && blobId !== null && previous.blobId === blobId) return previous;
+    const file = await gitlab.file(project, path, ref);
+    if (isFailure(file)) return file;
+    if (file === null) return { value: null, error: null, blobId: null, lastCommitId: null };
+    const parsed = parse(file.content);
+    return parsed.ok ? { value: parsed.value, error: null, blobId: file.blobId, lastCommitId: file.lastCommitId } : { value: null, error: parsed.error, blobId: file.blobId, lastCommitId: file.lastCommitId };
+  }
+  async function readSpace(gitlab, ref, previous, now) {
+    const same = previous && previous.ref.id === ref.id ? previous : null;
+    const [rootTree, memberTree, people2] = await Promise.all([gitlab.tree(ref.path, "", ref.defaultBranch), gitlab.tree(ref.path, "members", MEMBERS_BRANCH), gitlab.projectMembers(ref.path)]);
+    if (isFailure(rootTree)) return rootTree;
+    if (isFailure(memberTree)) return memberTree;
+    if (isFailure(people2)) return people2;
+    const teamBlob = rootTree?.find((e) => e.path === TEAM_FILE)?.blobId ?? null;
+    const team = teamBlob === null ? { value: null, error: "team.json is missing", blobId: null, lastCommitId: null } : await readFile(gitlab, ref.path, TEAM_FILE, ref.defaultBranch, teamBlob, same?.team, (t) => parseFile(teamSchema, t));
+    if (isFailure(team)) return team;
+    const blobs = new Map((memberTree ?? []).map((e) => [e.path, e.blobId]));
+    const members = [];
+    for (const person of [...people2].sort((a, b) => a.username < b.username ? -1 : 1)) {
+      const path = memberPath(person.username);
+      const blobId = blobs.get(path) ?? null;
+      const before = same?.members.find((m) => m.username === person.username)?.file;
+      const file = blobId === null ? { value: null, error: null, blobId: null, lastCommitId: null } : await readFile(gitlab, ref.path, path, MEMBERS_BRANCH, blobId, before, (t) => parseFile(memberSchema, t));
+      if (isFailure(file)) return file;
+      members.push({ username: person.username, name: person.name, id: person.id, avatarUrl: person.avatarUrl, accessLevel: person.accessLevel, file });
+    }
+    return { ref, team, members, readAt: now };
+  }
+  async function updateMyFile(gitlab, ref, me, change, now) {
+    const path = memberPath(me);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const current = await gitlab.file(ref.path, path, MEMBERS_BRANCH);
+      if (isFailure(current)) return current;
+      let base = emptyMemberFile();
+      if (current) {
+        const parsed = parseFile(memberSchema, current.content);
+        if (parsed.ok) base = parsed.value;
+      }
+      const next = prune(change(base), now);
+      const failure = await gitlab.commitFile(ref.path, MEMBERS_BRANCH, path, serialise(next), current?.lastCommitId ?? null, `Balto: ${me} updates their hours and reviews`);
+      if (failure === null) return { file: next };
+      if (failure.kind !== "conflict") return failure.kind === "refused" ? { kind: "refused", detail: `${failure.detail} Ask an admin for the Developer role in ${ref.name}.` } : failure;
+    }
+    return { kind: "conflict", detail: "Your file changed twice while saving. Try again." };
+  }
+  function prune(file, now) {
+    const weekAgo = new Date(Date.parse(now) - 7 * 24 * 3600 * 1e3).toISOString();
+    return {
+      ...file,
+      timeOff: file.timeOff.filter((t) => t.to > now),
+      commitments: file.commitments.filter((c) => c.by > weekAgo),
+      declined: file.declined.filter((d) => d.at > new Date(Date.parse(now) - 30 * 24 * 3600 * 1e3).toISOString()),
+      availability: file.availability.state === "away" && file.availability.until !== null && file.availability.until <= now ? { state: "available", until: null } : file.availability
+    };
+  }
+  async function updateTeamFile(gitlab, ref, change, message) {
+    const current = await gitlab.file(ref.path, TEAM_FILE, ref.defaultBranch);
+    if (isFailure(current)) return current;
+    if (!current) return { kind: "refused", detail: "team.json is missing from the team space." };
+    const parsed = parseFile(teamSchema, current.content);
+    if (!parsed.ok) return { kind: "refused", detail: `team.json cannot be read: ${parsed.error}` };
+    const next = change(parsed.value);
+    const failure = await gitlab.commitFile(ref.path, ref.defaultBranch, TEAM_FILE, serialise(next), current.lastCommitId, message);
+    return failure ?? { file: next };
+  }
+  async function createSpace(gitlab, input) {
+    const project = await gitlab.createProject(input.groupId, input.name, "balto-team");
+    if ("kind" in project) {
+      if (project.kind === "refused") return { kind: "refused", detail: `GitLab did not let you create a project in this group: ${project.detail} Use an existing project, or ask an Owner of the group.` };
+      return project;
+    }
+    const team = { schema: 1, name: input.name, projects: input.projects.map((path) => ({ path })), agreement: defaultAgreement(input.me, input.now), holidays: [], jiraUrl: null };
+    const steps = [
+      ["team.json", () => gitlab.commitFile(project.path, project.defaultBranch, TEAM_FILE, serialise(team), null, "Balto: the team space")],
+      [`the branch ${MEMBERS_BRANCH}`, () => gitlab.createBranch(project.path, MEMBERS_BRANCH, project.defaultBranch)],
+      [`members/${input.me}.json`, () => gitlab.commitFile(project.path, MEMBERS_BRANCH, memberPath(input.me), serialise(emptyMemberFile()), null, `Balto: ${input.me} joins`)]
+    ];
+    const created = [`the project ${project.path} with the topic balto-team`];
+    for (const [what, step] of steps) {
+      const failure = await step();
+      if (failure) return { kind: failure.kind, detail: `Created ${created.join(", ")}, but not ${what}: ${failure.detail}` };
+      created.push(what);
+    }
+    return { ref: project, created };
+  }
+  var memberOf = (space, username) => space?.members.find((m) => m.username === username);
 
   // extension-next/src/core/clock/zone.ts
   var BALTO_ZONE = "Europe/Zurich";
@@ -728,6 +1056,16 @@
     if (m > 59 || h > 24 || h === 24 && m !== 0) return null;
     return h * 60 + m;
   }
+
+  // extension-next/src/core/clock/types.ts
+  var DEFAULT_PATTERN = {
+    mon: { from: "09:00", to: "17:00" },
+    tue: { from: "09:00", to: "17:00" },
+    wed: { from: "09:00", to: "17:00" },
+    thu: { from: "09:00", to: "17:00" },
+    fri: { from: "09:00", to: "17:00" }
+  };
+  var FAR_FUTURE = "9999-12-31T23:59:59.999Z";
 
   // extension-next/src/core/clock/clock.ts
   var MINUTE = 6e4;
@@ -910,9 +1248,195 @@
     };
   }
 
-  // extension-next/src/core/calendar/days.ts
-  function localDateOfInstant(instant) {
-    return formatLocalDate(localDateOf(BALTO_ZONE, Date.parse(instant)));
+  // extension-next/src/core/roster/agreement_rules.ts
+  var DEFAULT_AGREEMENT = {
+    responseTargetMinutes: 4 * 60,
+    escalationBufferMinutes: 2 * 60,
+    dailyReminderCap: 3,
+    sparringTicketLimit: 2,
+    sparringHintLines: 400,
+    openReviewLimit: 5,
+    authorOpenMrLimit: null,
+    digestTime: "09:00",
+    preWeekendCheckTime: "14:00",
+    projectResponseTargets: []
+  };
+  var WORKING_WEEK_MINUTES = 5 * 8 * 60;
+  function nobodyEligible(values) {
+    if (values.openReviewLimit === 0) {
+      return { field: "openReviewLimit", message: "With at most 0 open reviews per person, nobody can be assigned." };
+    }
+    return null;
+  }
+  var text = (value) => value === null || value === void 0 ? null : String(value);
+  function agreementChanges(before, after2) {
+    const fields = ["responseTargetMinutes", "escalationBufferMinutes", "dailyReminderCap", "sparringTicketLimit", "sparringHintLines", "openReviewLimit", "authorOpenMrLimit", "digestTime", "preWeekendCheckTime"];
+    const changes = [];
+    for (const field of fields) {
+      if (before[field] !== after2[field]) changes.push({ field, projectId: null, from: text(before[field]), to: text(after2[field]) });
+    }
+    const was = new Map(before.projectResponseTargets.map((t) => [t.projectId, t.responseTargetMinutes]));
+    const is = new Map(after2.projectResponseTargets.map((t) => [t.projectId, t.responseTargetMinutes]));
+    for (const projectId of [.../* @__PURE__ */ new Set([...was.keys(), ...is.keys()])].sort()) {
+      if (was.get(projectId) !== is.get(projectId)) changes.push({ field: "projectResponseTarget", projectId, from: text(was.get(projectId)), to: text(is.get(projectId)) });
+    }
+    return changes;
+  }
+  function agreementAt(versions, requestedAt) {
+    if (requestedAt === null) return null;
+    let found = null;
+    for (const v of versions) {
+      if (v.publishedAt <= requestedAt && (found === null || v.version > found.version)) found = v;
+    }
+    return found;
+  }
+  function responseTargetFor(values, projectId) {
+    return values.projectResponseTargets.find((t) => t.projectId === projectId)?.responseTargetMinutes ?? values.responseTargetMinutes;
+  }
+
+  // extension-next/src/engine/model.ts
+  var DEFAULT_PREFS = { reviews: true, myMrs: true, digest: true, weekend: true, sound: true, keep: false };
+  var DEFAULT_OWN = { responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, digestTime: "09:00", preWeekendTime: "15:00", urgentLabel: "urgent" };
+  var NO_SETTINGS = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: "system", own: null, iconOpens: "panel", jiraUrl: null };
+  var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {} };
+  var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null };
+  var allViews = (b) => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team, ...b.snoozed, ...b.dismissed];
+
+  // extension-next/src/engine/agreement.ts
+  var minutes = (hours) => Math.round(hours * 60);
+  function agreementValues(agreement2, own = null) {
+    if (agreement2) {
+      return {
+        ...DEFAULT_AGREEMENT,
+        responseTargetMinutes: minutes(agreement2.responseTargetHours),
+        escalationBufferMinutes: minutes(agreement2.escalationBufferHours),
+        dailyReminderCap: agreement2.reminderCapPerDay,
+        sparringTicketLimit: agreement2.sparringLimit,
+        sparringHintLines: agreement2.hintSizeLines,
+        openReviewLimit: agreement2.openReviewLimit,
+        authorOpenMrLimit: agreement2.authorOpenMrLimit ?? null,
+        digestTime: agreement2.digestTime,
+        preWeekendCheckTime: agreement2.preWeekendTime,
+        projectResponseTargets: (agreement2.projectTargets ?? []).map((t) => ({ projectId: t.path, responseTargetMinutes: minutes(t.responseTargetHours) }))
+      };
+    }
+    const o = own ?? DEFAULT_OWN;
+    return {
+      ...DEFAULT_AGREEMENT,
+      responseTargetMinutes: minutes(o.responseTargetHours),
+      escalationBufferMinutes: minutes(o.escalationBufferHours),
+      dailyReminderCap: o.reminderCapPerDay,
+      digestTime: o.digestTime,
+      preWeekendCheckTime: o.preWeekendTime
+    };
+  }
+  var urgentLabelOf = (agreement2, own) => agreement2?.urgentLabel ?? own?.urgentLabel ?? DEFAULT_OWN.urgentLabel;
+  var LABELS = {
+    responseTargetHours: "The response target",
+    escalationBufferHours: "The escalation buffer",
+    reminderCapPerDay: "The reminder cap",
+    openReviewLimit: "The limit on open reviews per person",
+    sparringLimit: "The number of tickets for one sparring partner",
+    hintSizeLines: "The size above which a sparring partner is suggested",
+    authorOpenMrLimit: "The limit on open MRs per author"
+  };
+  var WHOLE = ["reminderCapPerDay", "openReviewLimit", "sparringLimit", "hintSizeLines", "authorOpenMrLimit"];
+  function outOfRange(field, value) {
+    const { min, max } = AGREEMENT_LIMITS[field];
+    if (Number.isFinite(value) && value >= min && value <= max && (!WHOLE.includes(field) || Number.isInteger(value))) return null;
+    if (field === "responseTargetHours") return { field, message: `The response target must be more than 0 and at most ${max} working hours.` };
+    if (field === "escalationBufferHours") return { field, message: `The escalation buffer must be at most one week: ${max} working hours.` };
+    return { field, message: `${LABELS[field]} must be a whole number from ${min} to ${max}.` };
+  }
+  function badTime(field, value) {
+    return /^\d{2}:\d{2}$/.test(value) && parseLocalTime(value) !== null ? null : { field, message: "Enter a time of day, for example 09:00." };
+  }
+  function badLabel(value) {
+    return /^[^\n]{1,60}$/.test(value.trim()) ? null : { field: "urgentLabel", message: "The urgent label is the name of a GitLab label: 1 to 60 characters." };
+  }
+  function checkAgreement(input) {
+    const nobody = nobodyEligible(agreementValues({ ...input }));
+    if (nobody) return nobody;
+    const numbers = [
+      ["responseTargetHours", input.responseTargetHours],
+      ["escalationBufferHours", input.escalationBufferHours],
+      ["reminderCapPerDay", input.reminderCapPerDay],
+      ["sparringLimit", input.sparringLimit],
+      ["hintSizeLines", input.hintSizeLines],
+      ["openReviewLimit", input.openReviewLimit]
+    ];
+    if (input.authorOpenMrLimit !== null) numbers.push(["authorOpenMrLimit", input.authorOpenMrLimit]);
+    for (const [field, value] of numbers) {
+      const refusal = outOfRange(field, value);
+      if (refusal) return refusal;
+    }
+    for (const target of input.projectTargets) {
+      if (outOfRange("responseTargetHours", target.responseTargetHours)) return { field: "projectTargets", message: `${target.path}: the response target must be more than 0 and at most ${AGREEMENT_LIMITS.responseTargetHours.max} working hours.` };
+    }
+    return badTime("digestTime", input.digestTime) ?? badTime("preWeekendTime", input.preWeekendTime) ?? badLabel(input.urgentLabel);
+  }
+  function checkOwn(own) {
+    for (const field of ["responseTargetHours", "escalationBufferHours", "reminderCapPerDay"]) {
+      const refusal = outOfRange(field, own[field]);
+      if (refusal) return refusal;
+    }
+    return badTime("digestTime", own.digestTime) ?? badTime("preWeekendTime", own.preWeekendTime) ?? badLabel(own.urgentLabel);
+  }
+  function normalisedInput(input) {
+    const byPath = new Map(input.projectTargets.map((t) => [t.path, t.responseTargetHours]));
+    return {
+      ...input,
+      urgentLabel: input.urgentLabel.trim(),
+      projectTargets: [...byPath.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([path, responseTargetHours]) => ({ path, responseTargetHours }))
+    };
+  }
+  var CHANGE_LABEL = {
+    responseTargetMinutes: "Response target",
+    escalationBufferMinutes: "Escalation buffer",
+    dailyReminderCap: "Reminder cap",
+    sparringTicketLimit: "Sparring partner on at most",
+    sparringHintLines: "Suggest a sparring partner above",
+    openReviewLimit: "Open reviews per person, at most",
+    authorOpenMrLimit: "Open MRs awaiting review per author, at most",
+    digestTime: "Daily digest",
+    preWeekendCheckTime: "List before the weekend",
+    projectResponseTarget: "response target"
+  };
+  function valueWords(field, value) {
+    if (value === null) return field === "projectResponseTarget" ? "the team target" : "off";
+    if (field === "responseTargetMinutes" || field === "escalationBufferMinutes" || field === "projectResponseTarget") return duration(Number(value));
+    if (field === "dailyReminderCap") return `${value} a day`;
+    if (field === "sparringTicketLimit") return `${value} ${value === "1" ? "ticket" : "tickets"}`;
+    if (field === "sparringHintLines") return `${value} lines`;
+    return value;
+  }
+  function changeWords(change) {
+    const label = change.field === "projectResponseTarget" ? `${change.projectId ?? "A project"}: ${CHANGE_LABEL[change.field]}` : CHANGE_LABEL[change.field];
+    return `${label} ${valueWords(change.field, change.from)} \u2192 ${valueWords(change.field, change.to)}`;
+  }
+  function changesBetween(before, after2) {
+    const words = agreementChanges(agreementValues(before), agreementValues(after2)).map(changeWords);
+    if (before.urgentLabel !== after2.urgentLabel) words.push(`Urgent label "${before.urgentLabel}" \u2192 "${after2.urgentLabel}"`);
+    return words;
+  }
+  var HISTORY_COMMITS = 20;
+  async function agreementHistory(gitlab, space) {
+    const commits = await gitlab.fileCommits(space.path, "team.json", space.defaultBranch);
+    if (isFailure(commits)) return commits;
+    const versions = [];
+    for (const commit of commits.slice(0, HISTORY_COMMITS)) {
+      const file = await gitlab.file(space.path, "team.json", commit.id);
+      if (isFailure(file)) return file;
+      if (!file) continue;
+      const parsed = parseFile(teamSchema, file.content);
+      if (!parsed.ok || versions.some((v) => v.version === parsed.value.agreement.version)) continue;
+      versions.push(parsed.value.agreement);
+    }
+    versions.sort((a, b) => b.version - a.version);
+    return versions.map((v, i) => {
+      const older = versions[i + 1];
+      return { version: v.version, publishedAt: v.publishedAt, publishedBy: v.publishedBy, changes: older ? changesBetween(older, v) : [], first: !older && v.version === 1 };
+    });
   }
 
   // extension-next/src/core/assignment/choose_reviewers.ts
@@ -974,50 +1498,9 @@
     return chosen(plan?.mode === "sparring" || plan?.mode === "pool" ? "stand_in" : "anyone", [next]);
   }
 
-  // extension-next/src/core/roster/agreement_rules.ts
-  var DEFAULT_AGREEMENT = {
-    responseTargetMinutes: 4 * 60,
-    escalationBufferMinutes: 2 * 60,
-    dailyReminderCap: 3,
-    sparringTicketLimit: 2,
-    sparringHintLines: 400,
-    openReviewLimit: 5,
-    authorOpenMrLimit: null,
-    digestTime: "09:00",
-    preWeekendCheckTime: "14:00",
-    projectResponseTargets: []
-  };
-  var WORKING_WEEK_MINUTES = 5 * 8 * 60;
-  function nobodyEligible(values) {
-    if (values.openReviewLimit === 0) {
-      return { field: "openReviewLimit", message: "With at most 0 open reviews per person, nobody can be assigned." };
-    }
-    return null;
-  }
-  var text = (value) => value === null || value === void 0 ? null : String(value);
-  function agreementChanges(before, after2) {
-    const fields = ["responseTargetMinutes", "escalationBufferMinutes", "dailyReminderCap", "sparringTicketLimit", "sparringHintLines", "openReviewLimit", "authorOpenMrLimit", "digestTime", "preWeekendCheckTime"];
-    const changes = [];
-    for (const field of fields) {
-      if (before[field] !== after2[field]) changes.push({ field, projectId: null, from: text(before[field]), to: text(after2[field]) });
-    }
-    const was = new Map(before.projectResponseTargets.map((t) => [t.projectId, t.responseTargetMinutes]));
-    const is = new Map(after2.projectResponseTargets.map((t) => [t.projectId, t.responseTargetMinutes]));
-    for (const projectId of [.../* @__PURE__ */ new Set([...was.keys(), ...is.keys()])].sort()) {
-      if (was.get(projectId) !== is.get(projectId)) changes.push({ field: "projectResponseTarget", projectId, from: text(was.get(projectId)), to: text(is.get(projectId)) });
-    }
-    return changes;
-  }
-  function agreementAt(versions, requestedAt) {
-    if (requestedAt === null) return null;
-    let found = null;
-    for (const v of versions) {
-      if (v.publishedAt <= requestedAt && (found === null || v.version > found.version)) found = v;
-    }
-    return found;
-  }
-  function responseTargetFor(values, projectId) {
-    return values.projectResponseTargets.find((t) => t.projectId === projectId)?.responseTargetMinutes ?? values.responseTargetMinutes;
+  // extension-next/src/core/calendar/days.ts
+  function localDateOfInstant(instant) {
+    return formatLocalDate(localDateOf(BALTO_ZONE, Date.parse(instant)));
   }
 
   // extension-next/src/core/escalation/mr.ts
@@ -1684,429 +2167,6 @@
     return root !== null && tabUrl !== void 0 && mrRootOf(tabUrl) === root;
   }
 
-  // extension-next/src/teamspace/schemas.ts
-  var SchemaError = class extends Error {
-  };
-  var fail = (at, what) => {
-    throw new SchemaError(`${at || "the file"}: ${what}`);
-  };
-  var TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-  var DATE = /^\d{4}-\d{2}-\d{2}$/;
-  var USERNAME = /^[A-Za-z0-9_.-]{1,255}$/;
-  var s = {
-    string(pattern, max = 200) {
-      return {
-        describe: { kind: "string" },
-        parse(v, at) {
-          if (typeof v !== "string" || v.length > max || pattern && !pattern.test(v)) fail(at, "not a valid value");
-          return v;
-        }
-      };
-    },
-    number(min, max, integer = true) {
-      return {
-        describe: { kind: "number" },
-        parse(v, at) {
-          if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || integer && !Number.isInteger(v)) fail(at, `a number from ${min} to ${max}`);
-          return v;
-        }
-      };
-    },
-    literal(...values) {
-      return {
-        describe: { kind: "literal" },
-        parse(v, at) {
-          if (!values.includes(v)) fail(at, `one of ${values.join(", ")}`);
-          return v;
-        }
-      };
-    },
-    instant() {
-      return {
-        describe: { kind: "instant" },
-        parse(v, at) {
-          if (typeof v !== "string" || Number.isNaN(Date.parse(v))) fail(at, "a moment in ISO 8601");
-          return new Date(Date.parse(v)).toISOString();
-        }
-      };
-    },
-    nullable(inner) {
-      return { describe: { kind: "nullable", item: inner.describe }, parse: (v, at) => v === null ? null : inner.parse(v, at) };
-    },
-    array(inner, max = 500) {
-      return {
-        describe: { kind: "array", item: inner.describe },
-        parse(v, at) {
-          if (!Array.isArray(v) || v.length > max) fail(at, `a list of at most ${max}`);
-          return v.map((x, i) => inner.parse(x, `${at}[${i}]`));
-        }
-      };
-    },
-    /** A closed object: every field named, every field required unless it is in `optional`. */
-    object(fields, optional = []) {
-      const describe = { kind: "object", fields: Object.fromEntries(Object.entries(fields).map(([k, c]) => [k, c.describe])) };
-      return {
-        describe,
-        parse(v, at) {
-          if (typeof v !== "object" || v === null || Array.isArray(v)) fail(at, "an object");
-          const record = v;
-          for (const key of Object.keys(record)) if (!(key in fields)) fail(at, `the field "${key}" is not allowed`);
-          const out = {};
-          for (const [key, check] of Object.entries(fields)) {
-            if (!(key in record)) {
-              if (optional.includes(key)) continue;
-              fail(at, `the field "${key}" is missing`);
-            }
-            out[key] = check.parse(record[key], at ? `${at}.${key}` : key);
-          }
-          return out;
-        }
-      };
-    },
-    /** A map from a weekday to a value; absent days are not worked. */
-    week(inner) {
-      const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-      return {
-        describe: { kind: "week", item: inner.describe },
-        parse(v, at) {
-          if (typeof v !== "object" || v === null || Array.isArray(v)) fail(at, "the days of the week");
-          const out = {};
-          for (const [key, value] of Object.entries(v)) {
-            if (!days.includes(key)) fail(at, `"${key}" is not a weekday`);
-            out[key] = inner.parse(value, `${at}.${key}`);
-          }
-          return out;
-        }
-      };
-    }
-  };
-  var PROJECT_PATH = /^[A-Za-z0-9_.\-/]{1,255}$/;
-  var AGREEMENT_LIMITS = {
-    responseTargetHours: { min: 0.5, max: 40 },
-    escalationBufferHours: { min: 0, max: 40 },
-    reminderCapPerDay: { min: 1, max: 20 },
-    openReviewLimit: { min: 1, max: 50 },
-    sparringLimit: { min: 1, max: 10 },
-    hintSizeLines: { min: 50, max: 5e3 },
-    authorOpenMrLimit: { min: 1, max: 50 }
-  };
-  var L = AGREEMENT_LIMITS;
-  var agreement = s.object({
-    version: s.number(1, 1e5),
-    publishedAt: s.instant(),
-    publishedBy: s.string(USERNAME),
-    responseTargetHours: s.number(L.responseTargetHours.min, L.responseTargetHours.max, false),
-    escalationBufferHours: s.number(L.escalationBufferHours.min, L.escalationBufferHours.max, false),
-    reminderCapPerDay: s.number(L.reminderCapPerDay.min, L.reminderCapPerDay.max),
-    openReviewLimit: s.number(L.openReviewLimit.min, L.openReviewLimit.max),
-    sparringLimit: s.number(L.sparringLimit.min, L.sparringLimit.max),
-    hintSizeLines: s.number(L.hintSizeLines.min, L.hintSizeLines.max),
-    digestTime: s.string(TIME),
-    preWeekendTime: s.string(TIME),
-    urgentLabel: s.string(/^[^\n]{1,60}$/),
-    authorOpenMrLimit: s.nullable(s.number(L.authorOpenMrLimit.min, L.authorOpenMrLimit.max)),
-    projectTargets: s.array(s.object({ path: s.string(PROJECT_PATH, 255), responseTargetHours: s.number(L.responseTargetHours.min, L.responseTargetHours.max, false) }), 200)
-  }, ["authorOpenMrLimit", "projectTargets"]);
-  var teamSchema = s.object({
-    schema: s.literal(1),
-    name: s.string(/^[^\n]{1,80}$/),
-    projects: s.array(s.object({ path: s.string(/^[A-Za-z0-9_.\-/]{1,255}$/, 255) }), 200),
-    agreement,
-    holidays: s.array(s.string(DATE), 100),
-    jiraUrl: s.nullable(s.string(/^https?:\/\/[^\s]{1,250}$/, 255))
-  });
-  var projectPath = s.string(/^[A-Za-z0-9_.\-/]{1,255}$/, 255);
-  var memberSchema = s.object({
-    schema: s.literal(1),
-    workingHours: s.week(s.object({ from: s.string(TIME), to: s.string(TIME) })),
-    timeOff: s.array(s.object({ from: s.instant(), to: s.instant() }), 100),
-    availability: s.object({ state: s.literal("available", "at_capacity", "away"), until: s.nullable(s.instant()) }),
-    generalPartner: s.nullable(s.string(USERNAME)),
-    commitments: s.array(s.object({ project: projectPath, iid: s.number(1, 1e9), round: s.number(1, 1e3), by: s.instant(), made: s.instant() }), 200),
-    declined: s.array(s.object({ project: projectPath, iid: s.number(1, 1e9), reason: s.literal("wrong_person"), at: s.instant() }), 200)
-  });
-  function parseFile(check, text2) {
-    let json;
-    try {
-      json = JSON.parse(text2);
-    } catch {
-      return { ok: false, error: "not JSON" };
-    }
-    try {
-      return { ok: true, value: check.parse(json, "") };
-    } catch (error) {
-      if (error instanceof SchemaError) return { ok: false, error: error.message };
-      throw error;
-    }
-  }
-  var DEFAULT_HOURS = {
-    mon: { from: "08:00", to: "17:00" },
-    tue: { from: "08:00", to: "17:00" },
-    wed: { from: "08:00", to: "17:00" },
-    thu: { from: "08:00", to: "17:00" },
-    fri: { from: "08:00", to: "17:00" }
-  };
-  function emptyMemberFile() {
-    return { schema: 1, workingHours: { ...DEFAULT_HOURS }, timeOff: [], availability: { state: "available", until: null }, generalPartner: null, commitments: [], declined: [] };
-  }
-  function defaultAgreement(publishedBy, at) {
-    return {
-      version: 1,
-      publishedAt: at,
-      publishedBy,
-      responseTargetHours: 4,
-      escalationBufferHours: 2,
-      reminderCapPerDay: 3,
-      openReviewLimit: 5,
-      sparringLimit: 2,
-      hintSizeLines: 400,
-      digestTime: "09:00",
-      preWeekendTime: "15:00",
-      urgentLabel: "urgent"
-    };
-  }
-  var serialise = (value) => `${JSON.stringify(value, null, 2)}
-`;
-
-  // extension-next/src/teamspace/space.ts
-  var MEMBERS_BRANCH = "members";
-  var TEAM_FILE = "team.json";
-  var memberPath = (username) => `members/${username}.json`;
-  var isAdmin = (member) => (member?.accessLevel ?? 0) >= ACCESS.maintainer;
-  var isDeveloper = (member) => member.accessLevel >= ACCESS.developer;
-  async function readFile(gitlab, project, path, ref, blobId, previous, parse) {
-    if (previous && blobId !== null && previous.blobId === blobId) return previous;
-    const file = await gitlab.file(project, path, ref);
-    if (isFailure(file)) return file;
-    if (file === null) return { value: null, error: null, blobId: null, lastCommitId: null };
-    const parsed = parse(file.content);
-    return parsed.ok ? { value: parsed.value, error: null, blobId: file.blobId, lastCommitId: file.lastCommitId } : { value: null, error: parsed.error, blobId: file.blobId, lastCommitId: file.lastCommitId };
-  }
-  async function readSpace(gitlab, ref, previous, now) {
-    const same = previous && previous.ref.id === ref.id ? previous : null;
-    const [rootTree, memberTree, people2] = await Promise.all([gitlab.tree(ref.path, "", ref.defaultBranch), gitlab.tree(ref.path, "members", MEMBERS_BRANCH), gitlab.projectMembers(ref.path)]);
-    if (isFailure(rootTree)) return rootTree;
-    if (isFailure(memberTree)) return memberTree;
-    if (isFailure(people2)) return people2;
-    const teamBlob = rootTree?.find((e) => e.path === TEAM_FILE)?.blobId ?? null;
-    const team = teamBlob === null ? { value: null, error: "team.json is missing", blobId: null, lastCommitId: null } : await readFile(gitlab, ref.path, TEAM_FILE, ref.defaultBranch, teamBlob, same?.team, (t) => parseFile(teamSchema, t));
-    if (isFailure(team)) return team;
-    const blobs = new Map((memberTree ?? []).map((e) => [e.path, e.blobId]));
-    const members = [];
-    for (const person of [...people2].sort((a, b) => a.username < b.username ? -1 : 1)) {
-      const path = memberPath(person.username);
-      const blobId = blobs.get(path) ?? null;
-      const before = same?.members.find((m) => m.username === person.username)?.file;
-      const file = blobId === null ? { value: null, error: null, blobId: null, lastCommitId: null } : await readFile(gitlab, ref.path, path, MEMBERS_BRANCH, blobId, before, (t) => parseFile(memberSchema, t));
-      if (isFailure(file)) return file;
-      members.push({ username: person.username, name: person.name, id: person.id, avatarUrl: person.avatarUrl, accessLevel: person.accessLevel, file });
-    }
-    return { ref, team, members, readAt: now };
-  }
-  async function updateMyFile(gitlab, ref, me, change, now) {
-    const path = memberPath(me);
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const current = await gitlab.file(ref.path, path, MEMBERS_BRANCH);
-      if (isFailure(current)) return current;
-      let base = emptyMemberFile();
-      if (current) {
-        const parsed = parseFile(memberSchema, current.content);
-        if (parsed.ok) base = parsed.value;
-      }
-      const next = prune(change(base), now);
-      const failure = await gitlab.commitFile(ref.path, MEMBERS_BRANCH, path, serialise(next), current?.lastCommitId ?? null, `Balto: ${me} updates their hours and reviews`);
-      if (failure === null) return { file: next };
-      if (failure.kind !== "conflict") return failure.kind === "refused" ? { kind: "refused", detail: `${failure.detail} Ask an admin for the Developer role in ${ref.name}.` } : failure;
-    }
-    return { kind: "conflict", detail: "Your file changed twice while saving. Try again." };
-  }
-  function prune(file, now) {
-    const weekAgo = new Date(Date.parse(now) - 7 * 24 * 3600 * 1e3).toISOString();
-    return {
-      ...file,
-      timeOff: file.timeOff.filter((t) => t.to > now),
-      commitments: file.commitments.filter((c) => c.by > weekAgo),
-      declined: file.declined.filter((d) => d.at > new Date(Date.parse(now) - 30 * 24 * 3600 * 1e3).toISOString()),
-      availability: file.availability.state === "away" && file.availability.until !== null && file.availability.until <= now ? { state: "available", until: null } : file.availability
-    };
-  }
-  async function updateTeamFile(gitlab, ref, change, message) {
-    const current = await gitlab.file(ref.path, TEAM_FILE, ref.defaultBranch);
-    if (isFailure(current)) return current;
-    if (!current) return { kind: "refused", detail: "team.json is missing from the team space." };
-    const parsed = parseFile(teamSchema, current.content);
-    if (!parsed.ok) return { kind: "refused", detail: `team.json cannot be read: ${parsed.error}` };
-    const next = change(parsed.value);
-    const failure = await gitlab.commitFile(ref.path, ref.defaultBranch, TEAM_FILE, serialise(next), current.lastCommitId, message);
-    return failure ?? { file: next };
-  }
-  async function createSpace(gitlab, input) {
-    const project = await gitlab.createProject(input.groupId, input.name, "balto-team");
-    if ("kind" in project) {
-      if (project.kind === "refused") return { kind: "refused", detail: `GitLab did not let you create a project in this group: ${project.detail} Use an existing project, or ask an Owner of the group.` };
-      return project;
-    }
-    const team = { schema: 1, name: input.name, projects: input.projects.map((path) => ({ path })), agreement: defaultAgreement(input.me, input.now), holidays: [], jiraUrl: null };
-    const steps = [
-      ["team.json", () => gitlab.commitFile(project.path, project.defaultBranch, TEAM_FILE, serialise(team), null, "Balto: the team space")],
-      [`the branch ${MEMBERS_BRANCH}`, () => gitlab.createBranch(project.path, MEMBERS_BRANCH, project.defaultBranch)],
-      [`members/${input.me}.json`, () => gitlab.commitFile(project.path, MEMBERS_BRANCH, memberPath(input.me), serialise(emptyMemberFile()), null, `Balto: ${input.me} joins`)]
-    ];
-    const created = [`the project ${project.path} with the topic balto-team`];
-    for (const [what, step] of steps) {
-      const failure = await step();
-      if (failure) return { kind: failure.kind, detail: `Created ${created.join(", ")}, but not ${what}: ${failure.detail}` };
-      created.push(what);
-    }
-    return { ref: project, created };
-  }
-  var memberOf = (space, username) => space?.members.find((m) => m.username === username);
-
-  // extension-next/src/engine/model.ts
-  var DEFAULT_PREFS = { reviews: true, myMrs: true, digest: true, weekend: true, sound: true, keep: false };
-  var DEFAULT_OWN = { responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, digestTime: "09:00", preWeekendTime: "15:00", urgentLabel: "urgent" };
-  var NO_SETTINGS = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: "system", own: null, iconOpens: "panel", jiraUrl: null };
-  var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {} };
-  var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null };
-  var allViews = (b) => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team, ...b.snoozed, ...b.dismissed];
-
-  // extension-next/src/engine/agreement.ts
-  var minutes = (hours) => Math.round(hours * 60);
-  function agreementValues(agreement2, own = null) {
-    if (agreement2) {
-      return {
-        ...DEFAULT_AGREEMENT,
-        responseTargetMinutes: minutes(agreement2.responseTargetHours),
-        escalationBufferMinutes: minutes(agreement2.escalationBufferHours),
-        dailyReminderCap: agreement2.reminderCapPerDay,
-        sparringTicketLimit: agreement2.sparringLimit,
-        sparringHintLines: agreement2.hintSizeLines,
-        openReviewLimit: agreement2.openReviewLimit,
-        authorOpenMrLimit: agreement2.authorOpenMrLimit ?? null,
-        digestTime: agreement2.digestTime,
-        preWeekendCheckTime: agreement2.preWeekendTime,
-        projectResponseTargets: (agreement2.projectTargets ?? []).map((t) => ({ projectId: t.path, responseTargetMinutes: minutes(t.responseTargetHours) }))
-      };
-    }
-    const o = own ?? DEFAULT_OWN;
-    return {
-      ...DEFAULT_AGREEMENT,
-      responseTargetMinutes: minutes(o.responseTargetHours),
-      escalationBufferMinutes: minutes(o.escalationBufferHours),
-      dailyReminderCap: o.reminderCapPerDay,
-      digestTime: o.digestTime,
-      preWeekendCheckTime: o.preWeekendTime
-    };
-  }
-  var urgentLabelOf = (agreement2, own) => agreement2?.urgentLabel ?? own?.urgentLabel ?? DEFAULT_OWN.urgentLabel;
-  var LABELS = {
-    responseTargetHours: "The response target",
-    escalationBufferHours: "The escalation buffer",
-    reminderCapPerDay: "The reminder cap",
-    openReviewLimit: "The limit on open reviews per person",
-    sparringLimit: "The number of tickets for one sparring partner",
-    hintSizeLines: "The size above which a sparring partner is suggested",
-    authorOpenMrLimit: "The limit on open MRs per author"
-  };
-  var WHOLE = ["reminderCapPerDay", "openReviewLimit", "sparringLimit", "hintSizeLines", "authorOpenMrLimit"];
-  function outOfRange(field, value) {
-    const { min, max } = AGREEMENT_LIMITS[field];
-    if (Number.isFinite(value) && value >= min && value <= max && (!WHOLE.includes(field) || Number.isInteger(value))) return null;
-    if (field === "responseTargetHours") return { field, message: `The response target must be more than 0 and at most ${max} working hours.` };
-    if (field === "escalationBufferHours") return { field, message: `The escalation buffer must be at most one week: ${max} working hours.` };
-    return { field, message: `${LABELS[field]} must be a whole number from ${min} to ${max}.` };
-  }
-  function badTime(field, value) {
-    return /^\d{2}:\d{2}$/.test(value) && parseLocalTime(value) !== null ? null : { field, message: "Enter a time of day, for example 09:00." };
-  }
-  function badLabel(value) {
-    return /^[^\n]{1,60}$/.test(value.trim()) ? null : { field: "urgentLabel", message: "The urgent label is the name of a GitLab label: 1 to 60 characters." };
-  }
-  function checkAgreement(input) {
-    const nobody = nobodyEligible(agreementValues({ ...input }));
-    if (nobody) return nobody;
-    const numbers = [
-      ["responseTargetHours", input.responseTargetHours],
-      ["escalationBufferHours", input.escalationBufferHours],
-      ["reminderCapPerDay", input.reminderCapPerDay],
-      ["sparringLimit", input.sparringLimit],
-      ["hintSizeLines", input.hintSizeLines],
-      ["openReviewLimit", input.openReviewLimit]
-    ];
-    if (input.authorOpenMrLimit !== null) numbers.push(["authorOpenMrLimit", input.authorOpenMrLimit]);
-    for (const [field, value] of numbers) {
-      const refusal = outOfRange(field, value);
-      if (refusal) return refusal;
-    }
-    for (const target of input.projectTargets) {
-      if (outOfRange("responseTargetHours", target.responseTargetHours)) return { field: "projectTargets", message: `${target.path}: the response target must be more than 0 and at most ${AGREEMENT_LIMITS.responseTargetHours.max} working hours.` };
-    }
-    return badTime("digestTime", input.digestTime) ?? badTime("preWeekendTime", input.preWeekendTime) ?? badLabel(input.urgentLabel);
-  }
-  function checkOwn(own) {
-    for (const field of ["responseTargetHours", "escalationBufferHours", "reminderCapPerDay"]) {
-      const refusal = outOfRange(field, own[field]);
-      if (refusal) return refusal;
-    }
-    return badTime("digestTime", own.digestTime) ?? badTime("preWeekendTime", own.preWeekendTime) ?? badLabel(own.urgentLabel);
-  }
-  function normalisedInput(input) {
-    const byPath = new Map(input.projectTargets.map((t) => [t.path, t.responseTargetHours]));
-    return {
-      ...input,
-      urgentLabel: input.urgentLabel.trim(),
-      projectTargets: [...byPath.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([path, responseTargetHours]) => ({ path, responseTargetHours }))
-    };
-  }
-  var CHANGE_LABEL = {
-    responseTargetMinutes: "Response target",
-    escalationBufferMinutes: "Escalation buffer",
-    dailyReminderCap: "Reminder cap",
-    sparringTicketLimit: "Sparring partner on at most",
-    sparringHintLines: "Suggest a sparring partner above",
-    openReviewLimit: "Open reviews per person, at most",
-    authorOpenMrLimit: "Open MRs awaiting review per author, at most",
-    digestTime: "Daily digest",
-    preWeekendCheckTime: "List before the weekend",
-    projectResponseTarget: "response target"
-  };
-  function valueWords(field, value) {
-    if (value === null) return field === "projectResponseTarget" ? "the team target" : "off";
-    if (field === "responseTargetMinutes" || field === "escalationBufferMinutes" || field === "projectResponseTarget") return duration(Number(value));
-    if (field === "dailyReminderCap") return `${value} a day`;
-    if (field === "sparringTicketLimit") return `${value} ${value === "1" ? "ticket" : "tickets"}`;
-    if (field === "sparringHintLines") return `${value} lines`;
-    return value;
-  }
-  function changeWords(change) {
-    const label = change.field === "projectResponseTarget" ? `${change.projectId ?? "A project"}: ${CHANGE_LABEL[change.field]}` : CHANGE_LABEL[change.field];
-    return `${label} ${valueWords(change.field, change.from)} \u2192 ${valueWords(change.field, change.to)}`;
-  }
-  function changesBetween(before, after2) {
-    const words = agreementChanges(agreementValues(before), agreementValues(after2)).map(changeWords);
-    if (before.urgentLabel !== after2.urgentLabel) words.push(`Urgent label "${before.urgentLabel}" \u2192 "${after2.urgentLabel}"`);
-    return words;
-  }
-  var HISTORY_COMMITS = 20;
-  async function agreementHistory(gitlab, space) {
-    const commits = await gitlab.fileCommits(space.path, "team.json", space.defaultBranch);
-    if (isFailure(commits)) return commits;
-    const versions = [];
-    for (const commit of commits.slice(0, HISTORY_COMMITS)) {
-      const file = await gitlab.file(space.path, "team.json", commit.id);
-      if (isFailure(file)) return file;
-      if (!file) continue;
-      const parsed = parseFile(teamSchema, file.content);
-      if (!parsed.ok || versions.some((v) => v.version === parsed.value.agreement.version)) continue;
-      versions.push(parsed.value.agreement);
-    }
-    versions.sort((a, b) => b.version - a.version);
-    return versions.map((v, i) => {
-      const older = versions[i + 1];
-      return { version: v.version, publishedAt: v.publishedAt, publishedBy: v.publishedBy, changes: older ? changesBetween(older, v) : [], first: !older && v.version === 1 };
-    });
-  }
-
   // extension-next/src/engine/evaluate.ts
   var mrKey = (projectPath2, iid) => `${projectPath2}!${iid}`;
   var EPOCH = "1970-01-01T00:00:00.000Z";
@@ -2116,6 +2176,16 @@
     const timeOff = (file?.timeOff ?? []).map((t) => ({ startsAt: t.from, endsAt: t.to }));
     if (file?.availability.state === "away") timeOff.push({ startsAt: EPOCH, endsAt: file.availability.until ?? "9999-12-31T00:00:00.000Z" });
     return { pattern, timeOff, teamHolidays: holidays, reviewWindows: [] };
+  }
+  var WEEKDAYS2 = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  function isOffToday(file, holidays, now) {
+    if (!file) return false;
+    if (file.availability.state === "away") return true;
+    if (file.timeOff.some((t) => t.from <= now && t.to > now)) return true;
+    const day = localDateOfInstant(now);
+    if (holidays.includes(day)) return true;
+    const weekday = WEEKDAYS2[(/* @__PURE__ */ new Date(`${day}T12:00:00Z`)).getUTCDay()];
+    return file.workingHours[weekday] === void 0;
   }
   function contextOf2(input) {
     const space = input.space;
@@ -2225,6 +2295,7 @@
     const today = localDateOfInstant(now);
     const weekAgo = new Date(Date.parse(now) - 7 * DAY).toISOString();
     const clock = createWorkingClock(ctx.hours);
+    const holidays = ctx.input.space?.team.value?.holidays ?? [];
     return ctx.members.filter((m) => ctx.input.space?.members.some((x) => x.username === m.id && isDeveloper(x))).map((m) => {
       const file = ctx.files.get(m.id) ?? null;
       let openReviews = 0;
@@ -2242,6 +2313,7 @@
       }
       const hours = ctx.hours(m.id);
       const current = hours.timeOff.find((t) => t.startsAt <= now && t.endsAt > now);
+      const off = isOffToday(file, holidays, now);
       const next = hours.timeOff.filter((t) => t.startsAt > now).sort((a, b) => a.startsAt < b.startsAt ? -1 : 1)[0];
       return {
         member: m.id,
@@ -2254,7 +2326,7 @@
         assignedLastFiveWorkingDays: assignedWeek,
         lastAssignedAt,
         workingMinutesBeforeNextTimeOff: next ? clock.workingMinutesBetween(m.id, now, next.startsAt) : Number.POSITIVE_INFINITY,
-        offUntil: current ? current.endsAt : null,
+        offUntil: off ? current?.endsAt ?? clock.nextDeliveryMoment(m.id, now, true) : null,
         workingNow: clock.isWorkingAt(m.id, now)
       };
     });
@@ -2334,7 +2406,7 @@
         actions.push("open");
       } else if (ctx.team && amDeveloper && result.state === "needs_reviewer") {
         actions.push("take");
-      } else if (ctx.team && amDeveloper && result.state === "waiting_for_review" && clock2.kind === "late" && !standing && !onMe) {
+      } else if (ctx.team && amDeveloper && result.state === "waiting_for_review" && clock2.kind === "late" && !standing && !onMe && !isReviewer) {
         actions.push("take");
       }
       const dismissal = input.dismissed?.[key];
@@ -2361,6 +2433,7 @@
         state: result.state,
         holders: holders.map((p) => personView(ctx, p)),
         holderKind: result.holder.kind,
+        answeredBy: result.answeredBy.map((p) => personView(ctx, p)),
         role,
         onMe,
         clock: clock2,
@@ -2400,8 +2473,10 @@
       waiting: shown.filter((v) => v.onMe && v.role === "reviewer" && v.state === "waiting_for_review" && !v.snoozedUntil).sort(byClock),
       mine: shown.filter((v) => v.role === "author").sort((a, b) => Number(b.onMe || b.state === "needs_reviewer") - Number(a.onMe || a.state === "needs_reviewer") || byClock(a, b)),
       needsReviewer: shown.filter((v) => v.state === "needs_reviewer" && v.role !== "author" && !snoozed.includes(v)).sort(byClock),
-      // An MR without a reviewer is in "Needs reviewer", not in both lists.
-      team: shown.filter((v) => v.role === "other" && v.state !== "needs_reviewer").sort(byClock),
+      // An MR without a reviewer is in "Needs reviewer", not in both lists. An MR the member reviews and does
+      // not hold (they asked for changes, or approved while another approval is awaited) is not their move:
+      // it is listed here, so it is counted once and can be found (UC-34).
+      team: shown.filter((v) => v.state !== "needs_reviewer" && (v.role === "other" || v.role === "reviewer" && !v.onMe && v.author.username !== me)).sort(byClock),
       dismissed: views.filter((v) => v.dismissedAt).sort((a, b) => (a.dismissedAt ?? "") > (b.dismissedAt ?? "") ? -1 : 1),
       snoozed,
       returnedKeys,
@@ -2648,8 +2723,10 @@
         return v.suggestion ? { event: "No reviewer yet", tail: `${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: "set_reviewer" }, { label: "Choose", does: "choose" }] } : { event: "No reviewer yet", buttons: open };
       case "reassign_offer":
         return v.suggestion ? { event: `${holder} has not answered in ${duration(v.heldMinutes)}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: "reassign" }, { label: "Choose someone", does: "choose" }] } : { event: `${holder} has not answered yet`, buttons: open };
-      case "changes_requested":
-        return { event: `${holder} asked for changes`, buttons: open };
+      case "changes_requested": {
+        const asked = v.answeredBy[0];
+        return { event: `${asked ? firstName(asked.name) : "A reviewer"} asked for changes`, buttons: open };
+      }
       case "approved":
         return { event: "Approved", buttons: open };
       case "author_idle":
@@ -2756,6 +2833,10 @@
     const minutes2 = parseLocalTime(time) ?? 0;
     return new Date(localToUtcMs(BALTO_ZONE, localDateOf(BALTO_ZONE, Date.parse(now)), minutes2)).toISOString();
   }
+  function shownToday(log, now) {
+    const today = localDateOfInstant(now);
+    return Object.values(log.done).filter((d) => d.outcome === "shown" && localDateOfInstant(d.at) === today).length;
+  }
   async function dispatch(deps2) {
     let stored = await load(deps2.chrome);
     if (!isReady(stored)) return;
@@ -2775,11 +2856,7 @@
         delete log.onScreen[mr];
       }
     }
-    const permission = await deps2.chrome.notifications.getPermissionLevel();
-    if (!stored.settings.notifications || permission !== "granted") {
-      await save(deps2.chrome, { log });
-      return;
-    }
+    const desktop = stored.settings.notifications && await deps2.chrome.notifications.getPermissionLevel() === "granted";
     const me = stored.settings.me?.username ?? "";
     const hours = hoursOfFile(myFileOf(stored), stored.cache.space?.team.value?.holidays ?? []);
     const clock = createWorkingClock(() => hours);
@@ -2788,7 +2865,6 @@
     const values = valuesOf(stored);
     const prefs = stored.settings.prefs;
     const today = localDateOfInstant(now);
-    const shownToday = Object.values(log.done).filter((d) => d.outcome === "shown" && localDateOfInstant(d.at) === today).length;
     const unreachable = stored.cache.unreachableSince !== null;
     const due = board.planned.filter((p) => p.dueAt <= now && !log.done[p.key]);
     const latest = /* @__PURE__ */ new Map();
@@ -2800,39 +2876,43 @@
       const before = latest.get(p.mr);
       if (!before || before.dueAt <= p.dueAt) latest.set(p.mr, p);
     }
-    let count = shownToday;
+    let count = shownToday(log, now);
     for (const p of latest.values()) {
       if (!working || unreachable) continue;
       if (inSession && !p.urgent) continue;
       if (log.snoozes[p.mr] && log.snoozes[p.mr] > now) continue;
-      if (!p.urgent && count >= values.dailyReminderCap) {
-        for (const d of due.filter((x) => x.mr === p.mr)) log.done[d.key] = { at: now, outcome: "held_cap" };
-        continue;
-      }
       const cached = stored.cache.mrs[p.mr];
       if (!cached || Date.parse(now) - Date.parse(cached.readAt) > FRESH_MS) {
         const [projectPath2, iid] = [p.mr.slice(0, p.mr.lastIndexOf("!")), Number(p.mr.slice(p.mr.lastIndexOf("!") + 1))];
         await save(deps2.chrome, { log });
-        await readOne(deps2, projectPath2, iid);
+        const read = await readOne(deps2, projectPath2, iid);
         stored = await load(deps2.chrome);
         board = boardOf(stored, now);
         if (!board.planned.some((x) => x.key === p.key)) {
           log.done[p.key] = { at: now, outcome: "stale" };
           continue;
         }
+        if (!read) continue;
       }
       const view = findView(board, p.mr);
       const note = view ? noteFor(p.step, view, now) : null;
-      const on = wanted(prefs, p.step);
-      for (const d of due.filter((x) => x.mr === p.mr)) log.done[d.key] = { at: now, outcome: on ? "shown" : "off" };
-      if (!view || !note) continue;
-      if (!on) {
+      const settle = (outcome) => {
+        for (const d of due.filter((x) => x.mr === p.mr)) log.done[d.key] = { at: now, outcome: d.key === p.key ? outcome : "earlier" };
+      };
+      if (!view || !note) {
+        settle("stale");
+        continue;
+      }
+      const on = desktop && wanted(prefs, p.step);
+      const overCap = !p.urgent && count >= values.dailyReminderCap;
+      if (!on || overCap) {
+        settle(on ? "held_cap" : "off");
         log = inboxed(log, note, now);
         continue;
       }
       const failure = await show(deps2, note, prefs);
-      if (failure) for (const d of due.filter((x) => x.mr === p.mr)) log.done[d.key] = { at: now, outcome: "failed" };
-      else log.onScreen[p.mr] = { step: p.step, at: now };
+      settle(failure ? "failed" : p.urgent ? "urgent" : "shown");
+      if (!failure) log.onScreen[p.mr] = { step: p.step, at: now };
       log = shownOrFailed(inboxed(log, note, now), failure, now);
       if (!p.urgent && !failure) count += 1;
     }
@@ -2842,7 +2922,7 @@
       const oldest = Math.max(...board.waiting.map((v) => v.clock.kind === "late" ? values.responseTargetMinutes + v.clock.minutes : v.clock.kind === "left" ? values.responseTargetMinutes - v.clock.minutes : 0));
       const n = board.waiting.length;
       const note = { id: `${NOTE_PREFIX}digest`, mr: null, title: `${n === 1 ? "1 review waits" : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}`, context: "Balto \xB7 today", buttons: [{ label: "Open the queue", does: "queue" }], urgent: false, kind: "digest", event: `${n === 1 ? "1 review waits" : `${n} reviews wait`} on you, the oldest for ${duration(oldest)}` };
-      if (prefs.digest) {
+      if (desktop && prefs.digest) {
         const failure = await show(deps2, note, prefs);
         if (!failure) log.onScreen.digest = { step: "digest", at: now };
         log = shownOrFailed(log, failure, now);
@@ -2853,7 +2933,7 @@
     if (working && log.weekendDay !== today && bernTime(now) >= values.preWeekendCheckTime && waitingOver.length > 0 && lastWorkingDay(stored, now)) {
       const n = waitingOver.length;
       const note = { id: `${NOTE_PREFIX}weekend`, mr: null, title: `${n === 1 ? "1 MR would" : `${n} MRs would`} wait over the weekend`, context: waitingOver.slice(0, 3).map((v) => `!${v.iid}`).join(" \xB7 "), buttons: [{ label: "Open the queue", does: "queue" }], urgent: false, kind: "weekend", event: `${n === 1 ? "1 MR would" : `${n} MRs would`} wait over the weekend` };
-      if (prefs.weekend) {
+      if (desktop && prefs.weekend) {
         const failure = await show(deps2, note, prefs);
         if (!failure) log.onScreen.weekend = { step: "weekend", at: now };
         log = shownOrFailed(log, failure, now);
@@ -2863,6 +2943,11 @@
     const horizon = new Date(Date.parse(now) - INBOX_DAYS * 24 * 36e5).toISOString();
     log.done = Object.fromEntries(Object.entries(log.done).filter(([, d]) => d.at >= horizon));
     await save(deps2.chrome, { log });
+  }
+  async function withdrawAll(deps2) {
+    const { log } = await load(deps2.chrome);
+    for (const key of Object.keys(log.onScreen)) await deps2.chrome.notifications.clear(`${NOTE_PREFIX}${key}`);
+    await save(deps2.chrome, { log: { ...log, onScreen: {} } });
   }
   async function noteButtons(deps2, id) {
     const stored = await load(deps2.chrome);
@@ -2880,80 +2965,20 @@
     const failure = await show(deps2, { id: `${NOTE_PREFIX}test`, mr: null, title: "Balto can remind you here", context: "This is a test. Nothing is waiting.", buttons: [], urgent: false, kind: "test", event: "Balto can remind you here" }, settings.prefs);
     return { permission, failure };
   }
-  function deliveryStatus(stored, now, permission) {
+  function deliveryStatus(stored, now, permission, host = "chrome") {
+    const desktop = host === "chrome";
     const cap = valuesOf(stored).dailyReminderCap;
-    const today = localDateOfInstant(now);
-    const shownToday = Object.values(stored.log.done).filter((d) => d.outcome === "shown" && localDateOfInstant(d.at) === today).length;
-    const base = { shownToday, cap, lastFailure: stored.log.lastFailure };
-    if (!stored.settings.notifications) return { ...base, going: false, words: "Off: you turned reminders on the desktop off." };
+    const shown = shownToday(stored.log, now);
+    const base = { shownToday: shown, cap, lastFailure: stored.log.lastFailure };
+    if (!stored.settings.notifications) return { ...base, going: false, words: desktop ? "Off: you turned reminders on the desktop off." : "Off: you turned the reminders off." };
     if (permission !== "granted") return { ...base, going: false, words: "Blocked: Chrome does not let Balto show notifications." };
     if (stored.cache.unreachableSince) return { ...base, going: false, words: "Held: GitLab cannot be reached, so Balto cannot check that a reminder is still true." };
     const me = stored.settings.me?.username ?? "";
     const clock = createWorkingClock(() => hoursOfFile(myFileOf(stored), stored.cache.space?.team.value?.holidays ?? []));
     if (!clock.isWorkingAt(me, now)) return { ...base, going: false, words: `Held until ${dayAndTime(clock.nextDeliveryMoment(me, now, true))}: outside your working hours, on time off or away. Even urgent ones wait.` };
     if (stored.log.session && stored.log.session.until > now) return { ...base, going: false, words: `Held until ${timeOfDay(stored.log.session.until)}: you are in a review session. Urgent ones still come.` };
-    if (shownToday >= cap) return { ...base, going: false, words: `Today's ${cap} reminders are used. Urgent ones still come.` };
-    return { ...base, going: true, words: `Reminders reach your desktop now: ${shownToday} of ${cap} today.` };
-  }
-
-  // extension-next/src/engine/http.ts
-  function answerOf(status, headers, body) {
-    return { status, header: (name) => headers[name.toLowerCase()] ?? null, json: async () => body };
-  }
-  async function fromResponse(response) {
-    const headers = {};
-    response.headers.forEach((value, key) => {
-      headers[key.toLowerCase()] = value;
-    });
-    let body = null;
-    try {
-      body = await response.json();
-    } catch {
-      body = null;
-    }
-    return answerOf(response.status, headers, body);
-  }
-  function createHttp(options) {
-    const { chrome: chrome2, base, token } = options;
-    const headers = (json) => ({ Accept: "application/json", ...json ? { "Content-Type": "application/json" } : {}, ...token ? { "PRIVATE-TOKEN": token } : {} });
-    return {
-      async get(path) {
-        const response = await options.fetch(`${base}${path}`, { credentials: token ? "omit" : "include", headers: headers(false), cache: "no-store" });
-        return fromResponse(response);
-      },
-      async send(method, path, body) {
-        if (token) {
-          const response = await options.fetch(`${base}${path}`, { method, credentials: "omit", headers: headers(true), body: JSON.stringify(body) });
-          return fromResponse(response);
-        }
-        const request = { type: "balto:gitlab-write", method, path, body };
-        const through = async (tabId) => {
-          try {
-            const answer = await chrome2.tabs.sendMessage(tabId, request);
-            if (answer && "status" in answer) return answerOf(answer.status, answer.headers, answer.body);
-            if (answer && "error" in answer) throw { kind: "not_allowed", detail: answer.error };
-          } catch (error) {
-            if (typeof error === "object" && error !== null && "kind" in error) throw error;
-          }
-          return null;
-        };
-        for (const tab of await chrome2.tabs.query({ url: `${base}/*` })) {
-          const answer = tab.id === void 0 ? null : await through(tab.id);
-          if (answer) return answer;
-        }
-        const opened = await chrome2.tabs.create({ url: `${base}/`, active: false });
-        try {
-          for (let i = 0; i < 40 && opened.id !== void 0; i += 1) {
-            await new Promise((resolve) => setTimeout(resolve, 250));
-            const answer = await through(opened.id);
-            if (answer) return answer;
-          }
-        } finally {
-          if (opened.id !== void 0) await chrome2.tabs.remove?.(opened.id).catch(() => void 0);
-        }
-        throw { kind: "needs_gitlab_tab" };
-      }
-    };
+    if (shown >= cap) return { ...base, going: false, words: `Today's ${cap} reminders are used. Urgent ones still come.` };
+    return { ...base, going: true, words: desktop ? `Reminders reach your desktop now: ${shown} of ${cap} today.` : `Reminders reach you now: ${shown} of ${cap} today.` };
   }
 
   // extension-next/src/engine/choices.ts
@@ -3049,16 +3074,6 @@ ${up.view.targetBranch}`);
     if (!settings.mode) return "team";
     return "ready";
   }
-  var WEEKDAYS2 = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-  function isOffToday(file, holidays, now) {
-    if (!file) return false;
-    if (file.availability.state === "away") return true;
-    if (file.timeOff.some((t) => t.from <= now && t.to > now)) return true;
-    const day = localDateOfInstant(now);
-    if (holidays.includes(day)) return true;
-    const weekday = WEEKDAYS2[(/* @__PURE__ */ new Date(`${day}T12:00:00Z`)).getUTCDay()];
-    return file.workingHours[weekday] === void 0;
-  }
   function authorLimitOf(stored, board) {
     const limit = valuesOf(stored).authorOpenMrLimit;
     if (limit === null || stored.settings.mode !== "team") return null;
@@ -3102,6 +3117,7 @@ ${up.view.targetBranch}`);
     }
     return {
       now,
+      host: deps2.host ?? "chrome",
       setup: allowed ? setupOf(s2) : "address",
       base: s2.settings.base,
       me: s2.settings.me,
@@ -3117,7 +3133,8 @@ ${up.view.targetBranch}`);
       links: s2.settings.base ? homeLinks(s2.settings.base, s2.settings.mode === "team" ? s2.settings.space?.path ?? null : null) : null,
       archivedProjects: s2.settings.mode === "team" ? (s2.cache.space?.team.value?.projects ?? []).map((p) => p.path).filter((path) => s2.cache.archived[path]?.archived === true) : [],
       iconOpens: s2.settings.iconOpens,
-      tree: treeOf([...board.waiting, ...board.mine, ...board.needsReviewer, ...board.team, ...board.snoozed], jiraBaseOf(s2)),
+      // The member's own MRs only: what others wrote is on Home, where it is a decision or a number.
+      tree: treeOf(board.mine, jiraBaseOf(s2)),
       queue: queueOf(board),
       jira: { url: jiraBaseOf(s2), own: s2.settings.jiraUrl !== null },
       offUntil: board.offUntil,
@@ -3131,7 +3148,7 @@ ${up.view.targetBranch}`);
       teamFile: s2.settings.mode === "team" ? s2.cache.space?.team.value ?? null : null,
       inbox: inboxOf(s2.log, board),
       unread: s2.log.inbox.filter((e) => !e.read).length,
-      notifications: { enabled: s2.settings.notifications, permission, prefs: s2.settings.prefs, status: deliveryStatus(s2, now, permission) },
+      notifications: { enabled: s2.settings.notifications, permission, prefs: s2.settings.prefs, status: deliveryStatus(s2, now, permission, deps2.host) },
       alert: board.alert,
       theme: s2.settings.theme,
       own: s2.settings.own ?? DEFAULT_OWN,
@@ -3347,7 +3364,12 @@ ${up.view.targetBranch}`);
           break;
         }
         const changed = stored.settings.me && stored.settings.me.username !== me.username;
-        await save(deps2.chrome, { settings: { ...stored.settings, me, ...changed ? { mode: null, space: null } : {} }, cache: changed ? { ...stored.cache, mrs: {}, mine: [], team: [], failure: null } : { ...stored.cache, failure: null } });
+        if (changed) await withdrawAll(deps2);
+        await save(deps2.chrome, {
+          settings: { ...stored.settings, me, ...changed ? { mode: null, space: null } : {} },
+          cache: changed ? { ...stored.cache, mrs: {}, mine: [], team: [], failure: null } : { ...stored.cache, failure: null },
+          ...changed ? { log: EMPTY_LOG, local: null } : {}
+        });
         const found = await gitlab.spaces();
         spaces = isFailure(found) ? [] : found;
         break;
@@ -3544,6 +3566,26 @@ ${up.view.targetBranch}`);
     return error ? { ok: false, error, snapshot } : { ok: true, snapshot, ...data !== void 0 ? { data } : {} };
   }
 
+  // extension-next/src/engine/note_click.ts
+  async function noteClicked(deps2, surface2, id, button) {
+    if (!id.startsWith(NOTE_PREFIX)) return;
+    const { mr, buttons } = await noteButtons(deps2, id);
+    const does = button === null ? null : buttons[button];
+    await deps2.chrome.notifications.clear(id);
+    if (!mr || does === "queue") return surface2.openHome();
+    if (does === "wait") return;
+    const stored = await load(deps2.chrome);
+    const url = stored.cache.mrs[mr]?.observation.webUrl;
+    if (does === "set_reviewer" || does === "reassign") {
+      const username = boardOf(stored, deps2.now()).mine.find((v) => v.key === mr)?.suggestion?.username;
+      if (username && (await handle(deps2, { type: "act", act: does, key: mr, username })).ok) return;
+    }
+    const sheet = does === "commit" ? "commit" : does === "cant_review" ? "cant" : does === "choose" ? "someone" : null;
+    await deps2.chrome.storage.local.set({ focus: { key: mr, sheet } });
+    const where = url ? await surface2.openMr(url, sheet !== null) : void 0;
+    if ((sheet || button === null) && where !== void 0) await surface2.openPanel(where);
+  }
+
   // extension-next/src/engine/index.ts
   var api = chrome;
   var pulseTimer;
@@ -3632,48 +3674,12 @@ ${up.view.targetBranch}`);
     void serial(() => handle(deps, message)).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   });
-  chrome.notifications.onClicked.addListener((id) => {
-    if (!id.startsWith(NOTE_PREFIX)) return;
-    void serial(async () => {
-      const { mr } = await noteButtons(deps, id);
-      await chrome.notifications.clear(id);
-      if (!mr) {
-        await chrome.tabs.create({ url: chrome.runtime.getURL("ui/app.html?view=full#home") });
-        return;
-      }
-      await api.storage.local.set({ focus: { key: mr, sheet: null } });
-      const stored = await load(api);
-      const url = stored.cache.mrs[mr]?.observation.webUrl;
-      const windowId = url ? await openMr(url) : void 0;
-      if (windowId !== void 0) await chrome.sidePanel.open({ windowId }).catch(() => void 0);
-    });
-  });
-  chrome.notifications.onButtonClicked.addListener((id, index) => {
-    if (!id.startsWith(NOTE_PREFIX)) return;
-    void serial(async () => {
-      const { mr, buttons } = await noteButtons(deps, id);
-      const does = buttons[index];
-      await chrome.notifications.clear(id);
-      if (does === "queue" || !mr) {
-        await chrome.tabs.create({ url: chrome.runtime.getURL("ui/app.html?view=full#home") });
-        return;
-      }
-      const stored = await load(api);
-      const url = stored.cache.mrs[mr]?.observation.webUrl;
-      if (does === "wait") return;
-      if (does === "set_reviewer" || does === "reassign") {
-        const view = [...boardOf(stored, deps.now()).mine].find((v) => v.key === mr);
-        const username = view?.suggestion?.username;
-        if (username) {
-          const answer = await handle(deps, { type: "act", act: does, key: mr, username });
-          if (answer.ok) return;
-        }
-      }
-      const sheet = does === "commit" ? "commit" : does === "cant_review" ? "cant" : does === "choose" ? "someone" : null;
-      await api.storage.local.set({ focus: { key: mr, sheet } });
-      const windowId = url ? await openMr(url) : void 0;
-      if (sheet && windowId !== void 0) await chrome.sidePanel.open({ windowId }).catch(() => void 0);
-    });
-  });
+  var surface = {
+    openMr,
+    openPanel: async (windowId) => void (windowId !== void 0 && await chrome.sidePanel.open({ windowId }).catch(() => void 0)),
+    openHome: async () => void await chrome.tabs.create({ url: chrome.runtime.getURL("ui/app.html?view=full#home") })
+  };
+  chrome.notifications.onClicked.addListener((id) => void serial(() => noteClicked(deps, surface, id, null)));
+  chrome.notifications.onButtonClicked.addListener((id, index) => void serial(() => noteClicked(deps, surface, id, index)));
   void start();
 })();

@@ -13,6 +13,10 @@
     return root2 !== null && tabUrl !== void 0 && mrRootOf(tabUrl) === root2;
   }
 
+  // extension-next/src/engine/tree.ts
+  var STAGE_OF = { draft: "draft", automated_checks: "checks", needs_reviewer: "review", waiting_for_review: "review", with_author: "author", ready_to_merge: "ready" };
+  var stageOf = (view) => view.draft ? "draft" : STAGE_OF[view.state] ?? null;
+
   // extension-next/src/words.ts
   var ZONE = "Europe/Zurich";
   function duration(minutes) {
@@ -242,7 +246,8 @@
     for (const el of root2.querySelectorAll("[data-scroll]")) scrolls.set(el.dataset.scroll ?? "", el.scrollTop);
     const active = root2.ownerDocument.activeElement;
     const fid = active instanceof HTMLElement && root2.contains(active) ? active.dataset.fid ?? null : null;
-    const caret = active instanceof HTMLInputElement && fid ? [active.selectionStart, active.selectionEnd] : null;
+    const isField = (el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    const caret = isField(active) && fid ? [active.selectionStart, active.selectionEnd] : null;
     root2.replaceChildren(...children.filter((c) => c !== null));
     for (const el of root2.querySelectorAll("[data-scroll]")) {
       const top = scrolls.get(el.dataset.scroll ?? "");
@@ -252,7 +257,7 @@
     const next = Array.from(root2.querySelectorAll("[data-fid]")).find((el) => el.dataset.fid === fid);
     if (!next) return;
     next.focus({ preventScroll: true });
-    if (caret && next instanceof HTMLInputElement) {
+    if (caret && isField(next)) {
       try {
         next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
       } catch {
@@ -338,11 +343,19 @@
     Array.from(root2.querySelectorAll("[data-menu]")).find((m) => m.dataset.menu === id)?.querySelector('[role="menuitem"]')?.focus();
   }
 
+  // extension-next/src/ui/host.ts
+  var WORDS = {
+    chrome: { app: "Chrome", here: "this browser" },
+    vscode: { app: "VS Code", here: "this VS Code" }
+  };
+  var appName = (s) => WORDS[s.host].app;
+  var here = (s) => WORDS[s.host].here;
+  var keptHere = (s) => `Kept in ${here(s)}`;
+  var savedHere = (s) => `Saved in ${here(s)}`;
+  var inVsCode = (s) => s.host === "vscode";
+
   // extension-next/src/ui/transport.ts
-  async function send(message) {
-    return await chrome.runtime.sendMessage(message);
-  }
-  async function openInGitLab(url) {
+  async function openTab(url) {
     const root2 = mrRootOf(url);
     const target = url.split("#")[0] ?? url;
     const tabs = await chrome.tabs.query({ url: `${root2 ?? target}*` }).catch(() => []);
@@ -355,16 +368,58 @@
     }
     await chrome.tabs.create({ url });
   }
-  async function openFullView(screen2 = "home") {
-    const url = chrome.runtime.getURL(`ui/app.html?view=full#${screen2}`);
-    const existing = await chrome.tabs.query({ url: chrome.runtime.getURL("ui/app.html*") }).catch(() => []);
-    const tab = existing.find((t) => t.url?.includes("view=full"));
-    if (tab?.id !== void 0) {
-      await chrome.tabs.update(tab.id, { active: true, url });
-      return;
-    }
-    await chrome.tabs.create({ url });
-  }
+  var chromeHost = {
+    send: async (message) => await chrome.runtime.sendMessage(message),
+    openInGitLab: openTab,
+    async openFullView(screen2 = "home") {
+      const url = chrome.runtime.getURL(`ui/app.html?view=full#${screen2}`);
+      const existing = await chrome.tabs.query({ url: chrome.runtime.getURL("ui/app.html*") }).catch(() => []);
+      const tab = existing.find((t) => t.url?.includes("view=full"));
+      if (tab?.id !== void 0) {
+        await chrome.tabs.update(tab.id, { active: true, url });
+        return;
+      }
+      await chrome.tabs.create({ url });
+    },
+    async openSidePanel() {
+      try {
+        const win = await chrome.windows.getCurrent();
+        if (win.id === void 0) return false;
+        await chrome.sidePanel.open({ windowId: win.id });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    start: () => ({ view: new URLSearchParams(location.search).get("view") === "full" ? "full" : "panel", route: location.hash.slice(1) || "home" }),
+    routeChanged: (route) => history.replaceState(null, "", `#${route}`),
+    onChanged: (listener) => chrome.storage.onChanged.addListener(listener),
+    async activeMrUrl() {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+      return tab?.url ?? null;
+    },
+    onActiveMr(listener) {
+      chrome.tabs.onActivated.addListener(listener);
+      chrome.tabs.onUpdated.addListener((_id, change) => {
+        if (change.url || change.status === "complete") listener();
+      });
+    },
+    onGo: () => void 0,
+    copy: (text) => navigator.clipboard.writeText(text),
+    confirm: async (question) => confirm(question)
+  };
+  var host = chromeHost;
+  var send = (message) => host.send(message);
+  var openInGitLab = (url) => host.openInGitLab(url);
+  var openFullView = (screen2 = "home") => host.openFullView(screen2);
+  var viewStart = () => host.start();
+  var routeChanged = (route) => host.routeChanged(route);
+  var onChanged = (listener) => host.onChanged(listener);
+  var activeMrUrl = () => host.activeMrUrl();
+  var onActiveMr = (listener) => host.onActiveMr(listener);
+  var onGo = (listener) => host.onGo(listener);
+  var copyText = (text) => host.copy(text);
+  var confirmIt = (question) => host.confirm(question);
 
   // extension-next/src/ui/app/agreement.ts
   var EMPTY_AGREEMENT_FORM = { draft: null, base: null, touched: false, check: null, confirm: false, history: null };
@@ -480,7 +535,7 @@
       refusal ? h("p", { class: "banner late", role: "alert" }, refusal.message) : null,
       h("div", { class: "stack", style: "gap:8px;margin-top:12px" }, h("button", { class: "btn primary", disabled: blocked, onclick: () => a.agreementConfirm(true) }, `Publish version ${(t?.version ?? 0) + 1}\u2026`), form.touched ? h("button", { class: "btn", onclick: a.agreementDiscard }, "Discard the draft") : null),
       h("p", { class: "small muted", style: "margin-top:10px" }, "The draft stays in this window until you publish it. Only you see it."),
-      h("p", { class: "small muted", style: "margin-top:6px" }, "The preview against the last 30 days needs the history of finished reviews. This browser does not read it yet.")
+      h("p", { class: "small muted", style: "margin-top:6px" }, `The preview against the last 30 days needs the history of finished reviews. Balto in ${appName(s)} does not read it yet.`)
     );
   }
   function confirmSheet(s, ui2, a) {
@@ -563,13 +618,13 @@
     const save = () => {
       const value = (id) => panel.querySelector(`#own-${id}`).value;
       const own = { responseTargetHours: Number(value("responseTargetHours")), escalationBufferHours: Number(value("escalationBufferHours")), reminderCapPerDay: Number(value("reminderCapPerDay")), digestTime: value("digestTime"), preWeekendTime: value("preWeekendTime"), urgentLabel: value("urgentLabel") };
-      a.act({ type: "settings", own }, "Kept in this browser");
+      a.act({ type: "settings", own }, keptHere(s));
     };
     return h(
       "div",
       { class: "stack" },
       h("h2", {}, "My way of working"),
-      h("p", { class: "muted" }, "Only my merge requests: these values are kept in this browser. When you join a team, its working agreement replaces them."),
+      h("p", { class: "muted" }, `Only my merge requests: these values are kept in ${here(s)}. When you join a team, its working agreement replaces them.`),
       panel,
       h("div", { class: "btnrow" }, h("button", { class: "btn primary", style: "flex:none", disabled: ui2.busy !== null, onclick: save }, "Save"), h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "settings", own: null }, "Back to the defaults") }, "Use the defaults")),
       h("p", { class: "small muted" }, "Your working hours, time off and availability are under Days."),
@@ -594,10 +649,6 @@
       confirmSheet(s, ui2, a)
     );
   }
-
-  // extension-next/src/engine/tree.ts
-  var STAGE_OF = { draft: "draft", automated_checks: "checks", needs_reviewer: "review", waiting_for_review: "review", with_author: "author", ready_to_merge: "ready" };
-  var stageOf = (view) => view.draft ? "draft" : STAGE_OF[view.state] ?? null;
 
   // extension-next/src/engine/queue.ts
   var PRESSING = ["none", "ok", "soon", "late"];
@@ -726,7 +777,7 @@
     const title = gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `${id}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title);
     const pipeline = v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab", "data-fid": `${id}:pipe` }, a.open, icon("cross", { size: 12 }), "Pipeline") : v.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, icon("check", { size: 12, label: "Pipeline passed" })) : null;
     const foot = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
-    foot.push(agentTag(v), pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
+    foot.push(agentTag(v), pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, ctx.onTabWords ?? "open in this tab") : null);
     const bar = h(
       "span",
       { class: "rowbar" },
@@ -774,7 +825,7 @@
   // extension-next/src/ui/app/home.ts
   var FILTER_FROM = 7;
   function rowContext(s, ui2) {
-    return { me: s.me?.username ?? "", now: s.now, team: s.mode === "team", busy: ui2.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: ui2.openKey, menu: ui2.menu, onTabKey: ui2.view === "panel" ? ui2.onTabKey : null };
+    return { me: s.me?.username ?? "", now: s.now, team: s.mode === "team", busy: ui2.busy !== null, snoozeUntil: s.commitChoices[s.commitChoices.length - 1]?.by ?? null, openKey: ui2.openKey, menu: ui2.menu, onTabKey: ui2.view === "panel" ? ui2.onTabKey : null, ...inVsCode(s) ? { onTabWords: "your branch" } : {} };
   }
   function matches(v, filter) {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
@@ -788,6 +839,7 @@
   var CAP = 7;
   var SCOPE = { waiting: "needs", mine: "mine", team: "team" };
   var SCOPE_WORDS = { waiting: "Needs me", mine: "Mine", team: "Team" };
+  var scopeWords = (s, tab) => tab === "team" && s.mode !== "team" ? "Open MRs" : SCOPE_WORDS[tab];
   function scopeViews(s, tab) {
     if (tab === "waiting") return s.queue.decisions;
     if (tab === "mine") return s.mine;
@@ -842,8 +894,7 @@
   function elsewhere(s, a) {
     const parts = s.queue.elsewhere.filter((step) => step.count > 0);
     if (parts.length === 0) return null;
-    const scope = s.mode === "team" ? "team" : "mine";
-    return h("section", { class: "elsewhere", "aria-label": "Not your move" }, h("h3", {}, "Not your move"), h("div", { class: "pillrow" }, ...parts.map((step) => h("button", { type: "button", class: "pillx neutral pick", "data-fid": `else-${step.stage}`, title: `List them: ${STAGE_WORDS[step.stage]}`, onclick: () => a.stage(step.stage, scope) }, ELSEWHERE[step.stage](step.count)))));
+    return h("section", { class: "elsewhere", "aria-label": "Not your move" }, h("h3", {}, "Not your move"), h("div", { class: "pillrow" }, ...parts.map((step) => h("button", { type: "button", class: "pillx neutral pick", "data-fid": `else-${step.stage}`, title: `List them: ${STAGE_WORDS[step.stage]}`, onclick: () => a.stage(step.stage, "team") }, ELSEWHERE[step.stage](step.count)))));
   }
   function decisions(s, ui2, a) {
     const all = s.queue.decisions;
@@ -927,15 +978,15 @@
     if (s.authorLimit) append(root2, h("p", { class: "banner", role: "status" }, h("b", {}, "Review before requesting more. "), `${s.authorLimit.open} of your MRs wait for review; your team agreed on at most ${s.authorLimit.limit}. `, ui2.view === "panel" ? h("button", { class: "link", onclick: () => a.tab("waiting") }, "See what waits on you") : null));
     const all = [...s.waiting, ...s.mine, ...s.needsReviewer, ...s.team, ...s.snoozed, ...s.dismissed];
     const onTab = ui2.onTabKey ? all.find((v) => v.key === ui2.onTabKey) : void 0;
-    if (onTab && ui2.view === "panel" && ui2.openKey !== onTab.key) append(root2, h("p", { class: "banner" }, `You are on !${onTab.iid} \xB7 `, h("button", { class: "link", "data-fid": "ontab", onclick: () => a.show(onTab.key) }, "Show it")));
+    if (onTab && ui2.view === "panel" && ui2.openKey !== onTab.key) append(root2, h("p", { class: "banner" }, inVsCode(s) ? `Your branch is !${onTab.iid} \xB7 ` : `You are on !${onTab.iid} \xB7 `, h("button", { class: "link", "data-fid": "ontab", onclick: () => a.show(onTab.key) }, "Show it")));
     const needs = s.needsReviewer;
     const tabs = [["waiting", s.queue.decisions.length], ["mine", s.mine.length]];
     if (s.mode === "team") tabs.push(["team", s.waiting.length + s.mine.length + needs.length + s.team.length]);
-    const tab = tabs.some(([k]) => k === ui2.tab) ? ui2.tab : "waiting";
+    const tab = tabs.some(([k]) => k === ui2.tab) || ui2.tab === "team" && ui2.stage !== null ? ui2.tab : "waiting";
     const steps = s.queue.stages[SCOPE[tab]];
     append(
       root2,
-      lifeView(steps, `${SCOPE_WORDS[tab]}: ${whereWords(steps)}`, { counts: true, ticks: false, selected: ui2.stage, pick: (stage) => a.stage(ui2.stage === stage ? null : stage) }),
+      lifeView(steps, `${scopeWords(s, tab)}: ${whereWords(steps)}`, { counts: true, ticks: false, selected: ui2.stage, pick: (stage) => a.stage(ui2.stage === stage ? null : stage) }),
       h("div", { class: "seg", role: "tablist" }, ...tabs.map(([k, n]) => h("button", { role: "tab", "aria-selected": String(tab === k), "data-fid": `tab-${k}`, onclick: () => a.tab(k) }, `${SCOPE_WORDS[k]} ${n}`))),
       filterField(s, ui2, a)
     );
@@ -943,7 +994,7 @@
       const stage = ui2.stage;
       const views2 = scopeViews(s, tab).filter((v) => stageOf(v) === stage);
       const name = STAGE_WORDS[stage];
-      append(root2, h("div", { class: "sect" }, h("h2", {}, `${name} \xB7 ${SCOPE_WORDS[tab]}`), h("span", { class: "count" }, String(views2.length)), h("button", { class: "link small", "data-fid": "stage-all", onclick: () => a.stage(null) }, "All stages")), ...list(s, ui2, a, name, views2, `No MR is in "${name}" here.`, { pills: true }));
+      append(root2, h("div", { class: "sect" }, h("h2", {}, `${name} \xB7 ${scopeWords(s, tab)}`), h("span", { class: "count" }, String(views2.length)), h("button", { class: "link small", "data-fid": "stage-all", onclick: () => a.stage(null) }, "All stages")), ...list(s, ui2, a, name, views2, `No MR is in "${name}" here.`, { pills: true }));
     } else if (tab === "waiting") append(root2, ...decisions(s, ui2, a));
     else if (tab === "mine") append(root2, section2("My MRs", s.mine.length, "h2"), ...list(s, ui2, a, "My MRs", s.mine, "You have no open MRs.", { showHolder: true, pills: true }));
     else append(root2, section2("Needs reviewer", needs.length), ...list(s, ui2, a, "Needs reviewer", needs, "Every MR has a reviewer.", { pills: true }), section2("Everything else", s.team.length), ...list(s, ui2, a, "Everything else", s.team, "Nothing else is open.", { showHolder: true, pills: true }));
@@ -1010,10 +1061,59 @@
     const groups = ui2.inboxOnlyMine ? s.inbox.filter((g) => g.needsMe) : s.inbox;
     append(
       root2,
-      h("div", { class: "inboxhead" }, h("p", { class: "small muted grow" }, "What Balto showed you in the last 14 days, kept in this browser. Each entry shows the MR as it stands now."), h("button", { class: `btn sm toggle`, "aria-pressed": String(ui2.inboxOnlyMine), "data-fid": "only-mine", onclick: () => a.inboxOnlyMine(!ui2.inboxOnlyMine) }, "Only what needs me")),
+      h("div", { class: "inboxhead" }, h("p", { class: "small muted grow" }, `What Balto showed you in the last 14 days, kept in ${here(s)}. Each entry shows the MR as it stands now.`), h("button", { class: `btn sm toggle`, "aria-pressed": String(ui2.inboxOnlyMine), "data-fid": "only-mine", onclick: () => a.inboxOnlyMine(!ui2.inboxOnlyMine) }, "Only what needs me")),
       groups.length > 0 ? h("div", { class: "card inbox", role: "list", "aria-label": "Inbox" }, ...groups.map((g) => entry(g, s, ui2, a))) : h("p", { class: "banner" }, "Nothing in the Inbox needs you now.")
     );
     return root2;
+  }
+
+  // extension-next/src/ui/app/setup.ts
+  function addressField(a, ui2, label) {
+    const use = (from) => {
+      const base = from.closest(".btnrow")?.querySelector("input")?.value.trim() ?? "";
+      if (base) a.act({ type: "setup:use", base }, "Asked GitLab");
+    };
+    return h(
+      "div",
+      { class: "btnrow" },
+      h("input", { class: "field", type: "url", name: "gitlab", placeholder: "https://your-gitlab.example", autocomplete: "off", "aria-label": "GitLab address", "data-fid": "gitlab-address", onkeydown: (e) => e.key === "Enter" ? use(e.target) : void 0 }),
+      h("button", { class: "btn primary", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "gitlab-use", onclick: (e) => use(e.target) }, label)
+    );
+  }
+  function setupScreen(s, ui2, a) {
+    const body = h("div", { class: "setup" });
+    if (s.setup === "address") {
+      append(
+        body,
+        h("h2", {}, "Where is your GitLab?"),
+        h("p", {}, "Balto did not find the address in this workspace: not in the setting ", h("code", {}, "balto.gitlabUrl"), ", not in the environment, and not in a git remote."),
+        addressField(a, ui2, "Use this GitLab"),
+        h("p", { class: "small muted" }, "Balto reads your merge requests there: titles, people and states. Never code, diffs or comments.")
+      );
+    } else if (s.setup === "signin") {
+      append(
+        body,
+        h("h2", {}, "GitLab did not say who you are."),
+        h("p", {}, `${hostOf(s.base)} named no user, so Balto cannot read your merge requests. Balto expects this workspace to reach GitLab without a sign-in; it keeps no token.`),
+        h("div", { class: "btnrow" }, h("button", { class: "btn primary", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "signin-retry", onclick: () => a.act({ type: "setup:signin" }, "Asked GitLab again") }, ui2.busy ?? "Try again")),
+        h("p", { class: "small muted", style: "margin-top:8px" }, "Is this the wrong address?"),
+        addressField(a, ui2, "Use this address")
+      );
+    } else if (s.setup === "team" && s.me) {
+      append(
+        body,
+        h("div", { class: "holder" }, avatar({ username: s.me.username, name: s.me.name }, "lg"), h("div", { class: "grow" }, h("b", {}, `Hello, ${firstName(s.me.name)}`), h("span", { class: "small muted" }, `@${s.me.username} on ${hostOf(s.base)}`))),
+        h("h2", {}, "Your team"),
+        ...(s.spaces ?? []).map((space) => h("button", { class: "choice", disabled: ui2.busy !== null, onclick: () => a.act({ type: "setup:space", path: space.path }, "You are in your team") }, h("span", { class: "grow" }, h("b", {}, space.name), h("span", { class: "small muted" }, space.path)), "\u203A")),
+        h("button", { class: "choice", disabled: ui2.busy !== null, "data-fid": "setup-alone", onclick: () => a.act({ type: "setup:alone" }, "Showing only your merge requests") }, h("span", { class: "grow" }, h("b", {}, "Only my merge requests"), h("span", { class: "small muted" }, "No team. You can add one later.")), "\u203A"),
+        h("button", { class: "link", onclick: () => a.openFull("space") }, "Set up a team space\u2026"),
+        ui2.busy ? h("p", { class: "small muted" }, ui2.busy) : null
+      );
+    } else {
+      append(body, h("h2", {}, "Reading GitLab\u2026"));
+    }
+    if (ui2.error) append(body, h("p", { class: "error", role: "alert" }, ui2.error));
+    return body;
   }
 
   // extension-next/src/ui/app/sheets.ts
@@ -1036,7 +1136,7 @@
     if (!ui2.sheet) return null;
     const me2 = s.me?.username ?? "";
     const busy = ui2.busy !== null;
-    const saved = s.mode === "team" ? "Saved for your team" : "Kept in this browser";
+    const saved = s.mode === "team" ? "Saved for your team" : keptHere(s);
     const body = h("div", { class: "sheet", role: "dialog", "aria-label": "Balto" });
     const close = h("button", { class: "btn", onclick: a.closeSheet }, "Cancel");
     const next = v.suggestion;
@@ -1092,8 +1192,8 @@
       h(
         "div",
         { class: `tcard lvl-${v.level}` },
-        gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `tree|${v.key}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title),
-        h("span", { class: "small muted branch" }, icon("merge", { size: 12 }), h("code", {}, v.sourceBranch), " \u2192 ", h("code", {}, v.targetBranch), ` \xB7 ${v.projectPath}`),
+        h("div", { class: "thead" }, gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `tree|${v.key}:title`, title: `${v.title} \xB7 open in GitLab` }, a.open, h("b", {}, `!${v.iid} `), v.title), h("button", { class: "link small", "data-fid": `tree|${v.key}:show`, onclick: () => a.show(v.key) }, "Actions")),
+        h("span", { class: "small muted branch", title: `${v.sourceBranch} \u2192 ${v.targetBranch} \xB7 ${v.projectPath}` }, icon("merge", { size: 12 }), h("code", {}, v.sourceBranch), " \u2192 ", h("code", {}, v.targetBranch), h("span", { class: "proj" }, ` \xB7 ${v.projectPath}`)),
         h(
           "span",
           { class: "rowfoot" },
@@ -1103,9 +1203,7 @@
           v.heldMinutes > 0 ? pill("neutral", "clock", `for ${duration(v.heldMinutes)}`, "Working time in this state, with this holder") : null,
           clockPill(v),
           agentTag(v),
-          v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab" }, a.open, icon("cross", { size: 12 }), "Pipeline") : null,
-          h("span", { class: "grow" }),
-          h("button", { class: "link small", "data-fid": `tree|${v.key}:show`, onclick: () => a.show(v.key) }, "Actions")
+          v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab" }, a.open, icon("cross", { size: 12 }), "Pipeline") : null
         ),
         open && now >= 0 ? lifeView(node.steps, `!${v.iid}: stage ${now + 1} of ${node.steps.length}, ${STAGE_WORDS[node.steps[now].stage]}`, { counts: false }) : null
       ),
@@ -1120,9 +1218,9 @@
     return h("section", { class: "tgroup", "aria-label": name }, h("div", { class: "sect" }, h("h3", {}, title), h("span", { class: "count" }, `${group.count} ${group.count === 1 ? "MR" : "MRs"}`)), lifeView(group.steps, `${name}: ${whereWords(group.steps)}`, { counts: true }), h("ul", { class: "tree", role: "tree", "aria-label": `Merge requests of ${name}` }, ...nodes.map((n) => nodeView(n, s, ui2, a))));
   }
   function treeScreen(s, ui2, a) {
-    const root2 = h("div", { class: "stack" }, h("h2", {}, "Overview"), h("p", { class: "small muted" }, "Every open MR Balto shows you, under its Jira ticket. An MR whose branch follows another branch hangs under it. Durations are working time."));
+    const root2 = h("div", { class: "stack" }, h("h2", {}, "Overview"), h("p", { class: "small muted" }, "Your own open MRs, under their Jira ticket. A branch that follows another hangs under it."));
     const total = s.tree.reduce((n, g) => n + g.count, 0);
-    if (total === 0) return append(root2, h("p", { class: "banner" }, "No MR is open."));
+    if (total === 0) return append(root2, h("p", { class: "banner" }, "You have no open MRs."));
     append(root2, h("label", { class: "filter" }, icon("search"), h("input", { class: "field", type: "search", placeholder: "Filter: ticket, !131, title, branch, project, author", "aria-label": "Filter the overview", value: ui2.filter, "data-fid": "filter", oninput: (e) => a.setFilter(e.target.value) })));
     const groups = s.tree.map((g) => groupView(g, s, ui2, a)).filter((g) => g !== null);
     if (groups.length === 0) append(root2, h("p", { class: "banner" }, `Nothing here matches "${ui2.filter}".`));
@@ -1151,7 +1249,7 @@
     return new Date(guess.getTime() - hour % 24 * 36e5).toISOString();
   }
   function days(s, ui2, a) {
-    const saved = s.mode === "team" ? "Saved for your team" : "Kept in this browser";
+    const saved = s.mode === "team" ? "Saved for your team" : keptHere(s);
     const hours = h("div", { class: "panel" }, h("h3", {}, "My working hours, Bern time"));
     for (const [day, label] of DAYS) {
       const value = s.myFile.workingHours[day];
@@ -1268,18 +1366,19 @@
   var THEMES = [["system", "Like the system"], ["light", "Light"], ["dark", "Dark"]];
   function notificationsPanel(s, a) {
     const n = s.notifications;
+    const vscode = inVsCode(s);
     const denied = n.permission !== "granted";
     const times = s.teamFile?.agreement ?? { digestTime: s.own.digestTime, preWeekendTime: s.own.preWeekendTime };
-    const pref = (key, label, hint) => h("label", { class: "check" }, h("input", { type: "checkbox", name: `pref-${key}`, checked: n.prefs[key], onchange: (e) => a.act({ type: "settings", prefs: { [key]: e.target.checked } }, "Saved in this browser") }), h("span", {}, label, hint ? h("span", { class: "small muted", style: "display:block" }, hint) : null));
+    const pref = (key, label, hint) => h("label", { class: "check" }, h("input", { type: "checkbox", name: `pref-${key}`, checked: n.prefs[key], onchange: (e) => a.act({ type: "settings", prefs: { [key]: e.target.checked } }, savedHere(s)) }), h("span", {}, label, hint ? h("span", { class: "small muted", style: "display:block" }, hint) : null));
     return h(
       "div",
       { class: "panel", "aria-label": "Notifications" },
-      h("h3", {}, "Notifications on the desktop"),
-      h("p", { class: "small muted" }, "Balto's reminders are your computer's own notifications: Chrome hands them to macOS, Windows or Linux. They come while Chrome runs, also with no Chrome window open, and only within your working hours."),
-      denied ? h("p", { class: "banner late", style: "margin-top:8px" }, "Chrome blocks Balto's notifications. Allow them for Chrome in your system settings, then reload Balto in chrome://extensions. The icon's number and the inbox keep working.") : h("p", { style: "margin-top:8px" }, h("span", { class: "tag" }, "Chrome allows them")),
+      h("h3", {}, vscode ? "Notifications in VS Code" : "Notifications on the desktop"),
+      vscode ? h("p", { class: "small muted" }, "Balto's reminders are VS Code's own notifications: they appear in this window, bottom right, and stay in the bell's list. They come while VS Code runs, and only within your working hours.") : h("p", { class: "small muted" }, "Balto's reminders are your computer's own notifications: Chrome hands them to macOS, Windows or Linux. They come while Chrome runs, also with no Chrome window open, and only within your working hours."),
+      vscode ? null : denied ? h("p", { class: "banner late", style: "margin-top:8px" }, "Chrome blocks Balto's notifications. Allow them for Chrome in your system settings, then reload Balto in chrome://extensions. The icon's number and the inbox keep working.") : h("p", { style: "margin-top:8px" }, h("span", { class: "tag" }, "Chrome allows them")),
       h("p", { class: `banner ${n.status.going ? "going" : ""}`, role: "status", "aria-label": "Right now", style: "margin-top:8px" }, h("b", {}, "Right now: "), n.status.words),
-      n.status.lastFailure ? h("p", { class: "banner late", style: "margin-top:6px" }, `Chrome refused a notification on ${dayAndTime(n.status.lastFailure.at)}: ${n.status.lastFailure.detail} It is in the Inbox.`) : null,
-      h("label", { class: "check", style: "margin-top:8px" }, h("input", { type: "checkbox", name: "notifications", checked: n.enabled, onchange: (e) => a.act({ type: "settings", notifications: e.target.checked }, "Saved in this browser") }), h("b", {}, "Show reminders on the desktop")),
+      n.status.lastFailure ? h("p", { class: "banner late", style: "margin-top:6px" }, `${appName(s)} refused a notification on ${dayAndTime(n.status.lastFailure.at)}: ${n.status.lastFailure.detail} It is in the Inbox.`) : null,
+      h("label", { class: "check", style: "margin-top:8px" }, h("input", { type: "checkbox", name: "notifications", checked: n.enabled, onchange: (e) => a.act({ type: "settings", notifications: e.target.checked }, savedHere(s)) }), h("b", {}, vscode ? "Show reminders as notifications" : "Show reminders on the desktop")),
       h(
         "fieldset",
         { class: "plain", disabled: !n.enabled },
@@ -1289,32 +1388,36 @@
         pref("digest", `The daily digest at ${times.digestTime}`),
         pref("weekend", `The list before the weekend at ${times.preWeekendTime}`)
       ),
-      h("fieldset", { class: "plain", disabled: !n.enabled }, h("legend", {}, "How"), pref("sound", "Play the system's sound", "On a Mac, also allow sounds for Google Chrome in System Settings, Notifications"), pref("keep", "Keep each one on screen until I act on it")),
-      h("p", { class: "small muted", style: "margin-top:6px" }, "Turned off, a reminder still goes to the Inbox and the icon's number. The working agreement caps them at " + (s.teamFile?.agreement.reminderCapPerDay ?? s.own.reminderCapPerDay) + " a day; urgent ones pass the cap."),
+      // VS Code's notifications have no sound of their own and stay in the bell's list.
+      vscode ? null : h("fieldset", { class: "plain", disabled: !n.enabled }, h("legend", {}, "How"), pref("sound", "Play the system's sound", "On a Mac, also allow sounds for Google Chrome in System Settings, Notifications"), pref("keep", "Keep each one on screen until I act on it")),
+      h("p", { class: "small muted", style: "margin-top:6px" }, `Turned off, a reminder still goes to the Inbox and ${vscode ? "the number in the status bar" : "the icon's number"}. The working agreement caps them at ` + (s.teamFile?.agreement.reminderCapPerDay ?? s.own.reminderCapPerDay) + " a day; urgent ones pass the cap."),
       h("div", { class: "btnrow", style: "margin-top:8px" }, h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "notify:test" }, "A test notification was sent") }, "Show a test notification")),
-      h("p", { class: "small muted", style: "margin-top:8px" }, "Nothing appears after the test? On a Mac: System Settings, Notifications, Google Chrome, allow notifications and choose Alerts to keep them on screen. On Windows: Settings, System, Notifications, Google Chrome. Focus or Do Not Disturb also hides them.")
+      h("p", { class: "small muted", style: "margin-top:8px" }, vscode ? "Nothing appears after the test? VS Code's Do Not Disturb hides notifications: click the bell at the right end of the status bar." : "Nothing appears after the test? On a Mac: System Settings, Notifications, Google Chrome, allow notifications and choose Alerts to keep them on screen. On Windows: Settings, System, Notifications, Google Chrome. Focus or Do Not Disturb also hides them.")
     );
   }
   function settings(s, ui2, a) {
     const team2 = s.mode === "team";
+    const vscode = inVsCode(s);
+    const place = here(s);
     return h(
       "div",
       { class: "stack" },
       h("h2", {}, "Settings"),
-      h("p", { class: "muted" }, "This browser"),
-      h("div", { class: "panel" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 signed in as @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "Allowed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto uses your GitLab sign-in${s.tokenSet ? " and the access token you gave" : ""}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)),
+      h("p", { class: "muted" }, `${place[0]?.toUpperCase()}${place.slice(1)}`),
+      vscode ? h("div", { class: "panel", "aria-label": "GitLab" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 you are @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "No sign-in needed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto calls GitLab from this workspace and keeps no token and no password. To use another address, set balto.gitlabUrl in VS Code's settings. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)) : h("div", { class: "panel" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 signed in as @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "Allowed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto uses your GitLab sign-in${s.tokenSet ? " and the access token you gave" : ""}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)),
       h(
         "div",
         { class: "panel" },
         h("h3", {}, "Team space"),
         h("p", {}, s.space ? `${s.space.name} \xB7 ${s.space.path}${s.space.admin ? " \xB7 you are an admin" : ""}` : "None: only my merge requests."),
-        h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "setup:switch" }, "Click the Balto icon to choose your team") }, "Switch team"), h("button", { class: "btn", style: "flex:none", onclick: () => a.openFull("space") }, "Set up a team space"))
+        h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "setup:switch" }, vscode ? "Choose your team" : "Click the Balto icon to choose your team") }, "Switch team"), h("button", { class: "btn", style: "flex:none", onclick: () => a.openFull("space") }, "Set up a team space"))
       ),
-      h(
+      // VS Code has no popup: the icon in the activity bar opens the view.
+      vscode ? null : h(
         "div",
         { class: "panel", "aria-label": "The Balto icon opens" },
         h("h3", {}, "The Balto icon opens"),
-        h("div", { class: "radio" }, ...[["panel", "The side panel"], ["popup", "The popup"]].map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "iconOpens", value, checked: s.iconOpens === value, onchange: () => a.act({ type: "settings", iconOpens: value }, "Saved in this browser") }), h("span", {}, label)))),
+        h("div", { class: "radio" }, ...[["panel", "The side panel"], ["popup", "The popup"]].map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "iconOpens", value, checked: s.iconOpens === value, onchange: () => a.act({ type: "settings", iconOpens: value }, savedHere(s)) }), h("span", {}, label)))),
         h("p", { class: "small muted", style: "margin-top:6px" }, "Chrome shows its side panel on the right. To move it: Chrome's settings, Appearance, Side panel position.")
       ),
       h(
@@ -1322,7 +1425,7 @@
         { class: "panel", "aria-label": "Jira" },
         h("h3", {}, "Jira"),
         h("p", { class: "small muted" }, `Where a ticket such as ATK-102 opens. Balto only opens the page; it reads nothing from Jira.${!s.jira.own && s.jira.url ? ` Your team set ${hostOf(s.jira.url)}.` : ""}`),
-        h("div", { class: "btnrow", style: "margin-top:8px" }, h("input", { class: "field", type: "url", name: "jira", placeholder: "https://your-jira.example", value: s.jira.own ? s.jira.url ?? "" : "", autocomplete: "off", "aria-label": "Jira address", "data-fid": "jira" }), h("button", { class: "btn", style: "flex:none", onclick: (e) => a.act({ type: "settings", jiraUrl: (e.target.parentElement?.querySelector("input")).value }, "Saved in this browser") }, "Use this address"), s.jira.own ? h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "settings", jiraUrl: null }, "The address is removed") }, "Remove") : null)
+        h("div", { class: "btnrow", style: "margin-top:8px" }, h("input", { class: "field", type: "url", name: "jira", placeholder: "https://your-jira.example", value: s.jira.own ? s.jira.url ?? "" : "", autocomplete: "off", "aria-label": "Jira address", "data-fid": "jira" }), h("button", { class: "btn", style: "flex:none", onclick: (e) => a.act({ type: "settings", jiraUrl: (e.target.parentElement?.querySelector("input")).value }, savedHere(s)) }, "Use this address"), s.jira.own ? h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "settings", jiraUrl: null }, "The address is removed") }, "Remove") : null)
       ),
       notificationsPanel(s, a),
       h(
@@ -1332,19 +1435,20 @@
         h(
           "div",
           { class: "list" },
-          h("button", { class: "item", onclick: () => a.go("days") }, h("span", { class: "grow" }, h("b", {}, "Working hours, time off, availability"), h("span", { class: "small muted" }, team2 ? "Saved for your team in your member file" : "Kept in this browser")), "\u203A"),
+          h("button", { class: "item", onclick: () => a.go("days") }, h("span", { class: "grow" }, h("b", {}, "Working hours, time off, availability"), h("span", { class: "small muted" }, team2 ? "Saved for your team in your member file" : keptHere(s))), "\u203A"),
           h("button", { class: "item", onclick: () => a.go("agreement") }, h("span", { class: "grow" }, h("b", {}, team2 ? "Working agreement" : "My way of working"), h("span", { class: "small muted" }, team2 ? `Version ${s.teamFile?.agreement.version ?? "?"} \xB7 response target ${duration((s.teamFile?.agreement.responseTargetHours ?? 4) * 60)}` : `Response target ${duration(s.own.responseTargetHours * 60)} \xB7 at most ${s.own.reminderCapPerDay} reminders a day`)), "\u203A")
         )
       ),
-      h("div", { class: "panel", "aria-label": "Appearance" }, h("h3", {}, "Appearance"), h("div", { class: "radio themes" }, ...THEMES.map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "theme", value, checked: s.theme === value, onchange: () => a.act({ type: "settings", theme: value }, "Saved in this browser") }), h("span", {}, label))))),
-      h(
+      // In VS Code the view follows VS Code's colour theme, and Balto keeps no token.
+      vscode ? null : h("div", { class: "panel", "aria-label": "Appearance" }, h("h3", {}, "Appearance"), h("div", { class: "radio themes" }, ...THEMES.map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "theme", value, checked: s.theme === value, onchange: () => a.act({ type: "settings", theme: value }, savedHere(s)) }), h("span", {}, label))))),
+      vscode ? null : h(
         "div",
         { class: "panel" },
         h("h3", {}, "GitLab access token"),
         h("p", { class: "small muted" }, "Only if your GitLab does not accept Balto with your sign-in. Create a personal access token with the scope api, and paste it here. It stays in this browser."),
-        h("div", { class: "btnrow", style: "margin-top:8px" }, h("input", { class: "field", type: "password", name: "token", placeholder: s.tokenSet ? "A token is set" : "glpat-\u2026", autocomplete: "off", "aria-label": "GitLab access token" }), h("button", { class: "btn", style: "flex:none", onclick: (e) => a.act({ type: "settings", token: (e.target.parentElement?.querySelector("input")).value }, "Saved in this browser") }, "Use this token"), s.tokenSet ? h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "settings", token: null }, "The token is removed") }, "Remove") : null)
+        h("div", { class: "btnrow", style: "margin-top:8px" }, h("input", { class: "field", type: "password", name: "token", placeholder: s.tokenSet ? "A token is set" : "glpat-\u2026", autocomplete: "off", "aria-label": "GitLab access token" }), h("button", { class: "btn", style: "flex:none", onclick: (e) => a.act({ type: "settings", token: (e.target.parentElement?.querySelector("input")).value }, savedHere(s)) }, "Use this token"), s.tokenSet ? h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "settings", token: null }, "The token is removed") }, "Remove") : null)
       ),
-      h("div", { class: "panel" }, h("h3", {}, "Data in this browser"), h("p", { class: "small muted" }, "A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab."), h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", onclick: () => confirm("Forget everything Balto keeps in this browser?") && a.act({ type: "forget" }, "Balto forgot everything in this browser") }, "Forget everything in this browser"))),
+      h("div", { class: "panel", "aria-label": "Data" }, h("h3", {}, `Data in ${place}`), h("p", { class: "small muted" }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab.${vscode ? " In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays." : ""}`), h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", "data-fid": "forget", onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
       ui2.error ? h("p", { class: "error", role: "alert" }, ui2.error) : null
     );
   }
@@ -1361,7 +1465,7 @@
       h(
         "div",
         { class: "panel" },
-        h("div", { class: "kv" }, h("label", { for: "sp-group" }, "GitLab group"), h("select", { id: "sp-group", class: "field", style: "width:auto", onchange: (e) => a.pickGroup("space", Number(e.target.value)) }, h("option", { value: "" }, f.groups.length ? "Choose" : "You maintain no group"), ...f.groups.map((g) => h("option", { value: String(g.id), selected: g.id === f.groupId }, g.fullPath))), h("label", { for: "sp-name" }, "Team name"), h("input", { id: "sp-name", class: "field", style: "width:auto", value: f.name, oninput: (e) => a.setSpaceForm({ name: e.target.value }) }))
+        h("div", { class: "kv" }, h("label", { for: "sp-group" }, "GitLab group"), h("select", { id: "sp-group", class: "field", style: "width:auto", onchange: (e) => a.pickGroup("space", Number(e.target.value)) }, h("option", { value: "" }, f.groups.length ? "Choose" : "You maintain no group"), ...f.groups.map((g) => h("option", { value: String(g.id), selected: g.id === f.groupId }, g.fullPath))), h("label", { for: "sp-name" }, "Team name"), h("input", { id: "sp-name", class: "field", style: "width:auto", value: f.name, "data-fid": "sp-name", oninput: (e) => a.setSpaceForm({ name: e.target.value }) }))
       )
     );
     if (f.projects) {
@@ -1373,7 +1477,7 @@
   }
   function more(s, a) {
     const team2 = s.mode === "team";
-    const items = [["team", "Team", "The people of the team space"], ["projects", "Projects", "What the team tracks"], ["agreement", team2 ? "Agreement" : "My way of working", team2 ? "The working agreement" : "Response target, reminders, digest"], ["settings", "Settings", "Notifications, appearance, this browser"]];
+    const items = [["team", "Team", "The people of the team space"], ["projects", "Projects", "What the team tracks"], ["agreement", team2 ? "Agreement" : "My way of working", team2 ? "The working agreement" : "Response target, reminders, digest"], ["settings", "Settings", inVsCode(s) ? "Notifications, Jira, this VS Code" : "Notifications, appearance, this browser"]];
     return h(
       "div",
       { class: "stack" },
@@ -1420,7 +1524,7 @@
     const ready = s.setup === "ready" || ui2.route === "space" && s.me !== null;
     const v = ui2.sheet && ui2.sheetKey ? allViews(s).find((x) => x.key === ui2.sheetKey) : void 0;
     const back = ready && ui2.view === "panel" && UNDER_MORE.includes(ui2.route) ? h("button", { class: "link backline", "data-fid": "back-more", onclick: () => a.go("more") }, icon("left", { size: 14 }), "More") : null;
-    const content = ready ? screen(s, ui2, a) : notReady(s);
+    const content = ready ? screen(s, ui2, a) : inVsCode(s) ? setupScreen(s, ui2, a) : notReady(s);
     const toast = ui2.toast ? h("p", { class: "toast", role: "status" }, ui2.toast) : null;
     const sheet = v ? sheetView(s, v, ui2, a) : ui2.keysHelp ? keysHelp(a) : null;
     const undo = undoLine(ui2, a);
@@ -1461,13 +1565,13 @@
 
   // extension-next/src/ui/app/app.ts
   var root = document.getElementById("root");
-  var params = new URLSearchParams(location.search);
+  var start = viewStart();
   var ROUTES = ["home", "tree", "inbox", "days", "more", "team", "projects", "agreement", "settings", "space"];
-  var initial = location.hash.slice(1) || "home";
+  var initial = start.route;
   var UNDO_MS = 8e3;
   var snapshot = null;
   var ui = {
-    view: params.get("view") === "full" ? "full" : "panel",
+    view: start.view,
     route: ROUTES.includes(initial) ? initial : "home",
     tab: "waiting",
     stage: null,
@@ -1583,7 +1687,7 @@
       ui.error = null;
       ui.note = null;
       unreadKept = null;
-      if (ui.view === "full") history.replaceState(null, "", `#${route}`);
+      if (ui.view === "full") routeChanged(route);
       if (route === "inbox" && snapshot && snapshot.unread > 0) {
         unreadKept = new Set(snapshot.inbox.filter((g) => g.unread).map((g) => g.mr ?? g.entries[0]?.id ?? ""));
         void send({ type: "inbox:read" }).then((a) => (snapshot = a.snapshot, keepUnread(), draw()));
@@ -1640,13 +1744,14 @@
       else ui.tab = "team";
       ui.route = "home";
       ui.filter = "";
-      ui.stage = null;
+      const other = snapshot.mode === "team" || ui.tab !== "team" ? void 0 : [...snapshot.needsReviewer, ...snapshot.team].find((v) => v.key === key);
+      ui.stage = other ? stageOf(other) : null;
       ui.openKey = key;
       ui.menu = null;
       ui.sheet = sheet;
       ui.sheetKey = sheet ? key : null;
       ui.error = null;
-      if (ui.view === "full") history.replaceState(null, "", "#home");
+      if (ui.view === "full") routeChanged("home");
       draw();
       reveal(key);
     },
@@ -1720,9 +1825,9 @@
       if (await call(ui.undo.undo, null)) actions.show(key, "cant");
     },
     copy(text, said) {
-      void navigator.clipboard.writeText(text).then(
+      void copyText(text).then(
         () => (say(said), draw()),
-        () => (ui.error = "Chrome did not allow copying. The link is still under the title.", draw())
+        () => (ui.error = `${snapshot ? appName(snapshot) : "The host"} did not allow copying. The link is still under the title.`, draw())
       );
     },
     open: (url) => void openInGitLab(url),
@@ -1730,6 +1835,9 @@
     openUrl: (url) => void openInGitLab(url),
     openFull: (route) => void openFullView(route),
     refresh: () => void call({ type: "refresh" }, "Read from GitLab just now"),
+    forget(question, said) {
+      void confirmIt(question).then((yes) => yes ? call({ type: "forget" }, said) : null);
+    },
     act: (message, toast) => void call(message, toast),
     async loadGroups(form) {
       const groups = await call({ type: "space:groups" }, null);
@@ -1745,7 +1853,7 @@
     },
     setSpaceForm(change) {
       ui.space = { ...ui.space, ...change };
-      if (!("name" in change)) draw();
+      draw();
     },
     setTrack(chosen) {
       ui.trackForm = { ...ui.trackForm, chosen };
@@ -1793,8 +1901,8 @@
   };
   async function followTab() {
     if (ui.view !== "panel" || !snapshot) return;
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-    const key = views().find((v) => sameMr(tab?.url, v.links.overview))?.key ?? null;
+    const url = await activeMrUrl().catch(() => null);
+    const key = views().find((v) => sameMr(url ?? void 0, v.links.overview))?.key ?? null;
     if (key !== ui.onTabKey) {
       ui.onTabKey = key;
       draw();
@@ -1871,15 +1979,13 @@
     draw();
   });
   var pending;
-  chrome.storage.onChanged.addListener(() => {
+  onChanged(() => {
     clearTimeout(pending);
     pending = setTimeout(() => void load(), 300);
   });
   setInterval(() => void load(), 3e4);
-  chrome.tabs.onActivated.addListener(() => void followTab());
-  chrome.tabs.onUpdated.addListener((_id, change) => {
-    if (change.url || change.status === "complete") void followTab();
-  });
+  onActiveMr(() => void followTab());
+  onGo((route) => ROUTES.includes(route) ? actions.go(route) : void 0);
   draw();
   void load();
 })();

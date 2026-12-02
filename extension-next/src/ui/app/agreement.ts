@@ -8,6 +8,7 @@ import type { AgreementCheck, Snapshot } from '../../engine/service';
 import type { TeamAgreement } from '../../teamspace/schemas';
 import { dateText, duration } from '../../words';
 import { append, h } from '../dom';
+import { appName, here, keptHere } from '../host';
 import type { AppActions, UiState } from './screens';
 
 /** The fields while the admin types: text, so that an empty field is not a zero. */
@@ -163,7 +164,7 @@ export function agreementAside(s: Snapshot, ui: UiState, a: AppActions): HTMLEle
     refusal ? h('p', { class: 'banner late', role: 'alert' }, refusal.message) : null,
     h('div', { class: 'stack', style: 'gap:8px;margin-top:12px' }, h('button', { class: 'btn primary', disabled: blocked, onclick: () => a.agreementConfirm(true) }, `Publish version ${(t?.version ?? 0) + 1}…`), form.touched ? h('button', { class: 'btn', onclick: a.agreementDiscard }, 'Discard the draft') : null),
     h('p', { class: 'small muted', style: 'margin-top:10px' }, 'The draft stays in this window until you publish it. Only you see it.'),
-    h('p', { class: 'small muted', style: 'margin-top:6px' }, 'The preview against the last 30 days needs the history of finished reviews. This browser does not read it yet.'),
+    h('p', { class: 'small muted', style: 'margin-top:6px' }, `The preview against the last 30 days needs the history of finished reviews. Balto in ${appName(s)} does not read it yet.`),
   );
 }
 
@@ -250,13 +251,13 @@ function ownWay(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const save = () => {
     const value = (id: string) => (panel.querySelector(`#own-${id}`) as HTMLInputElement).value;
     const own: OwnAgreement = { responseTargetHours: Number(value('responseTargetHours')), escalationBufferHours: Number(value('escalationBufferHours')), reminderCapPerDay: Number(value('reminderCapPerDay')), digestTime: value('digestTime'), preWeekendTime: value('preWeekendTime'), urgentLabel: value('urgentLabel') };
-    a.act({ type: 'settings', own }, 'Kept in this browser');
+    a.act({ type: 'settings', own }, keptHere(s));
   };
   return h(
     'div',
     { class: 'stack' },
     h('h2', {}, 'My way of working'),
-    h('p', { class: 'muted' }, 'Only my merge requests: these values are kept in this browser. When you join a team, its working agreement replaces them.'),
+    h('p', { class: 'muted' }, `Only my merge requests: these values are kept in ${here(s)}. When you join a team, its working agreement replaces them.`),
     panel,
     h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', style: 'flex:none', disabled: ui.busy !== null, onclick: save }, 'Save'), h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'settings', own: null }, 'Back to the defaults') }, 'Use the defaults')),
     h('p', { class: 'small muted' }, 'Your working hours, time off and availability are under Days.'),

@@ -5,6 +5,8 @@
 
 Extension-next has no web address. Everything a member sees is a surface of the Chrome extension. This document says which surface does which job, how each is laid out, and what each says in every state. Colour, type, components and wording are the [foundations](../ux/foundations.md), unchanged: the extension loads the same tokens as today's app.
 
+Since 1 December 2026 Balto also runs in VS Code, with the same screens: [section 14](#14-balto-in-vs-code) says where each surface is there.
+
 The [prototype](prototype/index.html) shows every surface of this document in one page, with the main actions working. Open the file in a browser.
 
 ## 1. Five surfaces, one job each
@@ -820,7 +822,8 @@ No ticket                                              1 MR
 - **Each MR says what state it is in and for how long:** the state pill, whose move it is, "for 2 h" (working time in this state with this holder), and the clock against the target when one runs. The title opens GitLab; "Actions" shows the MR on Home with its details open.
 - **Branches of one ticket are bound together.** The ticket is the Jira key the branch is named after, as in `feat/ATK-102-retry` and `fix/ATK-102-typo`; without one in the branch name, the first key the MR's title or description names. A key is upper case, as GitLab's own Jira integration reads it. Tickets are listed in the order of their keys; MRs that name none are under "No ticket", last.
 - **A click on the ticket opens it in Jira,** at the address set in Settings, "Jira": `{address}/browse/ATK-102`. The member sets the address in this browser; without it, a team's own address from `team.json` is used. With no address, a ticket is plain text and the screen says where to set one (rule 21: never a guessed address). Balto opens the page and reads nothing from Jira.
-- **What is listed:** every open MR Balto shows the member, also the snoozed ones; not the dismissed ones and not those of archived projects.
+- **What is listed: the member's own open MRs, and no others** (changed on 30 November 2026). An MR someone else wrote is on Home, as a decision or as a number. An MR of the member's whose branch follows a colleague's branch is drawn as a root. Not the dismissed ones and not those of archived projects.
+- **A card is three short lines:** the title on one line with "Actions" beside it, the branches on one line, the pills. A long title or branch is cut with an ellipsis and is whole in the tooltip.
 - The filter narrows by ticket, reference, title, branch, project and author, in this browser.
 - **The lifecycle, as a line of stages (asked for on 30 November 2026).** Under each ticket: `Draft — Pipeline — Review — Author — Ready`. A stage that holds an MR of the ticket shows a turning wheel with how many are there; the stages behind every MR of the ticket show a tick; the stages ahead an empty ring. The wheel takes the colour of the most pressing clock in its stage. The state pill of an MR is a button: it opens the same line for that one MR, under its card, with the wheel in the stage it is in. One MR is open at a time. "Review" holds an MR that needs a reviewer and one that waits for its review; "Author" one that went back to its author. The line says where an MR stands now, not what it went through. The wheel does not turn for a member who asked their system for less motion; a screen reader hears "ATK-102: 1 in Pipeline, 2 in Review" and "!1: stage 2 of 5, Pipeline".
 
@@ -830,7 +833,7 @@ ATK-102 ↗                                   3 MRs
  Draft   Pipeline   Review   Author   Ready
 ```
 
-> **UC-32 See my merge requests as a tree (proposed).** *Actor:* any member. *Trigger:* "Overview". 1. Balto lists the open MRs it shows the member under their Jira ticket. 2. An MR whose branch follows another MR's branch is drawn under it. 3. Each MR shows its state, whose move it is, and how long it has been so, in working time. 4. A click on a ticket opens it in Jira at the address the member or the team set. *E1 No Jira address is set:* tickets are not links, and the screen says where to set one. *A1 The lifecycle:* each ticket shows the five stages with how many of its MRs are in each; the state of an MR opens the same line for that MR.
+> **UC-32 See my merge requests as a tree (proposed).** *Actor:* any member. *Trigger:* "Overview". 1. Balto lists the member's own open MRs under their Jira ticket. 2. An MR whose branch follows another of their MRs' branches is drawn under it. 3. Each MR shows its state, whose move it is, and how long it has been so, in working time. 4. A click on a ticket opens it in Jira at the address the member or the team set. *E1 No Jira address is set:* tickets are not links, and the screen says where to set one. *A1 The lifecycle:* each ticket shows the five stages with how many of its MRs are in each; the state of an MR opens the same line for that MR.
 
 ## 13. The human in the loop (phase E4c)
 
@@ -928,3 +931,101 @@ Not built:
 3. **The line of stages in the pill on the MR page** (13.4).
 4. **Snooze and Dismiss for a ticket from the keyboard.** They are buttons on the ticket's line.
 
+
+## 14. Balto in VS Code
+
+**Asked for and built on 1 December 2026.** Balto also runs in VS Code. It has the same screens, the same words and the same actions as sections 5, 8, 12 and 13; this section says where each surface is in VS Code and what differs. Why and how is in [specification, section 11](specification.md#11-in-vs-code) and in [Extension-next in VS Code](vscode.md).
+
+### 14.1 Principles
+
+1. **The same Balto.** A member who knows the side panel in Chrome knows the view in VS Code: Home, the Overview, the Inbox, Days and More, with the same rows, pills, sheets, keys and Undo.
+2. **VS Code's own controls where VS Code has them.** The title bar of the view, the status bar, the notifications, the command palette and the quick pick are VS Code's. Balto does not draw its own copy of any of them.
+3. **VS Code's theme.** Balto's colours come from the theme in use: light, dark and high contrast. There is no theme setting.
+4. **Nothing to set up but the team.** The address is found and GitLab names the member. Setup shows a step only when it needs the member.
+
+### 14.2 The surfaces
+
+| | Surface in VS Code | Clicks to reach | Its one job | What it is in Chrome |
+|---|---|---|---|---|
+| V0 | **Status bar item** "Balto 3" | 0 | "Is something waiting on me?" | X0, the toolbar icon |
+| V1 | **Quick pick** "Go to a merge request…" | 1, the search icon of the view, or the palette | A glance, by keyboard: what waits on me first | X1, the popup |
+| V2 | **The Balto view** in the side bar | 1: Balto's icon in the activity bar, or the status bar item | Work the queue beside the code | X2, the side panel |
+| V3 | **Status bar item for my branch** "!131 You hold it · 2 h left" | 0, while the branch that is checked out has an MR Balto shows | "Whose move is it on the MR I am working on?" | X3, the pill on the MR page |
+| V4 | **Notification** | 0 | One person, one MR, at most two actions and "Open" | X4 |
+| V5 | **Full view**, an editor tab named "Balto" | 1 from the view's title bar | What needs room: the team, the agreement, Settings | X5 |
+
+**V0, the status bar item.** At the left: the pull-request icon, "Balto", and the number of reviews waiting on the member. No number when nothing waits or the member is off. A warning sign instead of the number while Setup is not finished. Its background is VS Code's warning colour when a watched MR is due soon and its error colour when one is late; it does not pulse. The tooltip has the words of section 2 ("Balto: 3 waiting, 1 past its target"). The same number is on Balto's icon in the activity bar. A click opens the view.
+
+**V1, the quick pick.** One line for each MR: "!131 Retry failed webhooks", whose move it is ("You hold it · 2 h left"), and the project and ticket. The member's decisions come first, in the order of Home, then their own MRs. Typing filters by any of these. Enter shows the MR's row in the view. It has no menus and no actions: the row has them.
+
+**V2, the view.** VS Code's title bar shows "Balto" and three actions: Go to a merge request, Read GitLab now, Open the full view. Under `…`: My merge requests in GitLab, Show the merge request of my branch, Settings. The view's own header of section 5 is not drawn. Home, Overview, Inbox, Days and More are tabs at the top of the view, where VS Code's panels have theirs, not a bar at the bottom; words alone when the side bar is narrow, with icons from 440 px. The Inbox tab carries the unread dot. The view can be dragged to the secondary side bar, which is where Chrome has its side panel.
+
+**V3, my branch.** Beside V0, the merge icon and the words of the pill of section 6: "!131 Ana holds it · 4 h left", "!140 Nobody holds it · Set one". Amber when due soon, red when late. It is there only while a folder of the workspace has a branch checked out whose MR Balto shows; a branch name that several MRs share counts only for the MR of the folder's own project. A click opens that MR's row. On Home the same MR is offered in one line, "Your branch is !131 · Show it", and its row carries the flag "your branch"; in Chrome these say "You are on !131" and "open in this tab".
+
+**V4, notifications.** The words of section 7 in one line, title then context, with the reminder's buttons and "Open". "Open" is what a click on the body is in Chrome: the MR in the browser and its row in the view. A button that needs a choice ("Commit to a time", "Can't review", "Choose someone") opens its sheet in the view and does not open the browser. An urgent reminder is a warning notification. They appear at the bottom right of the VS Code window and stay in the bell's list; they are not notifications of the operating system, they make no sound, and VS Code's Do Not Disturb hides them. A notification that was replaced or withdrawn cannot be taken off the screen in VS Code: a button on it then only opens the MR.
+
+**V5, the full view.** The same Expanded layout as section 8, in an editor tab, with the list of screens at its left. Opening it again brings the same tab forward.
+
+### 14.3 Setup
+
+Setup is in the view. There is no "Step 1 of 3": most members see one screen.
+
+| State | What the view shows | Actions |
+|---|---|---|
+| The address is found and GitLab named the member | The member's avatar, "Hello, Teo", "@teo on gitlab.company.com", then "Your team": each team space, "Only my merge requests", "Set up a team space…" | The choice. Asked once |
+| No address is found | "Where is your GitLab?" "Balto did not find the address in this workspace: not in the setting balto.gitlabUrl, not in the environment, and not in a git remote." A field for the address. Under it: "Balto reads your merge requests there: titles, people and states. Never code, diffs or comments." | "Use this GitLab" |
+| The address does not answer as GitLab | Under the field: "This address did not answer as GitLab." The address is not kept | Type another |
+| The address cannot be reached | "GitLab cannot be reached at this address." | Type another |
+| GitLab names no user | "GitLab did not say who you are." "gitlab.company.com named no user, so Balto cannot read your merge requests. Balto expects this workspace to reach GitLab without a sign-in; it keeps no token." Then "Is this the wrong address?" and the field | "Try again", "Use this address" |
+
+After the choice, Home. No screen says "Balto is ready": the view is where the member already is.
+
+### 14.4 Settings
+
+The same screen as in Chrome, headed "This VS Code", with these differences.
+
+| Panel | In VS Code |
+|---|---|
+| GitLab | "gitlab.company.com · you are @teo", the tag "No sign-in needed", and "Balto calls GitLab from this workspace and keeps no token and no password. To use another address, set balto.gitlabUrl in VS Code's settings." |
+| The Balto icon opens | Not shown. There is no popup |
+| Notifications | Headed "Notifications in VS Code". "Show reminders as notifications". The part "How" (sound, keep on screen) is not shown. The line "Right now" says "Reminders reach you now: 2 of 3 today." |
+| Appearance | Not shown. The view follows VS Code |
+| GitLab access token | Not shown. There is none |
+| Data | "Data in this VS Code", with the sentence about dev containers and `balto.dataFolder`. "Forget everything in this VS Code" asks in a VS Code dialog, with "Yes" |
+
+After "Forget everything", Setup starts again and finds the address as it did the first time.
+
+### 14.5 Words
+
+Where Chrome's screens name the browser, VS Code's name VS Code. Nothing else changes.
+
+| In Chrome | In VS Code |
+|---|---|
+| "Kept in this browser", "Saved in this browser" | "Kept in this VS Code", "Saved in this VS Code" |
+| "signed in as @teo" | "you are @teo" |
+| "You are on !131", "open in this tab" | "Your branch is !131", "your branch" |
+| "Click the Balto icon to choose your team" | "Choose your team" |
+| "Chrome did not allow copying." | "VS Code did not allow copying." |
+| "Open GitLab in a tab to save this for your team" | Never shown: a write needs no tab |
+
+No screen in VS Code says "Chrome", "browser", "popup" or "toolbar". A test holds this for every screen at both widths.
+
+### 14.6 The look, and accessibility
+
+- **Colour** comes from the theme: the side bar's background in the view and the editor's in the full view; the theme's button, field, list, badge, menu and notification colours for those parts; the theme's red, amber and green for late, due soon and on time, mixed lightly for backgrounds. As everywhere in Balto, colour is never the only signal: every state has its icon and its words.
+- **Type** is VS Code's font at 13 px; headings of lists are small and in upper case, as in VS Code's views.
+- **Shape:** corners of 4 and 6 px, hairlines, no shadow under cards. A row's hover is a VS Code list's hover.
+- **Focus** is VS Code's focus colour, one pixel. Every control is reached with Tab, and the keys of section 12.7 work in the view as in the side panel.
+- **Motion:** the wheel of a stage that holds an MR turns as in Chrome and stops with "reduce motion". The late chip does not glow in VS Code.
+- **High contrast themes** are served by the theme's own colours; they were not looked at one by one.
+
+### 14.7 Proposed use case
+
+> **UC-36 Use Balto in VS Code.** *Actor:* any member, in a workspace or dev container that reaches the team's GitLab without a sign-in. *Trigger:* VS Code opens the workspace. 1. Balto finds the GitLab address: the setting `balto.gitlabUrl`, else the environment, else the git remote of the workspace. 2. Balto asks GitLab who the member is, and GitLab answers. 3. The member chooses their team or "Only my merge requests", once. 4. From then on the Balto view, the status bar and VS Code's notifications show and do what the side panel, the toolbar icon and the notifications do in Chrome. *A1 No address is found:* the view asks for it. *A2 GitLab names no user:* the view says so and offers "Try again"; nothing is guessed. *A3 The branch that is checked out has an open MR that Balto shows:* the status bar says whose move it is, and a click opens its row. *A4 Several VS Code windows:* GitLab is read once and each reminder is shown once, not once per window. *E1 The address does not answer as GitLab:* it is refused in those words.
+
+### 14.8 Open points
+
+1. **The team's name** is in the view's header in Chrome. VS Code's title bar says "Balto"; the name is in the full view and in Settings only.
+2. **A keyboard shortcut** to open the view or the quick pick is not set: VS Code and its extensions use most combinations. A member binds "Balto: Go to a Merge Request…" in Keyboard Shortcuts.
+3. **The quick pick has no actions.** A button on each line ("Review", "Open in GitLab") would save a step.
+4. **The secondary side bar** would be the natural home, beside the code as in Chrome. The view starts in the primary side bar and is dragged there.

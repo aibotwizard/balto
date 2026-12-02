@@ -16,3 +16,8 @@ e2e/screenshots/
 e2e/report/
 .DS_Store
 research_notes/
+extension-next/balto-vscode.vsix
+extension-next-2/dist-e2e/
+extension-next-2/e2e/test-results/
+extension-next-2/e2e/screenshots/
+extension-next-2/balto-vscode.vsix

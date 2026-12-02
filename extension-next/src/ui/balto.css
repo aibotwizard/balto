@@ -330,11 +330,20 @@ kbd { padding: 1px 6px; border: 1px solid var(--color-border); border-radius: 6p
 .evlist li { display: flex; align-items: center; gap: 6px; }
 
 /* the Overview: a tree of branches under each ticket */
-.tree, .tbranch { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.tbranch { margin: 6px 0 0 12px; padding-left: 14px; border-left: 2px solid var(--color-border); }
+.tree, .tbranch { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tbranch { margin: 4px 0 0 12px; padding-left: 14px; border-left: 2px solid var(--color-border); }
 .tbranch > .tnode { position: relative; }
-.tbranch > .tnode::before { content: ""; position: absolute; left: -14px; top: 18px; width: 12px; height: 2px; background: var(--color-border); }
-.tcard { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.tbranch > .tnode::before { content: ""; position: absolute; left: -14px; top: 15px; width: 12px; height: 2px; background: var(--color-border); }
+/* a card is three short lines: the title with "Actions", the branches, the pills */
+.tcard { display: flex; flex-direction: column; gap: 1px; padding: 5px 9px 6px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.thead { display: flex; align-items: baseline; gap: 8px; }
+.thead .rowtitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; line-height: 1.125rem; }
+.tcard .branch { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; font-size: .6875rem; line-height: 1rem; }
+.tcard .branch code { overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; flex: 0 1 auto; min-width: 2.5rem; }
+.tcard .branch .proj { overflow: hidden; text-overflow: ellipsis; flex: 0 2 auto; min-width: 0; }
+.tcard .rowfoot { margin-top: 3px; gap: 4px; }
+.tcard .pillx { height: 18px; padding: 0 6px; }
+.tgroup > .life { margin: 2px 0 4px; }
 .tcard.lvl-soon { border-left: 3px solid var(--color-warn-text); }
 .tcard.lvl-late { border-left: 3px solid var(--color-late-text); }
 .tcard.lvl-ok { border-left: 3px solid var(--color-ok-text); }
@@ -397,7 +406,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--color-border); border-radius: 6p
 .fullview .stack > .life.pickable, .fullview .stack > .seg { max-width: 560px; }
 
 /* the navigation with drawn icons */
-.sp-nav { grid-template-columns: repeat(5, 1fr); }
+.sp-nav { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .sp-nav button { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .sp-nav button span { font-size: .6875rem; line-height: 1rem; }
 .fv-side a.nav-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius-control); font-weight: 600; color: var(--color-text-muted); text-decoration: none; margin-top: var(--space-2); }

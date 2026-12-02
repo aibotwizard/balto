@@ -4,8 +4,8 @@
 import { createGitLab } from '../gitlab/api';
 import { ALERT_FRAME_COUNT, iconPaths } from './badge';
 import type { ChromeApi } from './chrome';
-import { NOTE_PREFIX, noteButtons } from './dispatcher';
 import { createHttp } from './http';
+import { noteClicked, type NoteSurface } from './note_click';
 import { sameMr } from '../gitlab/links';
 import { boardOf } from './board';
 import { allViews } from './model';
@@ -118,52 +118,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-// X4: a click on the body opens the MR in GitLab and its card in the side panel.
-chrome.notifications.onClicked.addListener((id) => {
-  if (!id.startsWith(NOTE_PREFIX)) return;
-  void serial(async () => {
-    const { mr } = await noteButtons(deps, id);
-    await chrome.notifications.clear(id);
-    if (!mr) {
-      await chrome.tabs.create({ url: chrome.runtime.getURL('ui/app.html?view=full#home') });
-      return;
-    }
-    await api.storage.local.set({ focus: { key: mr, sheet: null } });
-    const stored = await load(api);
-    const url = stored.cache.mrs[mr]?.observation.webUrl;
-    const windowId = url ? await openMr(url) : undefined;
-    if (windowId !== undefined) await chrome.sidePanel.open({ windowId }).catch(() => undefined);
-  });
-});
-
-chrome.notifications.onButtonClicked.addListener((id, index) => {
-  if (!id.startsWith(NOTE_PREFIX)) return;
-  void serial(async () => {
-    const { mr, buttons } = await noteButtons(deps, id);
-    const does = buttons[index];
-    await chrome.notifications.clear(id);
-    if (does === 'queue' || !mr) {
-      await chrome.tabs.create({ url: chrome.runtime.getURL('ui/app.html?view=full#home') });
-      return;
-    }
-    const stored = await load(api);
-    const url = stored.cache.mrs[mr]?.observation.webUrl;
-    if (does === 'wait') return;
-    if (does === 'set_reviewer' || does === 'reassign') {
-      // A click on the button is the member's click: the write may go. On failure the card says why.
-      const view = [...boardOf(stored, deps.now()).mine].find((v) => v.key === mr);
-      const username = view?.suggestion?.username;
-      if (username) {
-        const answer = await handle(deps, { type: 'act', act: does, key: mr, username });
-        if (answer.ok) return;
-      }
-    }
-    // "Choose" and "Choose someone" open the list of people who can take the review.
-    const sheet = does === 'commit' ? 'commit' : does === 'cant_review' ? 'cant' : does === 'choose' ? 'someone' : null;
-    await api.storage.local.set({ focus: { key: mr, sheet } });
-    const windowId = url ? await openMr(url) : undefined;
-    if (sheet && windowId !== undefined) await chrome.sidePanel.open({ windowId }).catch(() => undefined);
-  });
-});
+// X4: a click on the body opens the MR in GitLab and its card in the side panel; a button does what it says.
+const surface: NoteSurface = {
+  openMr,
+  openPanel: async (windowId) => void (windowId !== undefined && (await chrome.sidePanel.open({ windowId }).catch(() => undefined))),
+  openHome: async () => void (await chrome.tabs.create({ url: chrome.runtime.getURL('ui/app.html?view=full#home') })),
+};
+chrome.notifications.onClicked.addListener((id) => void serial(() => noteClicked(deps, surface, id, null)));
+chrome.notifications.onButtonClicked.addListener((id, index) => void serial(() => noteClicked(deps, surface, id, index)));
 
 void start();

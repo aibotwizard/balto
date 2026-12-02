@@ -5,8 +5,8 @@ import { BASE, scenario, type Scenario } from '../../test/scenario';
 import { createGitLab } from '../gitlab/api';
 import { isFailure } from '../gitlab/port';
 import { emptyMemberFile, type MemberFile } from '../teamspace/schemas';
-import { createSpace, readSpace, updateMyFile, type SpaceState } from '../teamspace/space';
-import { evaluate, mrKey, type EvalInput } from './evaluate';
+import { createSpace, readSpace, updateMyFile, updateTeamFile, type SpaceState } from '../teamspace/space';
+import { evaluate, isOffToday, mrKey, type EvalInput } from './evaluate';
 
 // Monday 23 November 2026. Bern is UTC+1: 08:00 UTC is 09:00 in Bern.
 const at = (time: string, day = 23) => `2026-11-${day}T${time}:00.000Z`;
@@ -146,7 +146,7 @@ describe('The evaluator, in a team (plan E4.5, UC-05, UC-06)', () => {
     expect((await board(s, at('09:00'), { space, me: 'sam' })).needsReviewer.map((v) => [v.key, v.actions])).toEqual([['payments/web!140', ['take', 'dismiss']]]);
   });
 
-  it('UC-05 A1: someone on time off or away is not suggested', async () => {
+  it('UC-05 step 3: someone on time off or away is not suggested', async () => {
     const s = scenario(at('08:00'));
     s.model.mr(s.web, 140, s.people.teo, { createdAt: at('08:00') });
     const space = await teamSpace(s, {
@@ -156,6 +156,32 @@ describe('The evaluator, in a team (plan E4.5, UC-05, UC-06)', () => {
     const b = await board(s, at('09:00'), { space });
     // Ana is away and Ben is off; of Lea and Sam, Lea comes first by name.
     expect(b.mine[0]?.suggestion?.username).toBe('lea');
+  });
+
+  it('UC-05 E6: someone on a team holiday or a day they do not work is not suggested', async () => {
+    const s = scenario(at('08:00'));
+    const { teo, sam, ben, lea } = s.people;
+    s.model.mr(s.web, 140, teo, { createdAt: at('08:00') });
+    // Ben, Lea and Sam were each asked for a review today, Ana for none: by load alone Ana is next.
+    s.model.requestReview(s.model.mr(s.api, 131, sam, { createdAt: at('07:00') }), sam, ben, at('08:00'));
+    s.model.requestReview(s.model.mr(s.api, 132, sam, { createdAt: at('07:00') }), sam, lea, at('08:00'));
+    s.model.requestReview(s.model.mr(s.api, 133, ben, { createdAt: at('07:00') }), ben, sam, at('08:00'));
+    const same = (f: MemberFile) => f;
+    const space = await teamSpace(s, { ana: same, ben: same, lea: same, sam: same });
+    const mine = async (state: SpaceState) => (await board(s, at('09:00'), { space: state })).mine.find((v) => v.key === 'payments/web!140');
+    expect((await mine(space))?.suggestion?.username).toBe('ana');
+    // 23 November 2026 is a Monday, and Ana does not work on Mondays: the write would refuse her, so she is not suggested.
+    const { mon: _monday, ...noMonday } = emptyMemberFile().workingHours;
+    const partTime: SpaceState = { ...space, members: space.members.map((m) => (m.username === 'ana' && m.file.value ? { ...m, file: { ...m.file, value: { ...m.file.value, workingHours: noMonday } } } : m)) };
+    expect(isOffToday(partTime.members.find((m) => m.username === 'ana')!.file.value, [], at('09:00'))).toBe(true);
+    expect((await mine(partTime))?.suggestion?.username).toBe('ben');
+    // A team holiday: every Developer is off, so nobody is suggested and there is nothing to set (UC-05 E1).
+    const gitlab = createGitLab({ base: BASE, http: modelHttp(s.model) });
+    const changed = await updateTeamFile(gitlab, space.ref, (t) => ({ ...t, holidays: ['2026-11-23'] }), 'Balto: a holiday');
+    if ('kind' in changed) throw new Error(changed.detail);
+    const holiday = await readSpace(gitlab, space.ref, null, s.clock.now);
+    if (isFailure(holiday)) throw new Error(holiday.detail);
+    expect(await mine(holiday)).toMatchObject({ suggestion: null, actions: ['open', 'dismiss'] });
   });
 
   it('UC-06 A5: a take-over is offered only after the target is missed', async () => {

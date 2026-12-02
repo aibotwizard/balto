@@ -338,7 +338,7 @@ describe('Home, the human in the loop (UX section 13)', () => {
     expect(Array.from(root.querySelectorAll('.elsewhere .pillx')).map((p) => p.textContent)).toEqual(['1 in review']);
   });
 
-  it('UC-31 A3: several MRs of one ticket are one item, closed until opened, and can be dismissed and snoozed as one', async () => {
+  it('UC-31 A4: several MRs of one ticket are one item, closed until opened, and can be dismissed and snoozed as one', async () => {
     const { snapshot } = await busy();
     const { root, a } = render(snapshot);
     const ticket = root.querySelector('.tix[data-ticket="ATK-102"]') as HTMLElement;
@@ -391,7 +391,63 @@ describe('Home, the human in the loop (UX section 13)', () => {
     expect(pills.map((p) => p.textContent)).toEqual(['1 draft', '1 in review']);
     expect(root.querySelector(`[data-row="${key(30)}"]`)).toBeNull();
     pills[0]!.click();
-    expect(a.stage).toHaveBeenCalledWith('draft', 'mine');
+    expect(a.stage).toHaveBeenCalledWith('draft', 'team');
+  });
+
+  it('UC-34: an MR I reviewed and no longer hold is counted under "Not your move" and can be listed', async () => {
+    /** Sam's !50, where Teo asked for changes; Sam's !51, which needs two approvals: Teo approved, Ana has not answered. */
+    async function reviewed(team: boolean) {
+      const h = harness(scenario(at('08:00')));
+      const { teo, sam, ana } = h.s.people;
+      const m = h.s.model;
+      const changes = m.mr(h.s.api, 50, sam, { title: 'Retry', createdAt: at('07:00') });
+      const half = m.mr(h.s.api, 51, sam, { title: 'Headers', createdAt: at('07:00'), approvalsLeft: 2 });
+      m.requestReview(changes, sam, teo, at('08:00'));
+      m.requestReview(half, sam, teo, at('08:00'));
+      m.requestReview(half, sam, ana, at('08:00'));
+      if (team) teamSpace(h, ['payments/api']);
+      await setUp(h, team ? 'payments/balto-team' : undefined);
+      m.requestChanges(changes, teo, at('08:30'));
+      m.approve(half, teo, at('08:30'));
+      h.s.clock.set(at('08:31'));
+      return { h, snapshot: (await h.send({ type: 'refresh' })).snapshot };
+    }
+    for (const team of [true, false]) {
+      const { h, snapshot } = await reviewed(team);
+      // The engine: neither waits on Teo any more, and both are still listed and counted, once.
+      expect(snapshot.waiting).toEqual([]);
+      expect(snapshot.team.map((v) => [v.iid, v.role, v.onMe, v.state, v.actions]).sort()).toEqual([
+        [50, 'reviewer', false, 'with_author', ['dismiss']],
+        [51, 'reviewer', false, 'waiting_for_review', ['dismiss']],
+      ]);
+      expect(snapshot.queue.decisions).toEqual([]);
+      expect(snapshot.queue.elsewhere.filter((step) => step.count > 0).map((step) => [step.stage, step.count])).toEqual([['review', 1], ['author', 1]]);
+      // Home: two numbers under "Not your move", and a click on a number lists the MR it counts.
+      const { root, a } = render(snapshot);
+      const pills = Array.from(root.querySelectorAll<HTMLElement>('.elsewhere .pillx'));
+      expect(pills.map((p) => p.textContent)).toEqual(['1 in review', '1 with its author']);
+      pills[1]!.click();
+      expect(a.stage).toHaveBeenCalledWith('author', 'team');
+      const listed = render(snapshot, uiOf({ tab: 'team', stage: 'author' })).root;
+      expect(rowsOf(listed, 'Author').map(idOf)).toEqual([key(50)]);
+      expect(rowsOf(render(snapshot, uiOf({ tab: 'team', stage: 'review' })).root, 'Review').map(idOf)).toEqual([key(51)]);
+      const tabs = Array.from(root.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
+      if (team) {
+        // In a team it is in the scope "Team", under "Everything else".
+        expect(tabs).toEqual(['Needs me 0', 'Mine 0', 'Team 2']);
+        expect(listed.querySelector('.sect h2')?.textContent).toBe('Author · Team');
+        expect(rowsOf(render(snapshot, uiOf({ tab: 'team' })).root, 'Everything else').map(idOf).sort()).toEqual([key(50), key(51)]);
+        // UC-06 A5: past the target, a take-over is not offered to someone who is a reviewer of the MR already.
+        h.s.clock.set(at('13:00'));
+        const late = (await h.send({ type: 'refresh' })).snapshot.team.find((v) => v.iid === 51);
+        expect(late).toMatchObject({ clock: { kind: 'late' }, holders: [{ username: 'ana' }], actions: ['dismiss'] });
+      } else {
+        // Alone there is no scope "Team": the number lists its stage among every open MR Balto shows the member.
+        expect(tabs).toEqual(['Needs me 0', 'Mine 0']);
+        expect(listed.querySelector('.sect h2')?.textContent).toBe('Author · Open MRs');
+        expect(listed.querySelector('.life.pickable')?.getAttribute('aria-label')).toBe('Open MRs: 1 in Review, 1 in Author');
+      }
+    }
   });
 
   it('UC-35: an MR opened by an agent carries the tag "agent" beside the accountable person', async () => {
@@ -450,9 +506,13 @@ describe('The Overview and Settings', () => {
     const h = harness(scenario(at('08:00')));
     const { teo, sam } = h.s.people;
     h.s.model.mr(h.s.api, 1, teo, { title: 'Retry', sourceBranch: 'feat/ATK-102-retry', createdAt: at('07:00'), pipeline: 'running' });
-    h.s.model.requestReview(h.s.model.mr(h.s.api, 3, sam, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), sam, teo, at('07:40'));
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 3, teo, { title: 'Typo', sourceBranch: 'fix/ATK-102-typo', createdAt: at('07:00') }), teo, sam, at('07:40'));
+    // Sam's MR waits on Teo: it is on Home, never in the Overview.
+    h.s.model.requestReview(h.s.model.mr(h.s.api, 9, sam, { title: 'Not mine', sourceBranch: 'feat/ATK-102-other', createdAt: at('07:00') }), sam, teo, at('07:40'));
     const { snapshot } = await setUp(h);
-    const { root, a } = render(snapshot, uiOf({ route: 'tree' }));
+    const { root, a, text } = render(snapshot, uiOf({ route: 'tree' }));
+    expect(text()).not.toContain('Not mine');
+    expect(text()).toContain('Your own open MRs');
     const group = root.querySelector('.tgroup') as HTMLElement;
     // The ticket's own line of stages: where its MRs are, with a wheel in each stage that holds one.
     const ticket = group.querySelector(':scope > .life') as HTMLElement;

@@ -5,6 +5,7 @@ import type { InboxEntry, InboxGroup } from '../../engine/model';
 import type { Snapshot } from '../../engine/service';
 import { ago } from '../../words';
 import { append, h } from '../dom';
+import { here } from '../host';
 import { icon, type IconName } from '../icons';
 import { mrRow } from '../row';
 import { rowContext } from './home';
@@ -67,7 +68,7 @@ export function inbox(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const groups = ui.inboxOnlyMine ? s.inbox.filter((g) => g.needsMe) : s.inbox;
   append(
     root,
-    h('div', { class: 'inboxhead' }, h('p', { class: 'small muted grow' }, 'What Balto showed you in the last 14 days, kept in this browser. Each entry shows the MR as it stands now.'), h('button', { class: `btn sm toggle`, 'aria-pressed': String(ui.inboxOnlyMine), 'data-fid': 'only-mine', onclick: () => a.inboxOnlyMine(!ui.inboxOnlyMine) }, 'Only what needs me')),
+    h('div', { class: 'inboxhead' }, h('p', { class: 'small muted grow' }, `What Balto showed you in the last 14 days, kept in ${here(s)}. Each entry shows the MR as it stands now.`), h('button', { class: `btn sm toggle`, 'aria-pressed': String(ui.inboxOnlyMine), 'data-fid': 'only-mine', onclick: () => a.inboxOnlyMine(!ui.inboxOnlyMine) }, 'Only what needs me')),
     groups.length > 0 ? h('div', { class: 'card inbox', role: 'list', 'aria-label': 'Inbox' }, ...groups.map((g) => entry(g, s, ui, a))) : h('p', { class: 'banner' }, 'Nothing in the Inbox needs you now.'),
   );
   return root;

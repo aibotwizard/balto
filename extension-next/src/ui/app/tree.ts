@@ -1,4 +1,4 @@
-// The Overview (asked for on 30 November 2026): the open MRs as trees. A branch that follows another
+// The Overview (asked for on 30 November 2026): the member's own open MRs as trees. A branch that follows another
 // branch hangs under it; every MR says what state it is in and for how long; branches named after
 // the same Jira ticket are bound together, and the ticket opens in Jira at the address set in Settings.
 import type { Snapshot } from '../../engine/service';
@@ -24,8 +24,8 @@ function nodeView(node: TreeNode, s: Snapshot, ui: UiState, a: AppActions): HTML
     h(
       'div',
       { class: `tcard lvl-${v.level}` },
-      gitlabLink(v.links.overview, { class: 'rowlink rowtitle', 'data-fid': `tree|${v.key}:title`, title: 'Open in GitLab' }, a.open, h('b', {}, `!${v.iid} `), v.title),
-      h('span', { class: 'small muted branch' }, icon('merge', { size: 12 }), h('code', {}, v.sourceBranch), ' → ', h('code', {}, v.targetBranch), ` · ${v.projectPath}`),
+      h('div', { class: 'thead' }, gitlabLink(v.links.overview, { class: 'rowlink rowtitle', 'data-fid': `tree|${v.key}:title`, title: `${v.title} · open in GitLab` }, a.open, h('b', {}, `!${v.iid} `), v.title), h('button', { class: 'link small', 'data-fid': `tree|${v.key}:show`, onclick: () => a.show(v.key) }, 'Actions')),
+      h('span', { class: 'small muted branch', title: `${v.sourceBranch} → ${v.targetBranch} · ${v.projectPath}` }, icon('merge', { size: 12 }), h('code', {}, v.sourceBranch), ' → ', h('code', {}, v.targetBranch), h('span', { class: 'proj' }, ` · ${v.projectPath}`)),
       h(
         'span',
         { class: 'rowfoot' },
@@ -36,8 +36,6 @@ function nodeView(node: TreeNode, s: Snapshot, ui: UiState, a: AppActions): HTML
         clockPill(v),
         agentTag(v),
         v.pipeline === 'failed' && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: 'pillx late', title: 'Pipeline failed: open it in GitLab' }, a.open, icon('cross', { size: 12 }), 'Pipeline') : null,
-        h('span', { class: 'grow' }),
-        h('button', { class: 'link small', 'data-fid': `tree|${v.key}:show`, onclick: () => a.show(v.key) }, 'Actions'),
       ),
       open && now >= 0 ? lifeView(node.steps, `!${v.iid}: stage ${now + 1} of ${node.steps.length}, ${STAGE_WORDS[node.steps[now]!.stage]}`, { counts: false }) : null,
     ),
@@ -54,9 +52,9 @@ function groupView(group: TicketGroup, s: Snapshot, ui: UiState, a: AppActions):
 }
 
 export function treeScreen(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
-  const root = h('div', { class: 'stack' }, h('h2', {}, 'Overview'), h('p', { class: 'small muted' }, 'Every open MR Balto shows you, under its Jira ticket. An MR whose branch follows another branch hangs under it. Durations are working time.'));
+  const root = h('div', { class: 'stack' }, h('h2', {}, 'Overview'), h('p', { class: 'small muted' }, 'Your own open MRs, under their Jira ticket. A branch that follows another hangs under it.'));
   const total = s.tree.reduce((n, g) => n + g.count, 0);
-  if (total === 0) return append(root, h('p', { class: 'banner' }, 'No MR is open.'));
+  if (total === 0) return append(root, h('p', { class: 'banner' }, 'You have no open MRs.'));
   append(root, h('label', { class: 'filter' }, icon('search'), h('input', { class: 'field', type: 'search', placeholder: 'Filter: ticket, !131, title, branch, project, author', 'aria-label': 'Filter the overview', value: ui.filter, 'data-fid': 'filter', oninput: (e: Event) => a.setFilter((e.target as HTMLInputElement).value) })));
   const groups = s.tree.map((g) => groupView(g, s, ui, a)).filter((g): g is HTMLElement => g !== null);
   if (groups.length === 0) append(root, h('p', { class: 'banner' }, `Nothing here matches "${ui.filter}".`));

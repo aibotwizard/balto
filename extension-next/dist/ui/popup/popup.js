@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   // extension-next/src/content/detect.ts
-  function detectInstallation(page = document, location = new URL(window.location.href)) {
+  function detectInstallation(page = document, location2 = new URL(window.location.href)) {
     const meta = (selector, attribute = "content") => page.querySelector(selector)?.getAttribute(attribute)?.trim() || null;
     const tidy = (address) => {
       try {
@@ -12,12 +12,12 @@
         return null;
       }
     };
-    if (location.protocol !== "https:" && location.protocol !== "http:") return null;
+    if (location2.protocol !== "https:" && location2.protocol !== "http:") return null;
     const application = page.querySelector('meta[name="application-name"]');
     if (application && (application.getAttribute("data-name") === "jira" || application.getAttribute("content") === "JIRA")) {
       const stated = meta('meta[name="ajs-base-url"]');
       const contextPath = meta('meta[name="ajs-context-path"]') ?? "";
-      const base2 = tidy(stated ?? `${location.origin}${contextPath}`);
+      const base2 = tidy(stated ?? `${location2.origin}${contextPath}`);
       if (!base2) return null;
       const version = application.getAttribute("data-version") || meta('meta[name="ajs-version-number"]');
       return { kind: "jira", base: base2, version: version || null, projectPath: null, pageType: null };
@@ -35,11 +35,11 @@
       }
     }
     if (root2 === null && projectPath) {
-      const at = location.pathname.indexOf(`/${projectPath}/`);
-      if (at >= 0) root2 = location.pathname.slice(0, at);
+      const at = location2.pathname.indexOf(`/${projectPath}/`);
+      if (at >= 0) root2 = location2.pathname.slice(0, at);
     }
     if (root2 === null) return null;
-    const base = tidy(`${location.origin}${root2}`);
+    const base = tidy(`${location2.origin}${root2}`);
     if (!base) return null;
     return { kind: "gitlab", base, version: null, projectPath, pageType: body.getAttribute("data-page") || null };
   }
@@ -273,7 +273,8 @@
     for (const el of root2.querySelectorAll("[data-scroll]")) scrolls.set(el.dataset.scroll ?? "", el.scrollTop);
     const active = root2.ownerDocument.activeElement;
     const fid = active instanceof HTMLElement && root2.contains(active) ? active.dataset.fid ?? null : null;
-    const caret = active instanceof HTMLInputElement && fid ? [active.selectionStart, active.selectionEnd] : null;
+    const isField = (el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    const caret = isField(active) && fid ? [active.selectionStart, active.selectionEnd] : null;
     root2.replaceChildren(...children.filter((c) => c !== null));
     for (const el of root2.querySelectorAll("[data-scroll]")) {
       const top = scrolls.get(el.dataset.scroll ?? "");
@@ -283,7 +284,7 @@
     const next = Array.from(root2.querySelectorAll("[data-fid]")).find((el) => el.dataset.fid === fid);
     if (!next) return;
     next.focus({ preventScroll: true });
-    if (caret && next instanceof HTMLInputElement) {
+    if (caret && isField(next)) {
       try {
         next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
       } catch {
@@ -380,10 +381,7 @@
   }
 
   // extension-next/src/ui/transport.ts
-  async function send(message) {
-    return await chrome.runtime.sendMessage(message);
-  }
-  async function openInGitLab(url) {
+  async function openTab(url) {
     const root2 = mrRootOf(url);
     const target = url.split("#")[0] ?? url;
     const tabs = await chrome.tabs.query({ url: `${root2 ?? target}*` }).catch(() => []);
@@ -396,26 +394,51 @@
     }
     await chrome.tabs.create({ url });
   }
-  async function openFullView(screen = "home") {
-    const url = chrome.runtime.getURL(`ui/app.html?view=full#${screen}`);
-    const existing = await chrome.tabs.query({ url: chrome.runtime.getURL("ui/app.html*") }).catch(() => []);
-    const tab = existing.find((t) => t.url?.includes("view=full"));
-    if (tab?.id !== void 0) {
-      await chrome.tabs.update(tab.id, { active: true, url });
-      return;
-    }
-    await chrome.tabs.create({ url });
-  }
-  async function openSidePanel() {
-    try {
-      const win = await chrome.windows.getCurrent();
-      if (win.id === void 0) return false;
-      await chrome.sidePanel.open({ windowId: win.id });
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  var chromeHost = {
+    send: async (message) => await chrome.runtime.sendMessage(message),
+    openInGitLab: openTab,
+    async openFullView(screen = "home") {
+      const url = chrome.runtime.getURL(`ui/app.html?view=full#${screen}`);
+      const existing = await chrome.tabs.query({ url: chrome.runtime.getURL("ui/app.html*") }).catch(() => []);
+      const tab = existing.find((t) => t.url?.includes("view=full"));
+      if (tab?.id !== void 0) {
+        await chrome.tabs.update(tab.id, { active: true, url });
+        return;
+      }
+      await chrome.tabs.create({ url });
+    },
+    async openSidePanel() {
+      try {
+        const win = await chrome.windows.getCurrent();
+        if (win.id === void 0) return false;
+        await chrome.sidePanel.open({ windowId: win.id });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    start: () => ({ view: new URLSearchParams(location.search).get("view") === "full" ? "full" : "panel", route: location.hash.slice(1) || "home" }),
+    routeChanged: (route) => history.replaceState(null, "", `#${route}`),
+    onChanged: (listener) => chrome.storage.onChanged.addListener(listener),
+    async activeMrUrl() {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+      return tab?.url ?? null;
+    },
+    onActiveMr(listener) {
+      chrome.tabs.onActivated.addListener(listener);
+      chrome.tabs.onUpdated.addListener((_id, change) => {
+        if (change.url || change.status === "complete") listener();
+      });
+    },
+    onGo: () => void 0,
+    copy: (text) => navigator.clipboard.writeText(text),
+    confirm: async (question) => confirm(question)
+  };
+  var host = chromeHost;
+  var send = (message) => host.send(message);
+  var openInGitLab = (url) => host.openInGitLab(url);
+  var openFullView = (screen = "home") => host.openFullView(screen);
+  var openSidePanel = () => host.openSidePanel();
 
   // extension-next/src/ui/life.ts
   var STAGE_WORDS = { draft: "Draft", checks: "Pipeline", review: "Review", author: "Author", ready: "Ready" };
@@ -520,7 +543,7 @@
     const title = gitlabLink(v.links.overview, { class: "rowlink rowtitle", "data-fid": `${id}:title`, title: "Open in GitLab" }, a.open, h("b", {}, `!${v.iid} `), v.title);
     const pipeline = v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab", "data-fid": `${id}:pipe` }, a.open, icon("cross", { size: 12 }), "Pipeline") : v.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, icon("check", { size: 12, label: "Pipeline passed" })) : null;
     const foot = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
-    foot.push(agentTag(v), pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, "open in this tab") : null);
+    foot.push(agentTag(v), pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, ctx.onTabWords ?? "open in this tab") : null);
     const bar = h(
       "span",
       { class: "rowbar" },

@@ -12,7 +12,7 @@ export function answerOf(status: number, headers: Record<string, string>, body: 
   return { status, header: (name) => headers[name.toLowerCase()] ?? null, json: async () => body };
 }
 
-async function fromResponse(response: Response): Promise<HttpAnswer> {
+export async function fromResponse(response: Response): Promise<HttpAnswer> {
   const headers: Record<string, string> = {};
   response.headers.forEach((value, key) => {
     headers[key.toLowerCase()] = value;

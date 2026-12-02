@@ -295,6 +295,14 @@ A throwaway unpacked extension in `extension-next/spikes/` with one button per c
 
 **Exit:** with sixty open MRs in the stub GitLab, Home shows one decision, at most seven more, and the rest as numbers; no list is longer than the screen until the member asks. **Checked with eleven reviews in the view tests, not with sixty in the stub.**
 
+## EV The same extension in VS Code
+
+**Asked for and built on 1 December 2026.** [In VS Code](vscode.md) is the plan and the record: where each surface goes, the structure, and in its section 9 the tasks V1 to V8 with their tests and what is not built. What it is and what differs from Chrome is specified in [specification, section 11](specification.md#11-in-vs-code); what the member sees, and the proposed use case UC-36, in [UX, section 14](ux.md#14-balto-in-vs-code); how to install it in [Install Balto in VS Code](vscode-install.md). In short: `src/vscode/` is a second shell over the same engine and the same screens; it calls GitLab's REST interface from the workspace with no sign-in and keeps no token; `build.mjs` writes `dist-vscode/` and `balto-vscode.vsix` beside `dist/`.
+
+`npm run verify` is green with it: 418 unit tests in the package and 20 end-to-end tests, 9 of them for the VS Code view; one more, in a real VS Code, runs on request.
+
+Two things changed in the shared code, and nothing in what the Chrome extension does: `ui/transport.ts` is now an interface with Chrome as the default host, and a click on a notification is handled in `engine/note_click.ts` for both hosts.
+
 ## E5 Plans, agreement and insights
 
 **Size:** L · **Covers:** UC-22, UC-03, UC-13

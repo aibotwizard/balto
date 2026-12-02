@@ -1,0 +1,196 @@
+/* Balto's look in VS Code (docs/extension-next/vscode.md, section 8). It is loaded after balto.css
+   and changes no structure: it sets Balto's tokens from the colours of the VS Code theme in use, so
+   light, dark and high contrast themes all work, and makes the controls VS Code's own.
+   The fallbacks after each variable are for a theme that leaves that colour out. */
+:root[data-host="vscode"] {
+  color-scheme: dark;
+  /* the three signals, from the theme's chart colours */
+  --b-red: var(--vscode-charts-red, var(--vscode-errorForeground, #f14c4c));
+  --b-amber: var(--vscode-charts-yellow, var(--vscode-editorWarning-foreground, #cca700));
+  --b-green: var(--vscode-charts-green, var(--vscode-testing-iconPassed, #73c991));
+  --b-accent: var(--vscode-textLink-foreground, var(--vscode-focusBorder, #3794ff));
+  --b-fg: var(--vscode-foreground, #cccccc);
+  --b-line: var(--vscode-widget-border, var(--vscode-panel-border, color-mix(in srgb, var(--b-fg) 18%, transparent)));
+
+  --radius-control: 4px; --radius-card: 6px; --radius-full: 4px;
+  --color-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --color-surface: var(--vscode-editor-background);
+  --color-surface-sunken: var(--vscode-input-background);
+  --color-fill: var(--vscode-button-secondaryBackground, color-mix(in srgb, var(--b-fg) 12%, transparent));
+  --color-fill-hover: var(--vscode-button-secondaryHoverBackground, color-mix(in srgb, var(--b-fg) 18%, transparent));
+  --color-border: var(--b-line);
+  --color-border-strong: var(--vscode-input-border, color-mix(in srgb, var(--b-fg) 45%, transparent));
+  --color-text: var(--b-fg);
+  --color-text-muted: var(--vscode-descriptionForeground, color-mix(in srgb, var(--b-fg) 70%, transparent));
+  --color-primary: var(--b-accent);
+  --color-primary-hover: var(--vscode-textLink-activeForeground, var(--b-accent));
+  --color-on-primary: var(--vscode-button-foreground, #ffffff);
+  --color-primary-soft: color-mix(in srgb, var(--b-accent) 16%, transparent);
+  --color-primary-soft-text: var(--b-accent);
+  --color-warn-bg: color-mix(in srgb, var(--b-amber) 18%, transparent);
+  --color-warn-text: color-mix(in srgb, var(--b-amber) 82%, var(--b-fg));
+  --color-late-bg: color-mix(in srgb, var(--b-red) 18%, transparent);
+  --color-late-text: color-mix(in srgb, var(--b-red) 86%, var(--b-fg));
+  --color-late-fill: var(--b-red);
+  --color-ok-bg: color-mix(in srgb, var(--b-green) 16%, transparent);
+  --color-ok-text: color-mix(in srgb, var(--b-green) 82%, var(--b-fg));
+  --av1-fg: color-mix(in srgb, var(--vscode-terminal-ansiBlue, #3b8eea) 70%, var(--b-fg));
+  --av1-bg: color-mix(in srgb, var(--vscode-terminal-ansiBlue, #3b8eea) 24%, transparent);
+  --av2-fg: color-mix(in srgb, var(--vscode-terminal-ansiCyan, #11a8cd) 70%, var(--b-fg));
+  --av2-bg: color-mix(in srgb, var(--vscode-terminal-ansiCyan, #11a8cd) 24%, transparent);
+  --av3-fg: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 70%, var(--b-fg));
+  --av3-bg: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 24%, transparent);
+  --av4-fg: color-mix(in srgb, var(--vscode-terminal-ansiMagenta, #bc3fbc) 70%, var(--b-fg));
+  --av4-bg: color-mix(in srgb, var(--vscode-terminal-ansiMagenta, #bc3fbc) 24%, transparent);
+  --av5-fg: color-mix(in srgb, var(--vscode-charts-purple, #b180d7) 70%, var(--b-fg));
+  --av5-bg: color-mix(in srgb, var(--vscode-charts-purple, #b180d7) 24%, transparent);
+  --shadow-1: none;
+  --shadow-2: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+  --shadow-3: 0 4px 18px var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+  --scrim: color-mix(in srgb, var(--vscode-editor-background, #000) 55%, transparent);
+  --font: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
+  --mono: var(--vscode-editor-font-family, ui-monospace, Menlo, Consolas, monospace);
+}
+:root[data-host="vscode"][data-scheme="light"] { color-scheme: light; }
+/* The full view is an editor tab: the editor's background, with the cards a step off it. */
+:root[data-host="vscode"][data-view="full"] {
+  --color-bg: var(--vscode-editor-background);
+  --color-surface: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+}
+
+[data-host="vscode"] body { padding: 0; background: var(--color-bg); color: var(--color-text); }
+[data-host="vscode"] :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+[data-host="vscode"] .balto { font: 400 13px/18px var(--font); }
+[data-host="vscode"] input[type="checkbox"], [data-host="vscode"] input[type="radio"] { accent-color: var(--vscode-button-background, var(--b-accent)); }
+[data-host="vscode"] code { font-family: var(--mono); }
+
+/* ---- the view in the side bar: VS Code's title bar carries the name and the actions */
+[data-host="vscode"] .sidepanel > .head { display: none; }
+[data-host="vscode"] .sp-scroll { padding: 10px 12px 12px; }
+/* Home, Overview, Inbox, Days and More are tabs at the top, as VS Code's panels have them. Words
+   alone where the side bar is narrow (it starts at about 300 px); with their icons where there is room. */
+[data-host="vscode"] .sp-nav { order: -1; display: flex; gap: 0; padding: 0 6px; border-top: 0; border-bottom: 1px solid var(--vscode-panel-border, var(--b-line)); background: var(--color-bg); overflow-x: auto; scrollbar-width: none; }
+[data-host="vscode"] .sp-nav button { flex: none; flex-direction: row; align-items: center; gap: 5px; padding: 7px 6px 6px; border-bottom: 1px solid transparent; margin-bottom: -1px; color: var(--vscode-panelTitle-inactiveForeground, var(--color-text-muted)); font: 400 11px/16px var(--font); text-transform: uppercase; }
+[data-host="vscode"] .sp-nav button span { font-size: 11px; line-height: 16px; }
+[data-host="vscode"] .sp-nav button .ic { display: none; width: 14px; height: 14px; }
+[data-host="vscode"] .sp-nav button:hover { color: var(--vscode-panelTitle-activeForeground, var(--color-text)); }
+[data-host="vscode"] .sp-nav button[aria-current="page"] { color: var(--vscode-panelTitle-activeForeground, var(--color-text)); border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder)); }
+[data-host="vscode"] .sp-nav .dot { position: static; width: 6px; height: 6px; }
+@media (min-width: 440px) {
+  [data-host="vscode"] .sp-nav { gap: 4px; padding: 0 8px; }
+  [data-host="vscode"] .sp-nav button { padding: 8px 8px 7px; }
+  [data-host="vscode"] .sp-nav button .ic { display: block; }
+}
+
+/* ---- lists and rows: flat, hairlines, a VS Code list's hover */
+[data-host="vscode"] .card { border-color: var(--b-line); }
+[data-host="vscode"] .row { padding: 8px 10px; gap: 10px; }
+[data-host="vscode"] .row:hover, [data-host="vscode"] .tix:hover { background-color: var(--vscode-list-hoverBackground, color-mix(in srgb, var(--b-fg) 5%, transparent)); }
+[data-host="vscode"] .row.open { background: var(--vscode-list-inactiveSelectionBackground, var(--color-primary-soft)); }
+[data-host="vscode"] .row.lvl-ok, [data-host="vscode"] .row.lvl-soon, [data-host="vscode"] .row.lvl-late { box-shadow: inset 2px 0 0 var(--edge); }
+[data-host="vscode"] .row.lvl-ok { --edge: var(--b-green); }
+[data-host="vscode"] .row.lvl-soon { --edge: var(--b-amber); background-color: color-mix(in srgb, var(--b-amber) 7%, transparent); }
+[data-host="vscode"] .row.lvl-late { --edge: var(--b-red); background-color: color-mix(in srgb, var(--b-red) 8%, transparent); }
+[data-host="vscode"] .rowtitle { font-weight: 600; }
+[data-host="vscode"] .av { width: 24px; height: 24px; font-size: 11px; }
+[data-host="vscode"] .av.sm { width: 18px; height: 18px; font-size: 10px; }
+[data-host="vscode"] .av.xs { width: 14px; height: 14px; font-size: 8px; }
+[data-host="vscode"] .av.lg { width: 36px; height: 36px; font-size: 15px; }
+[data-host="vscode"] .sect { margin: 14px 0 6px; }
+[data-host="vscode"] .sect:first-child { margin-top: 0; }
+[data-host="vscode"] .sect h2, [data-host="vscode"] .sect h3, [data-host="vscode"] .elsewhere h3 { font: 600 11px/16px var(--font); text-transform: uppercase; letter-spacing: .04em; color: var(--vscode-sideBarSectionHeader-foreground, var(--color-text)); }
+[data-host="vscode"] .stack > h2 { font: 600 13px/18px var(--font); }
+[data-host="vscode"] .count { padding: 0 6px; border-radius: 9px; background: var(--vscode-badge-background, var(--color-fill)); color: var(--vscode-badge-foreground, var(--color-text)); font: 400 11px/16px var(--font); }
+[data-host="vscode"] .tix { border-left-width: 2px; }
+
+/* ---- pills, chips and flags: small labels */
+[data-host="vscode"] .pillx { height: 18px; padding: 0 6px; font: 500 11px/1 var(--font); }
+[data-host="vscode"] .pillx.solid { background: var(--vscode-activityBarBadge-background, var(--vscode-button-background)); color: var(--vscode-activityBarBadge-foreground, var(--vscode-button-foreground)); }
+[data-host="vscode"] .chip { padding: 0 7px; font: 500 11px/18px var(--font); }
+[data-host="vscode"] .chip.late { animation: none; }
+[data-host="vscode"] .flag { border-radius: 3px; font: 500 10px/16px var(--font); text-transform: uppercase; letter-spacing: .03em; }
+[data-host="vscode"] .tag { font: 500 11px/16px var(--font); }
+[data-host="vscode"] .branch code, [data-host="vscode"] kbd { background: var(--vscode-textCodeBlock-background, var(--color-fill)); font: 400 11px/16px var(--mono); }
+[data-host="vscode"] kbd { border-color: var(--vscode-keybindingLabel-border, var(--b-line)); border-bottom-color: var(--vscode-keybindingLabel-bottomBorder, var(--b-line)); background: var(--vscode-keybindingLabel-background, var(--color-fill)); color: var(--vscode-keybindingLabel-foreground, var(--color-text)); border-radius: 3px; }
+
+/* ---- buttons, links, fields: VS Code's */
+[data-host="vscode"] .btn { min-height: 26px; padding: 3px 12px; border: 1px solid var(--vscode-button-border, transparent); background: var(--color-fill); color: var(--vscode-button-secondaryForeground, var(--color-text)); font: 400 13px/18px var(--font); }
+[data-host="vscode"] .btn:hover { background: var(--color-fill-hover); }
+[data-host="vscode"] .btn.primary, [data-host="vscode"] a.btn.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+[data-host="vscode"] .btn.primary:hover { background: var(--vscode-button-hoverBackground, var(--vscode-button-background)); }
+[data-host="vscode"] .btn.sm { min-height: 22px; padding: 1px 8px; font-size: 12px; }
+[data-host="vscode"] .mrcard .btn.full { min-height: 28px; }
+[data-host="vscode"] .link { font-weight: 400; text-decoration: none; }
+[data-host="vscode"] .link:hover { text-decoration: underline; color: var(--color-primary-hover); }
+[data-host="vscode"] .icon { width: 24px; height: 24px; border-radius: 5px; color: var(--vscode-icon-foreground, var(--color-text-muted)); }
+[data-host="vscode"] .rowbar .icon { width: 24px; height: 24px; }
+[data-host="vscode"] .icon:hover { background: var(--vscode-toolbar-hoverBackground, var(--color-fill)); }
+[data-host="vscode"] .field, [data-host="vscode"] .kv input, [data-host="vscode"] .kv select { padding: 3px 6px; border: 1px solid var(--vscode-input-border, var(--b-line)); border-radius: 4px; background: var(--vscode-input-background); color: var(--vscode-input-foreground, var(--color-text)); font: 400 13px/18px var(--font); }
+[data-host="vscode"] .field::placeholder { color: var(--vscode-input-placeholderForeground, var(--color-text-muted)); }
+[data-host="vscode"] .field:focus, [data-host="vscode"] .kv input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+[data-host="vscode"] select.field, [data-host="vscode"] select.status, [data-host="vscode"] .kv select { background: var(--vscode-dropdown-background, var(--vscode-input-background)); color: var(--vscode-dropdown-foreground, var(--color-text)); border: 1px solid var(--vscode-dropdown-border, var(--b-line)); border-radius: 4px; font: 400 13px/18px var(--font); }
+[data-host="vscode"] .filter { padding: 0 6px; border-color: var(--vscode-input-border, var(--b-line)); background: var(--vscode-input-background); }
+[data-host="vscode"] .filter .field { border: 0; background: none; padding: 4px 0; }
+[data-host="vscode"] .filter .field:focus { outline: none; }
+[data-host="vscode"] .filter:focus-within { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+[data-host="vscode"] .seg { padding: 2px; border: 1px solid var(--b-line); background: none; }
+[data-host="vscode"] .seg button { padding: 3px 6px; border-radius: 3px; font: 400 12px/18px var(--font); }
+[data-host="vscode"] .seg button:hover { color: var(--color-text); }
+[data-host="vscode"] .seg button[aria-selected="true"] { background: var(--color-fill); color: var(--vscode-button-secondaryForeground, var(--color-text)); box-shadow: none; }
+[data-host="vscode"] .choice, [data-host="vscode"] .opt { padding: 8px 10px; background: var(--color-surface); }
+[data-host="vscode"] .choice:hover, [data-host="vscode"] .opt:hover { border-color: var(--vscode-focusBorder); background: var(--vscode-list-hoverBackground, var(--color-surface)); }
+[data-host="vscode"] .radio label { padding: 2px 9px; border-radius: 4px; font-size: 12px; }
+[data-host="vscode"] .toggle[aria-pressed="true"] { background: var(--vscode-inputOption-activeBackground, var(--color-primary-soft)); color: var(--vscode-inputOption-activeForeground, var(--color-text)); border-color: var(--vscode-inputOption-activeBorder, transparent); }
+
+/* ---- what floats: the menu, a sheet, the undo line, the toast */
+[data-host="vscode"] .menu { padding: 4px; border: 1px solid var(--vscode-menu-border, var(--b-line)); border-radius: 6px; background: var(--vscode-menu-background, var(--color-surface)); color: var(--vscode-menu-foreground, var(--color-text)); }
+[data-host="vscode"] .menuitem { padding: 3px 10px; border-radius: 4px; color: inherit; font: 400 13px/20px var(--font); }
+[data-host="vscode"] .menuitem:hover, [data-host="vscode"] .menuitem:focus-visible { background: var(--vscode-menu-selectionBackground, var(--color-fill)); color: var(--vscode-menu-selectionForeground, var(--color-text)); }
+[data-host="vscode"] .menuhead { text-transform: uppercase; letter-spacing: .04em; font: 600 10px/16px var(--font); }
+[data-host="vscode"] .menusep { background: var(--vscode-menu-separatorBackground, var(--b-line)); }
+[data-host="vscode"] .sheet { padding: 14px; border: 1px solid var(--b-line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--vscode-editorWidget-background, var(--color-surface)); }
+[data-host="vscode"] .sheet h3 { font: 600 13px/18px var(--font); }
+[data-host="vscode"] .toast, [data-host="vscode"] .undo { border: 1px solid var(--vscode-notifications-border, var(--b-line)); border-radius: 6px; background: var(--vscode-notifications-background, var(--color-surface)); color: var(--vscode-notifications-foreground, var(--color-text)); font: 400 13px/18px var(--font); }
+[data-host="vscode"] .undo .btn { background: var(--color-fill); color: var(--vscode-button-secondaryForeground, var(--color-text)); }
+[data-host="vscode"] .undo .link { color: var(--color-primary); }
+[data-host="vscode"] .banner { padding: 6px 10px; border-left: 2px solid var(--vscode-textBlockQuote-border, var(--b-line)); border-radius: 2px; background: var(--vscode-textBlockQuote-background, var(--color-fill)); font-size: 12px; }
+[data-host="vscode"] .banner.going { border-left-color: var(--b-green); background: var(--color-ok-bg); }
+[data-host="vscode"] .banner.late { border-left-color: var(--b-red); background: var(--color-late-bg); }
+
+/* ---- Home: the next decision, the stages */
+[data-host="vscode"] .nextcard .card { border-width: 1px; border-color: var(--vscode-focusBorder); }
+[data-host="vscode"] .nextcard.lvl-late .card { border-color: var(--b-red); }
+[data-host="vscode"] .nextcard.lvl-soon .card { border-color: var(--b-amber); }
+[data-host="vscode"] .stepdot { width: 20px; height: 20px; border-width: 1px; }
+[data-host="vscode"] .steplabel { font: 400 10px/14px var(--font); text-transform: uppercase; letter-spacing: .03em; }
+[data-host="vscode"] .step.now .steplabel, [data-host="vscode"] .step.picked .steplabel { font-weight: 600; }
+[data-host="vscode"] .step + .step::before { height: 1px; top: 10px; }
+[data-host="vscode"] .life.pickable .step + .step::before { top: 12px; }
+[data-host="vscode"] .step.picked .stepdot { box-shadow: 0 0 0 2px color-mix(in srgb, var(--vscode-focusBorder) 45%, transparent); }
+[data-host="vscode"] .tcard { border-radius: 6px; }
+[data-host="vscode"] .tbranch { border-left-width: 1px; }
+[data-host="vscode"] .tbranch > .tnode::before { height: 1px; }
+[data-host="vscode"] .ticket, [data-host="vscode"] .tixbtn, [data-host="vscode"] .disclosure { font: 600 13px/18px var(--font); }
+
+/* ---- Setup, Settings and the other screens */
+[data-host="vscode"] .setup { padding: 14px 12px; }
+[data-host="vscode"] .setup .link { align-self: flex-start; }
+[data-host="vscode"] .setup h2, [data-host="vscode"] .mrcard h2 { font: 600 15px/20px var(--font); letter-spacing: 0; }
+[data-host="vscode"] .holder { padding: 10px; }
+[data-host="vscode"] .panel { padding: 12px 14px; margin-bottom: 12px; }
+[data-host="vscode"] .panel h3 { font: 600 13px/18px var(--font); margin-bottom: 6px; }
+[data-host="vscode"] .skeleton { height: 52px; background: color-mix(in srgb, var(--b-fg) 7%, transparent); }
+[data-host="vscode"] .evicon { border-radius: 4px; }
+[data-host="vscode"] .mark { background: #5b54e8; }
+[data-host="vscode"] .mark::after { background: #f2a53a; }
+
+/* ---- the full view: an editor tab, with the screens listed at the side as in VS Code's settings */
+[data-host="vscode"] .fullview { min-height: 100vh; }
+[data-host="vscode"] .fv-side { width: 200px; padding: 14px 8px; border-right: 1px solid var(--vscode-panel-border, var(--b-line)); gap: 1px; }
+[data-host="vscode"] .fv-brand { font: 600 14px/20px var(--font); padding: 0 8px 10px; }
+[data-host="vscode"] .fv-side button.nav-item, [data-host="vscode"] .fv-side a.nav-item { padding: 4px 8px; border-radius: 4px; font: 400 13px/20px var(--font); gap: 8px; }
+[data-host="vscode"] .fv-side button.nav-item:hover { background: var(--vscode-list-hoverBackground, var(--color-fill)); color: var(--color-text); }
+[data-host="vscode"] .fv-side button.nav-item[aria-current="page"] { background: var(--vscode-list-activeSelectionBackground, var(--color-fill)); color: var(--vscode-list-activeSelectionForeground, var(--color-text)); box-shadow: none; }
+[data-host="vscode"] .fv-main { padding: 20px 28px 28px; max-width: 920px; }
+[data-host="vscode"] .fv-main .stack > h2 { font: 600 20px/26px var(--font); }
+[data-host="vscode"] .fv-side .me b { font-weight: 600; }

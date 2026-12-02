@@ -1,0 +1,68 @@
+{
+  "name": "balto",
+  "displayName": "Balto",
+  "description": "Whose move is it on your merge requests? Reads your team's own GitLab from the workspace and reminds you within your working hours. No server, no token.",
+  "version": "0.2.0",
+  "publisher": "balto",
+  "private": true,
+  "license": "UNLICENSED",
+  "icon": "media/icon.png",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["SCM Providers", "Other"],
+  "keywords": ["gitlab", "merge request", "code review"],
+  "extensionKind": ["workspace", "ui"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "Balto takes the GitLab address from the workspace's git remote and its environment." },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "balto", "title": "Balto", "icon": "media/balto.svg" }]
+    },
+    "views": {
+      "balto": [{ "type": "webview", "id": "balto.view", "name": "Balto", "icon": "media/balto.svg", "contextualTitle": "Balto" }]
+    },
+    "commands": [
+      { "command": "balto.open", "title": "Open", "category": "Balto" },
+      { "command": "balto.pick", "title": "Go to a Merge Request…", "category": "Balto", "icon": "$(search)" },
+      { "command": "balto.refresh", "title": "Read GitLab Now", "category": "Balto", "icon": "$(refresh)" },
+      { "command": "balto.openFull", "title": "Open the Full View", "category": "Balto", "icon": "$(screen-full)" },
+      { "command": "balto.myMrs", "title": "My Merge Requests in GitLab", "category": "Balto", "icon": "$(link-external)" },
+      { "command": "balto.branchMr", "title": "Show the Merge Request of My Branch", "category": "Balto" },
+      { "command": "balto.settings", "title": "Settings", "category": "Balto", "icon": "$(gear)" },
+      { "command": "balto.claudeConnect", "title": "Connect Chrome to Claude Code", "category": "Balto", "icon": "$(broadcast)" },
+      { "command": "balto.claudeStop", "title": "Stop Sharing Claude Code with Chrome", "category": "Balto" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "balto.pick", "when": "view == balto.view", "group": "navigation@1" },
+        { "command": "balto.refresh", "when": "view == balto.view", "group": "navigation@2" },
+        { "command": "balto.openFull", "when": "view == balto.view", "group": "navigation@3" },
+        { "command": "balto.myMrs", "when": "view == balto.view", "group": "1_gitlab@1" },
+        { "command": "balto.branchMr", "when": "view == balto.view", "group": "1_gitlab@2" },
+        { "command": "balto.settings", "when": "view == balto.view", "group": "2_settings@1" },
+        { "command": "balto.claudeConnect", "when": "view == balto.view", "group": "3_claude@1" },
+        { "command": "balto.claudeStop", "when": "view == balto.view", "group": "3_claude@2" }
+      ]
+    },
+    "configuration": {
+      "title": "Balto",
+      "properties": {
+        "balto.gitlabUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The address of your team's GitLab, for example `https://code.your-company.example`. Leave it empty and Balto looks in the environment (`BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL`) and then in the git remotes of the workspace. Balto calls GitLab from the workspace with no sign-in and keeps no token."
+        },
+        "balto.dataFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "A folder where Balto keeps what it remembers: a cache of merge request titles, people and states, and what you dismissed or snoozed. Leave it empty for VS Code's own folder for this extension. In a dev container, name a folder that outlives the container. Read when VS Code starts."
+        }
+      }
+    }
+  }
+}

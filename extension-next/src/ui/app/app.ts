@@ -3,23 +3,25 @@
 import type { AgreementVersion } from '../../engine/agreement';
 import type { MrView } from '../../engine/model';
 import type { AgreementCheck, Message, Snapshot } from '../../engine/service';
+import { stageOf } from '../../engine/tree';
 import { sameMr } from '../../gitlab/links';
 import type { GroupRef, ProjectRef } from '../../gitlab/port';
 import { dayAndTime } from '../../words';
 import { focusMenu } from '../menu';
-import { openFullView, openInGitLab, send } from '../transport';
+import { appName } from '../host';
+import { activeMrUrl, confirmIt, copyText, onActiveMr, onChanged, onGo, openFullView, openInGitLab, routeChanged, send, viewStart } from '../transport';
 import { agreementAside, draftOf, EMPTY_AGREEMENT_FORM, inputOf } from './agreement';
 import { renderApp, type AppActions, type Route, type UiState } from './screens';
 
 const root = document.getElementById('root') as HTMLElement;
-const params = new URLSearchParams(location.search);
+const start = viewStart();
 const ROUTES: Route[] = ['home', 'tree', 'inbox', 'days', 'more', 'team', 'projects', 'agreement', 'settings', 'space'];
-const initial = (location.hash.slice(1) || 'home') as Route;
+const initial = start.route as Route;
 const UNDO_MS = 8000;
 
 let snapshot: Snapshot | null = null;
 const ui: UiState = {
-  view: params.get('view') === 'full' ? 'full' : 'panel',
+  view: start.view,
   route: ROUTES.includes(initial) ? initial : 'home',
   tab: 'waiting',
   stage: null,
@@ -153,7 +155,7 @@ const actions: AppActions = {
     ui.error = null;
     ui.note = null;
     unreadKept = null;
-    if (ui.view === 'full') history.replaceState(null, '', `#${route}`);
+    if (ui.view === 'full') routeChanged(route);
     if (route === 'inbox' && snapshot && snapshot.unread > 0) {
       unreadKept = new Set(snapshot.inbox.filter((g) => g.unread).map((g) => g.mr ?? g.entries[0]?.id ?? ''));
       void send({ type: 'inbox:read' }).then((a) => ((snapshot = a.snapshot), keepUnread(), draw()));
@@ -187,7 +189,7 @@ const actions: AppActions = {
     draw();
   },
   async ticketAct(item, act) {
-    // UC-31 A3: every MR of the ticket that offers the act, in one step, with one Undo.
+    // UC-31 A4: every MR of the ticket that offers the act, in one step, with one Undo.
     const name = item.ticket ?? 'The ticket';
     if (act === 'dismiss') {
       const views = item.views.filter((v) => v.actions.includes('dismiss'));
@@ -213,13 +215,15 @@ const actions: AppActions = {
     else ui.tab = 'team';
     ui.route = 'home';
     ui.filter = '';
-    ui.stage = null;
+    // Alone there is no scope "Team": an MR that is not the member's own is listed only under its stage.
+    const other = snapshot.mode === 'team' || ui.tab !== 'team' ? undefined : [...snapshot.needsReviewer, ...snapshot.team].find((v) => v.key === key);
+    ui.stage = other ? stageOf(other) : null;
     ui.openKey = key;
     ui.menu = null;
     ui.sheet = sheet;
     ui.sheetKey = sheet ? key : null;
     ui.error = null;
-    if (ui.view === 'full') history.replaceState(null, '', '#home');
+    if (ui.view === 'full') routeChanged('home');
     draw();
     reveal(key);
   },
@@ -295,9 +299,9 @@ const actions: AppActions = {
     if (await call(ui.undo.undo, null)) actions.show(key, 'cant');
   },
   copy(text, said) {
-    void navigator.clipboard.writeText(text).then(
+    void copyText(text).then(
       () => (say(said), draw()),
-      () => ((ui.error = 'Chrome did not allow copying. The link is still under the title.'), draw()),
+      () => ((ui.error = `${snapshot ? appName(snapshot) : 'The host'} did not allow copying. The link is still under the title.`), draw()),
     );
   },
   open: (url) => void openInGitLab(url),
@@ -305,6 +309,9 @@ const actions: AppActions = {
   openUrl: (url) => void openInGitLab(url),
   openFull: (route) => void openFullView(route),
   refresh: () => void call({ type: 'refresh' }, 'Read from GitLab just now'),
+  forget(question, said) {
+    void confirmIt(question).then((yes) => (yes ? call({ type: 'forget' }, said) : null));
+  },
   act: (message, toast) => void call(message, toast),
   async loadGroups(form) {
     const groups = (await call({ type: 'space:groups' }, null)) as GroupRef[] | null;
@@ -320,7 +327,8 @@ const actions: AppActions = {
   },
   setSpaceForm(change) {
     ui.space = { ...ui.space, ...change };
-    if (!('name' in change)) draw();
+    // Also while the name is typed: "Create" is offered as soon as there is a name. The field keeps its focus and caret (dom.ts, mount).
+    draw();
   },
   setTrack(chosen) {
     ui.trackForm = { ...ui.trackForm, chosen };
@@ -370,8 +378,8 @@ const actions: AppActions = {
 /** "The panel follows the tab": the MR open beside it, offered as one line, never switched to. */
 async function followTab(): Promise<void> {
   if (ui.view !== 'panel' || !snapshot) return;
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-  const key = views().find((v) => sameMr(tab?.url, v.links.overview))?.key ?? null;
+  const url = await activeMrUrl().catch(() => null);
+  const key = views().find((v) => sameMr(url ?? undefined, v.links.overview))?.key ?? null;
   if (key !== ui.onTabKey) {
     ui.onTabKey = key;
     draw();
@@ -457,15 +465,14 @@ document.addEventListener('click', (event) => {
 });
 
 let pending: ReturnType<typeof setTimeout> | undefined;
-chrome.storage.onChanged.addListener(() => {
+onChanged(() => {
   clearTimeout(pending);
   pending = setTimeout(() => void load(), 300);
 });
 // As time passes the clocks move and a review becomes due soon or late: the view follows every half minute.
 setInterval(() => void load(), 30_000);
-chrome.tabs.onActivated.addListener(() => void followTab());
-chrome.tabs.onUpdated.addListener((_id, change) => {
-  if (change.url || change.status === 'complete') void followTab();
-});
+onActiveMr(() => void followTab());
+// VS Code's title bar and commands ask for a screen; the row a notification named is shown by load().
+onGo((route) => (ROUTES.includes(route as Route) ? actions.go(route as Route) : undefined));
 draw();
 void load();

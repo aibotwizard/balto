@@ -1,6 +1,8 @@
 // Builds extension-next into dist/: four bundles (service worker, content script, popup, side panel
 // and full view), the pages, the stylesheet, the icons and the manifest. Load dist/ in
 // chrome://extensions with "Load unpacked".
+// The same source also builds the VS Code extension into dist-vscode/ and packs it as
+// balto-vscode.vsix (docs/extension-next/vscode.md): "code --install-extension balto-vscode.vsix".
 // BALTO_E2E_HOST=http://127.0.0.1:5200 builds the end-to-end variant: that one address is allowed in
 // the manifest, so a test needs no click on Chrome's question.
 import { build } from 'esbuild';
@@ -8,6 +10,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALERT_FRAMES, alertPng, markPng } from './icons.mjs';
+import { writeVsix } from './vsix.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, process.env.BALTO_E2E_HOST ? 'dist-e2e' : 'dist');
@@ -49,3 +52,27 @@ const manifest = JSON.parse(readFileSync(join(here, 'manifest.json'), 'utf8'));
 if (process.env.BALTO_E2E_HOST) manifest.host_permissions = [`${process.env.BALTO_E2E_HOST}/*`];
 writeFileSync(join(dist, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`Built ${dist.slice(here.length + 1)}`);
+
+// ---------------------------------------------------------------- the VS Code extension
+const code = join(here, 'dist-vscode');
+rmSync(code, { recursive: true, force: true });
+// The extension host: Node, CommonJS, with VS Code's own module left for VS Code to give.
+await build({ entryPoints: [join(here, 'src/vscode/extension.ts')], outfile: join(code, 'extension.js'), bundle: true, format: 'cjs', platform: 'node', target: 'node18', external: ['vscode'], legalComments: 'none', logLevel: 'warning' });
+// The view: the same screens as the Chrome side panel and full view.
+await build({ entryPoints: [join(here, 'src/vscode/webview/main.ts')], outfile: join(code, 'media', 'app.js'), bundle: true, format: 'iife', target: 'chrome120', legalComments: 'none', logLevel: 'warning' });
+// Rule 20: Balto in VS Code sends no token. The host has no code that could put one on a request,
+// and the view, like every page, never sees the settings that could hold one.
+for (const [file, forbidden] of [['extension.js', /PRIVATE-TOKEN/], [join('media', 'app.js'), /PRIVATE-TOKEN|settings\.token/]]) {
+  if (forbidden.test(readFileSync(join(code, file), 'utf8'))) {
+    console.error(`The VS Code extension must not contain the token header: ${file}.`);
+    process.exit(1);
+  }
+}
+cpSync(join(here, 'src', 'ui', 'balto.css'), join(code, 'media', 'balto.css'));
+cpSync(join(here, 'src', 'vscode', 'vscode.css'), join(code, 'media', 'vscode.css'));
+cpSync(join(here, 'vscode', 'balto.svg'), join(code, 'media', 'balto.svg'));
+writeFileSync(join(code, 'media', 'icon.png'), markPng(128));
+cpSync(join(here, 'vscode', 'package.json'), join(code, 'package.json'));
+cpSync(join(here, 'vscode', 'README.md'), join(code, 'README.md'));
+writeVsix(code, join(here, 'balto-vscode.vsix'));
+console.log('Built dist-vscode and balto-vscode.vsix');
