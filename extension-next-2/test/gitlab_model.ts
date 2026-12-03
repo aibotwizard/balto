@@ -5,7 +5,8 @@
 
 export type ModelUser = { id: number; username: string; name: string; bot?: boolean };
 export type ModelReviewer = { userId: number; state: 'unreviewed' | 'reviewed' | 'requested_changes' | 'approved'; createdAt: string };
-export type ModelNote = { id: number; body: string; system: boolean; createdAt: string; authorId: number };
+/** A note. `discussionId` puts it in a thread that can be resolved (UC-09 A6); without one it is a discussion of its own. */
+export type ModelNote = { id: number; body: string; system: boolean; createdAt: string; authorId: number; discussionId?: string; resolvable?: boolean; resolved?: boolean };
 export type ModelMr = {
   projectId: number;
   iid: number;
@@ -147,6 +148,25 @@ export class GitLabModel {
     mr.updatedAt = at;
   }
 
+  /** A thread that can be resolved, started by `by` on the MR, as a comment on the overview or on a line. Returns its id. */
+  thread(mr: ModelMr, by: ModelUser, body: string, at = this.now()): string {
+    const discussionId = `d${(this.seq += 1).toString(16)}`;
+    mr.notes.push({ id: (this.seq += 1), body, system: false, createdAt: at, authorId: by.id, discussionId, resolvable: true, resolved: false });
+    mr.updatedAt = at;
+    return discussionId;
+  }
+
+  reply(mr: ModelMr, discussionId: string, by: ModelUser, body: string, at = this.now()): void {
+    mr.notes.push({ id: (this.seq += 1), body, system: false, createdAt: at, authorId: by.id, discussionId, resolvable: true, resolved: false });
+    mr.updatedAt = at;
+  }
+
+  /** As GitLab does when someone resolves a thread: every note of it is resolved. GitLab is assumed to touch the MR's `updated_at`. */
+  resolve(mr: ModelMr, discussionId: string, resolved = true, at = this.now()): void {
+    for (const n of mr.notes) if (n.discussionId === discussionId) n.resolved = resolved;
+    mr.updatedAt = at;
+  }
+
   /** Every commit of every project, oldest first: the history GitLab keeps of the team space's files. */
   commits: { projectId: number; id: string; branch: string; path: string; file: ModelFile; at: string }[] = [];
 
@@ -241,7 +261,16 @@ export class GitLabModel {
         if (part === '') return ok(this.mrJson(mr));
         if (part === '/reviewers') return ok(mr.reviewers.map((r) => ({ user: this.userJson(this.users.find((u) => u.id === r.userId) as ModelUser), state: r.state, created_at: r.createdAt })));
         if (part === '/approvals') return ok({ approvals_left: mr.approvalsLeft, approved_by: mr.approvedBy.map((a) => ({ user: this.userJson(this.users.find((u) => u.id === a.userId) as ModelUser), approved_at: a.at })) });
-        if (part === '/notes') return this.page(mr.notes.map((n) => ({ id: n.id, body: n.body, system: n.system, created_at: n.createdAt, author: this.userJson(this.users.find((u) => u.id === n.authorId) as ModelUser) })), q);
+        if (part === '/notes') return this.page(mr.notes.map((n) => this.noteJson(n)), q);
+        if (part === '/discussions') {
+          // As GitLab: a thread holds its notes; every other note is a discussion of its own, which cannot be resolved.
+          const threads = new Map<string, ModelNote[]>();
+          for (const n of mr.notes) {
+            const id = n.discussionId ?? `i${n.id.toString(16)}`;
+            threads.set(id, [...(threads.get(id) ?? []), n]);
+          }
+          return this.page([...threads.entries()].map(([id, notes]) => ({ id, individual_note: !notes[0]?.discussionId, notes: notes.map((n) => this.noteJson(n)) })), q);
+        }
         return notFound();
       }
       if ((m = /^\/repository\/files\/([^/]+)$/.exec(rest))) {
@@ -343,6 +372,11 @@ export class GitLabModel {
     const slice = items.slice((page - 1) * per, page * per);
     const next = page * per < items.length ? String(page + 1) : '';
     return { status: 200, body: slice, headers: { 'x-next-page': next, 'x-total': String(items.length) } };
+  }
+
+  private noteJson(n: ModelNote) {
+    const resolvable = n.resolvable ?? false;
+    return { id: n.id, type: n.discussionId ? 'DiscussionNote' : null, body: n.body, system: n.system, created_at: n.createdAt, author: this.userJson(this.users.find((u) => u.id === n.authorId) as ModelUser), resolvable, ...(resolvable ? { resolved: n.resolved ?? false, resolved_by: null } : {}) };
   }
 
   private userJson(u: ModelUser) {

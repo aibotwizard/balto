@@ -9,13 +9,13 @@ Each step says whether it was tried. "Tried" means on 1 December 2026, with VS C
 ## 1. What you need
 
 - **VS Code 1.90 or newer.**
-- **A workspace that reaches your team's GitLab without a sign-in.** Balto sends no token, no cookie and no password, and has no place to enter one. Check it from the terminal of the workspace:
+- **A workspace that reaches your team's GitLab without a sign-in, or a personal access token.** GitLab.com, and a GitLab that asks for a sign-in, need a token with the scope `api` (on GitLab.com: Preferences, Access tokens). Balto asks for it in VS Code's own box when GitLab does not say who you are; VS Code keeps it in its secret storage, and Balto sends it only to that address. Balto sends no cookie and no password. Without a token, check the workspace from its terminal:
 
   ```bash
   curl -s https://your-gitlab.example/api/v4/user
   ```
 
-  If this prints your own user (`"username": "…"`), Balto will work. If it prints `401 Unauthorized`, GitLab does not know who you are from this workspace, and Balto will say "GitLab did not say who you are."
+  If this prints your own user (`"username": "…"`), Balto will work. If it prints `401 Unauthorized`, GitLab does not know who you are from this workspace, and Balto will say "GitLab did not say who you are." and offer "Use an access token…". *Not tried against GitLab.com.*
 - **Node.js and this repository,** to build the extension. The built file is not kept in git.
 
 ## 2. Build

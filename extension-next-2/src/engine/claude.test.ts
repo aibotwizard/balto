@@ -19,9 +19,9 @@ const ended = JSON.stringify({ type: 'result', subtype: 'success', is_error: fal
 function setUp(on = true, chrome: FakeChrome = fakeChrome()) {
   if (on) chrome.store.settings = { ...NO_SETTINGS, claudeTab: true };
   /** `old`: what answers is a Balto in VS Code of before it kept several conversations. `held`: Claude does not end its turns by itself. */
-  const state = { secret: SECRET, up: true, allowed: [`http://127.0.0.1/*`], old: false, held: false };
+  const state = { secret: SECRET, up: true, allowed: [`http://127.0.0.1/*`], old: false, held: false, withOpen: false };
   chrome.permissions.contains = async ({ origins }) => origins.every((o) => state.allowed.includes(o));
-  const turns: { session: string; prompt: string; end(): void }[] = [];
+  const turns: { session: string; prompt: string; copyOf?: string; cwd: string; end(): void }[] = [];
   let ids = 0;
   const sessions = createSessions({
     cwd: () => '/workspaces/app',
@@ -31,12 +31,25 @@ function setUp(on = true, chrome: FakeChrome = fakeChrome()) {
     run(o) {
       let end: () => void = () => undefined;
       const done = new Promise<{ code: number | null; error: string | null }>((resolve) => (end = () => (o.onLine(said(`You said: ${o.prompt}`)), o.onLine(ended), resolve({ code: 0, error: null }))));
-      turns.push({ session: o.session, prompt: o.prompt, end: () => end() });
+      turns.push({ session: o.session, prompt: o.prompt, ...(o.copyOf ? { copyOf: o.copyOf } : {}), cwd: o.cwd, end: () => end() });
       if (!state.held) void Promise.resolve().then(end);
       return { done, stop: () => end() };
     },
   });
-  const bridge = createBridge({ sessions, allowed: async (secret) => secret === state.secret, workspace: () => 'app', openInClaude: async () => true, waitMs: 10 });
+  /** UC-37 A11: one Claude Code session open elsewhere, in a terminal. */
+  const OPEN = { id: 'open-1', title: 'Fix the build', project: { name: 'other', branch: 'main' }, where: 'terminal' as const, running: false, lastAt: '2026-12-03T09:00:00.000Z' };
+  const bridge = createBridge({
+    sessions,
+    allowed: async (secret) => secret === state.secret,
+    workspace: () => 'app',
+    openInClaude: async () => true,
+    waitMs: 10,
+    elsewhere: {
+      list: async () => (state.withOpen ? [OPEN] : []),
+      find: async (id) => (state.withOpen && id === OPEN.id ? { id, cwd: '/w/other', title: OPEN.title } : null),
+      transcript: async (id) => (state.withOpen && id === OPEN.id ? { events: [{ n: 0, kind: 'prompt' as const, text: 'Fix the build' }], running: false } : null),
+    },
+  });
   const sent: { url: string; method: string; credentials: string | undefined }[] = [];
   const viaFetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
@@ -64,7 +77,7 @@ function setUp(on = true, chrome: FakeChrome = fakeChrome()) {
 }
 
 /** A conversation as the list names it, with the fixed time of these tests. */
-const listed = (id: string, over: Partial<SessionInfo> = {}): SessionInfo => ({ id, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:00.000Z', lastAt: '2026-12-01T09:00:00.000Z', ...over });
+const listed = (id: string, over: Partial<SessionInfo> = {}): SessionInfo => ({ id, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:00.000Z', lastAt: '2026-12-01T09:00:00.000Z', project: null, ...over });
 
 describe('The Claude tab\'s connection, in the service worker (UC-37)', () => {
   it('UC-37 step 2: before a code is given there is no connection, and nothing is asked anywhere', async () => {
@@ -80,7 +93,7 @@ describe('The Claude tab\'s connection, in the service worker (UC-37)', () => {
 
   it('UC-37 step 2: a code that the bridge accepts is kept, and the connection names the workspace and its conversations', async () => {
     const { send, chrome, sent, fresh } = setUp();
-    const connected: Link = { state: 'connected', address: '127.0.0.1:47616', workspace: 'app', sessions: [] };
+    const connected: Link = { state: 'connected', address: '127.0.0.1:47616', workspace: 'app', project: null, sessions: [], open: [] };
     expect(await send({ type: 'claude:connect', code: ` ${CODE} ` })).toEqual({ ok: true, data: connected });
     expect(chrome.store.claude).toEqual({ base: BASE, secret: SECRET, workspace: 'app' });
     expect(await send({ type: 'claude:state' })).toEqual({ ok: true, data: connected });
@@ -111,7 +124,7 @@ describe('The Claude tab\'s connection, in the service worker (UC-37)', () => {
     const session = await fresh();
     expect(await send({ type: 'claude:prompt', session, text: 'Hello' })).toEqual({ ok: true, data: { session, next: 1, sessions: [listed(session, { title: 'Hello', running: true, next: 1 })] } });
     const done = listed(session, { title: 'Hello', next: 3 });
-    expect(await data({ type: 'claude:events', session, from: 0, wait: true })).toEqual({ events: [{ n: 0, kind: 'prompt', text: 'Hello' }, { n: 1, kind: 'text', text: 'You said: Hello' }, { n: 2, kind: 'done', outcome: 'ok', error: null }], first: 0, next: 3, running: false, sessions: [done] });
+    expect(await data({ type: 'claude:events', session, from: 0, wait: true })).toEqual({ events: [{ n: 0, kind: 'prompt', text: 'Hello' }, { n: 1, kind: 'text', text: 'You said: Hello' }, { n: 2, kind: 'done', outcome: 'ok', error: null }], first: 0, next: 3, running: false, sessions: [done], open: [] });
     expect(await send({ type: 'claude:stop', session })).toEqual({ ok: true, data: null });
     expect(await send({ type: 'claude:open', session })).toEqual({ ok: true, data: null });
     // UC-37 A4: a new conversation answers with its id; the one before it is kept.
@@ -130,7 +143,7 @@ describe('The Claude tab\'s connection, in the service worker (UC-37)', () => {
   it('UC-37 A8: the tab is given the conversations with where Claude is working, and each message goes to the conversation it names', async () => {
     const { send, data, fresh, state, turns, asked } = setUp();
     await send({ type: 'claude:connect', code: CODE });
-    expect(await send({ type: 'claude:sessions' })).toEqual({ ok: true, data: { sessions: [] } });
+    expect(await send({ type: 'claude:sessions' })).toEqual({ ok: true, data: { sessions: [], open: [] } });
     const one = await fresh();
     const two = await fresh();
     state.held = true;
@@ -142,7 +155,7 @@ describe('The Claude tab\'s connection, in the service worker (UC-37)', () => {
     expect((await data<{ sessions: SessionInfo[] }>({ type: 'claude:sessions' })).sessions.sort((a, b) => a.id.localeCompare(b.id))).toEqual(working);
     turns[1]?.end();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(await data({ type: 'claude:sessions' })).toEqual({ sessions: [working[0], listed(two, { title: 'Explain the bridge', next: 3 })] });
+    expect(await data({ type: 'claude:sessions' })).toEqual({ sessions: [working[0], listed(two, { title: 'Explain the bridge', next: 3 })], open: [] });
     // The events of the one that is shown come with the list, so the marks of the others follow.
     const read = await data<Events>({ type: 'claude:events', session: two, from: 0, wait: false });
     expect(read.events.map((e) => e.kind)).toEqual(['prompt', 'text', 'done']);
@@ -310,4 +323,22 @@ describe('The Claude tab is an option (UC-37 A10)', () => {
     expect(await send({ type: 'claude:sessions' })).toEqual({ ok: false, error: 'not_connected' });
     expect(sent).toHaveLength(before);
   });
+
+  it('UC-37 A11: the tab is given the sessions open elsewhere, reads one, and a prompt for it continues it as a copy, in its folder', async () => {
+    const { send, data, state, turns, asked } = setUp();
+    state.withOpen = true;
+    const connected = await data<Link>({ type: 'claude:connect', code: CODE });
+    expect(connected).toMatchObject({ state: 'connected', open: [{ id: 'open-1', title: 'Fix the build', where: 'terminal', project: { name: 'other', branch: 'main' } }] });
+    expect(await data({ type: 'claude:transcript', session: 'open-1' })).toEqual({ events: [{ n: 0, kind: 'prompt', text: 'Fix the build' }], running: false, sessions: [], open: [expect.objectContaining({ id: 'open-1' })] });
+    expect(await send({ type: 'claude:transcript', session: 'gone' })).toEqual({ ok: false, error: 'no_conversation' });
+    const prompted = await data<{ session: string; sessions: SessionInfo[] }>({ type: 'claude:copy', from: 'open-1', text: 'Go on' });
+    expect(prompted.sessions).toEqual([expect.objectContaining({ id: prompted.session, title: 'Fix the build' })]);
+    expect(turns).toEqual([expect.objectContaining({ session: prompted.session, prompt: 'Go on', copyOf: 'open-1', cwd: '/w/other' })]);
+    // A session that is not open is not copied, and nothing runs.
+    expect(await send({ type: 'claude:copy', from: 'gone', text: 'Go on' })).toEqual({ ok: false, error: 'no_conversation' });
+    expect(await send({ type: 'claude:copy', from: '', text: 'Go on' })).toEqual({ ok: false, error: 'no_conversation' });
+    expect(turns).toHaveLength(1);
+    expect(asked().filter((a) => a.startsWith('POST /v1/copy'))).toEqual(['POST /v1/copy', 'POST /v1/copy']);
+  });
 });
+

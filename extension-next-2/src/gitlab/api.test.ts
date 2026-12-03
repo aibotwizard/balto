@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { modelHttp } from '../../test/gitlab_model';
 import { BASE, scenario } from '../../test/scenario';
@@ -89,5 +91,46 @@ describe('The GitLab port (plan E1.3)', () => {
     expect(await gitlab.spaces()).toMatchObject([{ path: 'payments/balto-team' }]);
     s.model.signedInAs = s.model.user('zoe', 'Zoe Outsider').id;
     expect(await gitlab.spaces()).toEqual([]);
+  });
+
+  it('UC-24 A9: reads the threads of an MR that can be resolved: who started each and whether it is resolved, never a text', async () => {
+    const body = JSON.parse(readFileSync(join(__dirname, '..', '..', 'test', 'fixtures', 'gitlab-latest', 'api', 'discussions.json'), 'utf8')) as unknown;
+    const asked: string[] = [];
+    const http = { get: async (path: string) => (asked.push(path), { status: 200, header: () => null, json: async () => body }), send: async () => ({ status: 405, header: () => null, json: async () => ({}) }) };
+    const gitlab = createGitLab({ base: BASE, http });
+    const threads = await gitlab.discussions('gitlab-org/gitlab-runner', 7900);
+    if (isFailure(threads)) throw new Error(threads.detail);
+    // The system note and the plain comment cannot be resolved: they are not threads here.
+    expect(threads).toEqual([
+      { id: '87805b7c09016a7058e91bdbe7b29d1f284a39e6', startedBy: 'GitLabDuo', resolved: false },
+      { id: 'a2d9e4a5f0b3c1d7e8f9a0b1c2d3e4f5a6b7c8d9', startedBy: 'GitLabDuo', resolved: true },
+      { id: 'c4f1a6c7b2d5e3f9a0b1c2d3e4f5a6b7c8d9e0f1', startedBy: 'abdulmoizx97', resolved: false },
+    ]);
+    // Rule 2: nothing of a note's text, nor the path of the line it is on, is in what the port returns.
+    expect(JSON.stringify(threads)).not.toMatch(/SECRET|secret\/path|body/);
+    expect(asked).toEqual(['/api/v4/projects/gitlab-org%2Fgitlab-runner/merge_requests/7900/discussions?per_page=100&page=1']);
+  });
+
+  it('UC-24 A9: a note that does not say whether it can be resolved, or whether it is, is reader out of date, and nothing is guessed', async () => {
+    const note = { id: 3, body: 'x', system: false, author: { id: 2, username: 'sam', name: 'Sam' }, created_at: '2026-11-23T08:00:00.000Z' };
+    for (const discussion of [{ id: 'd1', notes: [note] }, { id: 'd1', notes: [{ ...note, resolvable: true }] }, { id: 'd1' }, { notes: [{ ...note, resolvable: true, resolved: false }] }, { id: 'd1', notes: [{ ...note, resolvable: true, resolved: false, author: null }] }]) {
+      const http = { get: async () => ({ status: 200, header: () => null, json: async () => [discussion] }), send: async () => ({ status: 405, header: () => null, json: async () => ({}) }) };
+      const answer = await createGitLab({ base: BASE, http }).discussions('payments/web', 140);
+      expect(answer, JSON.stringify(discussion)).toMatchObject({ kind: 'reader_out_of_date' });
+    }
+  });
+
+  it('UC-24 A9: the threads of the model GitLab: one by Sam, answered; one resolved; Teo\'s own; a plain comment', async () => {
+    const s = scenario();
+    const { teo, sam, ana } = s.people;
+    const mr = s.model.mr(s.web, 140, teo);
+    const asked = s.model.thread(mr, sam, 'SECRET why?');
+    s.model.reply(mr, asked, teo, 'SECRET because');
+    s.model.resolve(mr, s.model.thread(mr, ana, 'SECRET nit'));
+    s.model.thread(mr, teo, 'SECRET note to self');
+    s.model.note(mr, sam, 'SECRET thanks', undefined, false);
+    const threads = await createGitLab({ base: BASE, http: modelHttp(s.model) }).discussions('payments/web', 140);
+    if (isFailure(threads)) throw new Error(threads.detail);
+    expect(threads.map((t) => [t.startedBy, t.resolved])).toEqual([['sam', false], ['ana', true], ['teo', false]]);
   });
 });

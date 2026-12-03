@@ -2,14 +2,14 @@
 // It keeps what is open (details, a menu, a sheet, the sections) and passes clicks and keys on.
 import type { AgreementVersion } from '../../engine/agreement';
 import type { MrView } from '../../engine/model';
-import type { AgreementCheck, Message, Snapshot } from '../../engine/service';
+import type { AgreementCheck, Answer, Message, Snapshot } from '../../engine/service';
 import { stageOf } from '../../engine/tree';
 import { sameMr } from '../../gitlab/links';
 import type { GroupRef, ProjectRef } from '../../gitlab/port';
 import { dayAndTime } from '../../words';
 import { focusMenu } from '../menu';
 import { appName } from '../host';
-import { activeMrUrl, confirmIt, copyText, onActiveMr, onChanged, onGo, openFullView, openInGitLab, routeChanged, send, viewStart } from '../transport';
+import { activeMrUrl, askGitLabToken, confirmIt, copyText, onActiveMr, onChanged, onGo, openFullView, openInGitLab, routeChanged, send, viewStart } from '../transport';
 import { agreementAside, draftOf, EMPTY_AGREEMENT_FORM, inputOf } from './agreement';
 import { renderApp, type AppActions, type Route, type UiState } from './screens';
 
@@ -114,13 +114,23 @@ function offerUndo(undo: UiState['undo']): void {
 }
 
 async function call(message: Message, toast: string | null): Promise<unknown> {
+  return through(() => send(message), toast);
+}
+
+/** Shows what the host answered. Null is a question the member closed: nothing changed. */
+async function through(asked: () => Promise<Answer | null>, toast: string | null): Promise<unknown> {
   ui.busy = 'Asking GitLab…';
   ui.error = null;
   ui.menu = null;
   // The next action ends the offer to undo the last one.
   offerUndo(null);
   draw();
-  const answer = await send(message);
+  const answer = await asked();
+  if (!answer) {
+    ui.busy = null;
+    draw();
+    return null;
+  }
   snapshot = answer.snapshot;
   ui.busy = null;
   if (answer.ok) {
@@ -313,6 +323,7 @@ const actions: AppActions = {
     void confirmIt(question).then((yes) => (yes ? call({ type: 'forget' }, said) : null));
   },
   act: (message, toast) => void call(message, toast),
+  gitlabToken: (action, said) => void through(() => askGitLabToken(action), said),
   async loadGroups(form) {
     const groups = (await call({ type: 'space:groups' }, null)) as GroupRef[] | null;
     if (form === 'space') ui.space = { ...ui.space, groups: groups ?? [] };

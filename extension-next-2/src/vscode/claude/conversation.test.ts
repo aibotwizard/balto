@@ -5,7 +5,7 @@ const piece = (text: string) => JSON.stringify({ type: 'stream_event', parent_to
 const ended = (over: Record<string, unknown> = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', permission_denials: [], ...over });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-type Started = { prompt: string; session: string; resume: boolean; cwd: string; stopped: boolean; print(...lines: string[]): void; exit(code?: number | null, error?: string | null): void };
+type Started = { prompt: string; session: string; resume: boolean; copyOf?: string; cwd: string; stopped: boolean; print(...lines: string[]): void; exit(code?: number | null, error?: string | null): void };
 
 /** A Claude Code the test plays: it records how it was started and prints what the test tells it to. */
 function fakeRun() {
@@ -13,7 +13,7 @@ function fakeRun() {
   const run: Run = (o) => {
     let exit: (value: { code: number | null; error: string | null }) => void = () => undefined;
     const done = new Promise<{ code: number | null; error: string | null }>((resolve) => (exit = resolve));
-    const record = { prompt: o.prompt, session: o.session, resume: o.resume, cwd: o.cwd, stopped: false, print: (...lines: string[]) => lines.forEach((line) => o.onLine(line)), exit: (code: number | null = 0, error: string | null = null) => exit({ code, error }) };
+    const record = { prompt: o.prompt, session: o.session, resume: o.resume, copyOf: o.copyOf, cwd: o.cwd, stopped: false, print: (...lines: string[]) => lines.forEach((line) => o.onLine(line)), exit: (code: number | null = 0, error: string | null = null) => exit({ code, error }) };
     runs.push(record);
     return { done, stop: () => void (record.stopped = true) };
   };
@@ -177,12 +177,12 @@ describe('The conversations VS Code keeps at once (UC-37 A8, A9, E6)', () => {
     const three = add();
     // Before a prompt there is no title, and the newest is the most recently active.
     expect(sessions.list()).toEqual([
-      { id: three, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:03.000Z', lastAt: '2026-12-01T09:00:03.000Z' },
-      { id: two, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:02.000Z', lastAt: '2026-12-01T09:00:02.000Z' },
-      { id: one, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:01.000Z' },
+      { id: three, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:03.000Z', lastAt: '2026-12-01T09:00:03.000Z', project: null },
+      { id: two, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:02.000Z', lastAt: '2026-12-01T09:00:02.000Z', project: null },
+      { id: one, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:01.000Z', project: null },
     ]);
     prompt(one, '  Fix the build\nIt fails on main since this morning.');
-    expect(sessions.list()[0]).toEqual({ id: one, title: 'Fix the build', running: true, next: 1, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:04.000Z' });
+    expect(sessions.list()[0]).toEqual({ id: one, title: 'Fix the build', running: true, next: 1, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:04.000Z', project: null });
     prompt(two, 'x'.repeat(200));
     const long = sessions.list().find((s) => s.id === two);
     expect(long?.title).toHaveLength(60);
@@ -293,5 +293,22 @@ describe('The conversations VS Code keeps at once (UC-37 A8, A9, E6)', () => {
     sessions.stopAll();
     expect(runs.map((r) => r.stopped)).toEqual([true, true]);
     expect(sessions.list()).toHaveLength(3);
+  });
+
+  it('UC-37 A11: a conversation that continues a session open elsewhere is a copy, in that session\'s folder, under its title; once Claude answered, it goes on as its own', async () => {
+    const { options, runs, answer } = fakeRun();
+    const projects: string[] = [];
+    const sessions = createSessions({ ...options, projectOf: async (cwd) => (projects.push(cwd), { name: cwd.split('/').pop() ?? '', branch: 'main' }) });
+    const id = sessions.add({ id: 'open-1', cwd: '/w/other', title: 'Fix the build' }) ?? '';
+    await tick();
+    expect(sessions.list()[0]).toMatchObject({ id, title: 'Fix the build', project: { name: 'other', branch: 'main' } });
+    // The open session's own id is never given to Claude Code to write to: only to copy from.
+    expect(sessions.claudeSessions()).toEqual(new Set([id]));
+    sessions.get(id)?.prompt('Go on');
+    expect(runs[0]).toMatchObject({ prompt: 'Go on', session: id, resume: false, copyOf: 'open-1', cwd: '/w/other' });
+    await answer('Going on.');
+    sessions.get(id)?.prompt('And then?');
+    expect(runs[1]).toMatchObject({ session: id, resume: true, copyOf: undefined, cwd: '/w/other' });
+    expect(sessions.list()[0]?.title).toBe('Fix the build');
   });
 });

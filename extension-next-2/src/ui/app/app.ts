@@ -2,18 +2,18 @@
 // It keeps what is open (details, a menu, a sheet, the sections) and passes clicks and keys on.
 import type { AgreementVersion } from '../../engine/agreement';
 import type { MrView } from '../../engine/model';
-import { parseCode, type Events, type SessionInfo } from '../../claude/protocol';
+import { parseCode, type Events, type OpenSession, type SessionInfo, type Transcript } from '../../claude/protocol';
 import type { Added, ClaudeError, Link, Prompted } from '../../engine/claude';
-import type { AgreementCheck, Message, Snapshot } from '../../engine/service';
+import type { AgreementCheck, Answer, Message, Snapshot } from '../../engine/service';
 import { stageOf } from '../../engine/tree';
 import { sameMr } from '../../gitlab/links';
 import type { GroupRef, ProjectRef } from '../../gitlab/port';
 import { dayAndTime } from '../../words';
 import { focusMenu } from '../menu';
 import { appName } from '../host';
-import { activeMrUrl, allowAddress, claude, confirmIt, copyText, onActiveMr, onChanged, onGo, openFullView, openInGitLab, routeChanged, send, viewStart } from '../transport';
+import { activeMrUrl, allowAddress, askGitLabToken, claude, confirmIt, copyText, onActiveMr, onChanged, onGo, openFullView, openInGitLab, routeChanged, send, viewStart } from '../transport';
 import { agreementAside, draftOf, EMPTY_AGREEMENT_FORM, inputOf } from './agreement';
-import { applyEvents, applySessions, claudeParts, EMPTY_CLAUDE, selectSession, sessionsOf, shownSession } from './claude';
+import { applyEvents, applySessions, applyTranscript, claudeParts, EMPTY_CLAUDE, selectSession, sessionsOf, shownOpen, shownSession } from './claude';
 import { renderApp, type AppActions, type Route, type UiState } from './screens';
 
 const root = document.getElementById('root') as HTMLElement;
@@ -41,6 +41,7 @@ const ui: UiState = {
   undo: null,
   keysHelp: false,
   inboxOnlyMine: false,
+  inboxComments: false,
   inboxEarlier: null,
   busy: null,
   error: null,
@@ -134,13 +135,23 @@ function offerUndo(undo: UiState['undo']): void {
 }
 
 async function call(message: Message, toast: string | null): Promise<unknown> {
+  return through(() => send(message), toast);
+}
+
+/** Shows what the host answered. Null is a question the member closed: nothing changed. */
+async function through(asked: () => Promise<Answer | null>, toast: string | null): Promise<unknown> {
   ui.busy = 'Asking GitLab…';
   ui.error = null;
   ui.menu = null;
   // The next action ends the offer to undo the last one.
   offerUndo(null);
   draw();
-  const answer = await send(message);
+  const answer = await asked();
+  if (!answer) {
+    ui.busy = null;
+    draw();
+    return null;
+  }
   snapshot = answer.snapshot;
   ui.busy = null;
   if (answer.ok) {
@@ -170,25 +181,21 @@ const claudeToEnd = (): void => {
 /** Draws again what changes while Claude writes. The prompt being typed is left alone, with its caret. */
 function drawClaude(): void {
   if (!snapshot || ui.route !== 'claude') return;
-  const old = { head: document.getElementById('claude-head'), log: document.getElementById('claude-log'), actions: document.getElementById('claude-actions') };
-  if (!old.head || !old.log || !old.actions) return draw();
+  const old = { log: document.getElementById('claude-log'), bar: document.getElementById('claude-bar'), notice: document.getElementById('claude-notice') };
+  if (!old.log || !old.bar || !old.notice) return draw();
   const scroller = claudeScroller();
   // The view follows the answer only while the member is at its end.
   const atEnd = scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80 : false;
-  // The focus stays where it was: on a conversation of the list, or on a button.
+  // The focus stays where it was: on the switcher, in the menu, or on a button.
   const active = document.activeElement;
-  const fid = active instanceof HTMLElement && (old.head.contains(active) || old.actions.contains(active)) ? (active.dataset.fid ?? null) : null;
+  const fid = active instanceof HTMLElement && old.bar.contains(active) ? (active.dataset.fid ?? null) : null;
   const parts = claudeParts(snapshot, ui, actions);
-  old.head.replaceWith(parts.head);
   old.log.replaceWith(parts.log);
-  old.actions.replaceWith(parts.actions);
-  if (fid) [parts.head, parts.actions].flatMap((part) => Array.from(part.querySelectorAll<HTMLElement>('[data-fid]'))).find((el) => el.dataset.fid === fid)?.focus({ preventScroll: true });
+  old.bar.replaceWith(parts.bar);
+  old.notice.replaceWith(parts.notice);
+  if (fid) Array.from(parts.bar.querySelectorAll<HTMLElement>('[data-fid]')).find((el) => el.dataset.fid === fid)?.focus({ preventScroll: true });
   if (atEnd) claudeToEnd();
 }
-
-/** The conversation's place in the list, to put the focus on. */
-const claudeTab = (session: string | null): HTMLElement | undefined => Array.from(root.querySelectorAll<HTMLElement>('.claude [role="tab"]')).find((tab) => tab.dataset.session === session);
-const inClaudeList = (): boolean => document.activeElement?.closest('.claude [role="tablist"]') != null;
 
 /** VS Code went away, took another code, or runs an older Balto: the tab says so in place of the conversations. */
 const claudeIsLost = (error: ClaudeError): boolean => error === 'unreachable' || error === 'code_invalid' || error === 'bridge_old';
@@ -198,7 +205,7 @@ async function claudeState(): Promise<void> {
   const link: Link = answer.ok ? (answer.data as Link) : { state: 'none' };
   ui.claude = { ...ui.claude, link, busy: false };
   // The conversations VS Code keeps: the one that was shown stays shown when it is still there.
-  if (link.state === 'connected') ui.claude = applySessions(ui.claude, link.sessions);
+  if (link.state === 'connected') ui.claude = applySessions(ui.claude, link.sessions, link.open);
   draw();
 }
 
@@ -221,9 +228,32 @@ async function claudeFollow(): Promise<void> {
         const answer = await claude({ type: 'claude:sessions' });
         if (!current()) return;
         if (!answer.ok) return void (failed = true);
-        ui.claude = applySessions(ui.claude, (answer.data as { sessions: SessionInfo[] }).sessions);
-        if (ui.claude.selected !== null) drawClaude();
-        else await new Promise((resolve) => setTimeout(resolve, CLAUDE_LIST_EVERY_MS));
+        const lists = answer.data as { sessions: SessionInfo[]; open: OpenSession[] };
+        ui.claude = applySessions(ui.claude, lists.sessions, lists.open);
+        drawClaude();
+        if (ui.claude.selected === null) await new Promise((resolve) => setTimeout(resolve, CLAUDE_LIST_EVERY_MS));
+        continue;
+      }
+      // UC-37 A11: a session open elsewhere is read whole, this often, while it is shown.
+      if (shownOpen(ui.claude)) {
+        const first = ui.claude.events.length === 0;
+        const answer = await claude({ type: 'claude:transcript', session });
+        if (!current()) return;
+        if (!answer.ok) {
+          if (answer.error !== 'no_conversation') return void (failed = true);
+          // It was closed where it runs: the lists say what is there now.
+          const lists = await claude({ type: 'claude:sessions' });
+          if (!current()) return;
+          if (!lists.ok) return void (failed = true);
+          const both = lists.data as { sessions: SessionInfo[]; open: OpenSession[] };
+          ui.claude = applySessions(ui.claude, both.sessions, both.open.filter((s) => s.id !== session));
+          drawClaude();
+          continue;
+        }
+        ui.claude = applyTranscript(ui.claude, session, answer.data as Transcript);
+        drawClaude();
+        if (first && ui.claude.selected === session) claudeToEnd();
+        await new Promise((resolve) => setTimeout(resolve, CLAUDE_LIST_EVERY_MS));
         continue;
       }
       const from = ui.claude.next;
@@ -234,7 +264,8 @@ async function claudeFollow(): Promise<void> {
         const list = answer.error === 'no_conversation' ? await claude({ type: 'claude:sessions' }) : answer;
         if (!current()) return;
         if (!list.ok) return void (failed = true);
-        ui.claude = applySessions(ui.claude, (list.data as { sessions: SessionInfo[] }).sessions);
+        const lists = list.data as { sessions: SessionInfo[]; open?: OpenSession[] };
+        ui.claude = applySessions(ui.claude, lists.sessions, lists.open);
         if (ui.claude.selected === session) return void (failed = true);
         drawClaude();
         continue;
@@ -261,7 +292,16 @@ async function claudeLoad(): Promise<void> {
 let unreadKept: Set<string> | null = null;
 function keepUnread(): void {
   if (!snapshot || !unreadKept || ui.route !== 'inbox') return;
-  for (const group of snapshot.inbox) if (unreadKept.has(group.mr ?? group.entries[0]?.id ?? '')) group.unread = true;
+  for (const group of snapshot.inbox) if (unreadKept.has(group.id)) group.unread = true;
+}
+
+/** Marks read what the Inbox shows: the comments under their filter, everything else without it (UC-09 A6). */
+function readInbox(): void {
+  if (!snapshot) return;
+  const comments = ui.inboxComments === true;
+  if (comments ? !snapshot.comments.unread : snapshot.unread === 0) return;
+  unreadKept = new Set([...(unreadKept ?? []), ...snapshot.inbox.filter((g) => g.unread && (g.comments !== null) === comments).map((g) => g.id)]);
+  void send({ type: 'inbox:read', ...(comments ? { comments: true } : {}) }).then((a) => ((snapshot = a.snapshot), keepUnread(), draw()));
 }
 
 const actions: AppActions = {
@@ -275,10 +315,7 @@ const actions: AppActions = {
     unreadKept = null;
     if (ui.view === 'full') routeChanged(route);
     if (route === 'claude') void claudeLoad();
-    if (route === 'inbox' && snapshot && snapshot.unread > 0) {
-      unreadKept = new Set(snapshot.inbox.filter((g) => g.unread).map((g) => g.mr ?? g.entries[0]?.id ?? ''));
-      void send({ type: 'inbox:read' }).then((a) => ((snapshot = a.snapshot), keepUnread(), draw()));
-    }
+    if (route === 'inbox') readInbox();
     draw();
   },
   tab(tab) {
@@ -387,6 +424,12 @@ const actions: AppActions = {
     ui.inboxOnlyMine = on;
     draw();
   },
+  inboxComments(on) {
+    ui.inboxComments = on;
+    ui.inboxEarlier = null;
+    if (ui.route === 'inbox') readInbox();
+    draw();
+  },
   inboxEarlier(id) {
     ui.inboxEarlier = id;
     draw();
@@ -432,6 +475,7 @@ const actions: AppActions = {
     void confirmIt(question).then((yes) => (yes ? call({ type: 'forget' }, said) : null));
   },
   act: (message, toast) => void call(message, toast),
+  gitlabToken: (action, said) => void through(() => askGitLabToken(action), said),
   async loadGroups(form) {
     const groups = (await call({ type: 'space:groups' }, null)) as GroupRef[] | null;
     if (form === 'space') ui.space = { ...ui.space, groups: groups ?? [] };
@@ -502,7 +546,7 @@ const actions: AppActions = {
     draw();
     const answer = await claude({ type: 'claude:connect', code });
     const link = answer.ok ? (answer.data as Link) : null;
-    ui.claude = link ? applySessions({ ...EMPTY_CLAUDE, link }, link.state === 'connected' ? link.sessions : []) : { ...ui.claude, busy: false, error: answer.ok ? null : answer.error };
+    ui.claude = link ? (link.state === 'connected' ? applySessions({ ...EMPTY_CLAUDE, link }, link.sessions, link.open) : { ...EMPTY_CLAUDE, link }) : { ...ui.claude, busy: false, error: answer.ok ? null : answer.error };
     draw();
     void claudeFollow();
   },
@@ -522,10 +566,11 @@ const actions: AppActions = {
     const text = ui.claude.draft.trim();
     const shown = ui.claude.selected;
     if (!text || ui.claude.busy || ui.claude.link?.state !== 'connected' || shownSession(ui.claude)?.running) return;
+    const elsewhere = shownOpen(ui.claude);
     ui.claude = { ...ui.claude, busy: true, error: null };
     drawClaude();
-    // With no conversation yet, the prompt starts one (UC-37 step 3): the answer says which.
-    const answer = await claude({ type: 'claude:prompt', session: shown, text });
+    // With no conversation yet, the prompt starts one (UC-37 step 3); a session open elsewhere is continued as a copy (UC-37 A11). The answer says which conversation took it.
+    const answer = await claude(elsewhere ? { type: 'claude:copy', from: elsewhere.id, text } : { type: 'claude:prompt', session: shown, text });
     if (!answer.ok) {
       ui.claude = { ...ui.claude, busy: false, error: answer.error };
       if (claudeIsLost(answer.error)) return void claudeState();
@@ -571,11 +616,8 @@ const actions: AppActions = {
   },
   claudeSelect(session) {
     if (session === ui.claude.selected) return;
-    const keys = inClaudeList();
     ui.claude = selectSession(ui.claude, session);
     draw();
-    // With the arrow keys, the focus goes along to the conversation that is now shown.
-    if (keys) claudeTab(session)?.focus({ preventScroll: true });
     void claudeFollow();
   },
   async claudeClose(session) {
@@ -583,7 +625,6 @@ const actions: AppActions = {
     if (!closing) return;
     // Closing stops Claude where it works: that is asked first.
     if (closing.running && !(await confirmIt('Close this conversation? Claude is working in it and will be stopped.'))) return;
-    const keys = inClaudeList();
     const closed = await claude({ type: 'claude:close', session });
     // Already gone, closed from another window: the list says what is there.
     const answer = !closed.ok && closed.error === 'no_conversation' ? await claude({ type: 'claude:sessions' }) : closed;
@@ -591,9 +632,10 @@ const actions: AppActions = {
       ui.claude = { ...ui.claude, error: answer.error };
       return claudeIsLost(answer.error) ? void claudeState() : draw();
     }
-    ui.claude = applySessions({ ...ui.claude, error: null }, (answer.data as { sessions: SessionInfo[] }).sessions);
+    const lists = answer.data as { sessions: SessionInfo[]; open?: OpenSession[] };
+    ui.claude = applySessions({ ...ui.claude, error: null }, lists.sessions, lists.open);
     draw();
-    if (keys) (claudeTab(ui.claude.selected) ?? root.querySelector<HTMLElement>('[data-fid="claude-prompt"]'))?.focus({ preventScroll: true });
+    root.querySelector<HTMLElement>('[data-fid="claude-prompt"]')?.focus({ preventScroll: true });
     void claudeFollow();
   },
   async createSpace() {

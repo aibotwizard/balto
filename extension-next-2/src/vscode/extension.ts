@@ -5,6 +5,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import { claudeFiles, readText } from './claude/claude_files';
+import { createProjects } from './claude/project';
 import { createRun } from './claude/run';
 import { listen } from './claude/server';
 import { createShare } from './claude/share';
@@ -14,6 +16,8 @@ import { isRoute, type FromView, type ToView } from './protocol';
 import type { Shell, StatusItem } from './shell';
 
 const VIEW = 'balto.view';
+/** Where VS Code's secret storage keeps the GitLab access token (UC-36 A5). */
+const SECRET = 'balto.gitlabToken';
 
 const BACKGROUND: Record<StatusItem['tone'], vscode.ThemeColor | undefined> = {
   calm: undefined,
@@ -106,6 +110,10 @@ export function activate(context: vscode.ExtensionContext): void {
     say: (text) => void vscode.window.setStatusBarMessage(`Balto: ${text}`, 8000),
     // The command the Claude Code extension's own links use: it opens the conversation with that session.
     openInClaude: (session) => Promise.resolve(vscode.commands.executeCommand('claude-vscode.primaryEditor.open', session)).then(() => true, () => false),
+    // UC-36 A5, rule 20: the token is typed into VS Code's own box and kept in VS Code's secret storage, never in Balto's files.
+    askSecret: async (prompt) => vscode.window.showInputBox({ prompt, placeHolder: 'glpat-…', password: true, ignoreFocusOut: true }),
+    secret: async () => context.secrets.get(SECRET),
+    keepSecret: async (value) => void (value === undefined ? await context.secrets.delete(SECRET) : await context.secrets.store(SECRET, value)),
   };
 
   const config = () => vscode.workspace.getConfiguration('balto');
@@ -132,6 +140,9 @@ export function activate(context: vscode.ExtensionContext): void {
     listen,
     random: () => randomBytes(32).toString('base64url'),
     newId: () => randomUUID(),
+    // UC-37 A11: the Claude Code sessions open on this machine, and the project of each, read from their files.
+    claudeFiles: claudeFiles(process.env),
+    projectOf: createProjects({ read: readText, now: () => Date.now() }),
   });
 
   const go = async (route: string) => {

@@ -132,8 +132,8 @@ test('UC-36: the view starts at "Your team": the address came from the git remot
   await expect(page.locator('.nextcard [data-row], [role="list"][aria-label="Then"] [data-row]')).toHaveCount(3);
   await expect(page.getByText('You are off until')).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveCount(0);
-  // VS Code's title bar carries the name and the actions: the view's own header is not shown.
-  await expect(page.locator('.sidepanel > .head')).toBeHidden();
+  // X2: VS Code's title bar carries the name and the actions: the view draws no bar of its own.
+  await expect(page.locator('.sidepanel > .head')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Balto' }).getByRole('button')).toHaveText(['Home', 'Overview', 'Inbox', 'Days', 'More']);
   await page.screenshot({ path: shot('home-dark') });
   await page.close();
@@ -151,12 +151,15 @@ test('X0 and X3: the status bar counts what waits on the member and names the MR
   await page.close();
 });
 
-test('rule 20: no request to GitLab carried a token, a cookie or a CSRF token, and Settings offers no token', async () => {
+test('rule 20: with no token kept, no request to GitLab carried a token, a cookie or a CSRF token, and Settings has no field for one', async () => {
   const page = await open('panel');
   await nav(page, 'More').click();
   await page.getByRole('main').getByRole('button', { name: /^Settings/ }).click();
   await expect(page.getByRole('heading', { name: 'Notifications in VS Code' })).toBeVisible();
   await expect(page.getByText('No sign-in needed')).toBeVisible();
+  // UC-36 A5: a token is typed into VS Code's own box, never into the view.
+  await expect(page.getByRole('button', { name: 'Use an access token…' })).toBeVisible();
+  await expect(page.locator('input[name="token"], input[type="password"]')).toHaveCount(0);
   for (const absent of ['GitLab access token', 'Appearance', 'The Balto icon opens']) await expect(page.getByRole('heading', { name: absent })).toHaveCount(0);
   const words = (await page.locator('main').innerText()).toLowerCase();
   expect(words).not.toContain('chrome');

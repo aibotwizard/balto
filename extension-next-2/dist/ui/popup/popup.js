@@ -132,7 +132,11 @@
     search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5",
     undo: "M4 9h10a6 6 0 0 1 0 12h-4M4 9l4-4M4 9l4 4",
     wheel: "M12 3a9 9 0 1 0 9 9",
-    bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"
+    bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4",
+    plus: "M12 5v14M5 12h14",
+    stop: "M7 7h10v10H7z",
+    branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9",
+    send: "M12 19V5M5 12l7-7 7 7"
   };
   function icon(name, options = {}) {
     const size = options.size ?? 16;
@@ -609,7 +613,7 @@
           h("p", { class: "small muted" }, "Chrome will ask you to confirm.")
         );
       } else {
-        append(body, step(1), h("h2", {}, "Open your GitLab, then click the icon again."), h("p", { class: "muted" }, "Balto works with your company's own GitLab. It reads only the address you allow."));
+        append(body, step(1), h("h2", {}, "Open your GitLab, then click the icon again."), h("p", { class: "muted" }, "Balto works with GitLab.com and with your company's own GitLab. It reads only the address you allow."));
       }
     } else if (s.setup === "signin") {
       append(

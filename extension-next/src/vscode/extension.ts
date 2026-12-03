@@ -9,6 +9,8 @@ import { isRoute, type FromView, type ToView } from './protocol';
 import type { Shell, StatusItem } from './shell';
 
 const VIEW = 'balto.view';
+/** Where VS Code's secret storage keeps the GitLab access token (UC-36 A5). */
+const SECRET = 'balto.gitlabToken';
 
 const BACKGROUND: Record<StatusItem['tone'], vscode.ThemeColor | undefined> = {
   calm: undefined,
@@ -86,6 +88,10 @@ export function activate(context: vscode.ExtensionContext): void {
     post: (message) => views.forEach((webview) => void webview.postMessage(message)),
     copy: async (text) => void (await vscode.env.clipboard.writeText(text)),
     confirm: async (question) => (await vscode.window.showWarningMessage(question, { modal: true }, 'Yes')) === 'Yes',
+    // UC-36 A5, rule 20: the token is typed into VS Code's own box and kept in VS Code's secret storage, never in Balto's files.
+    askSecret: async (prompt) => vscode.window.showInputBox({ prompt, placeHolder: 'glpat-…', password: true, ignoreFocusOut: true }),
+    secret: async () => context.secrets.get(SECRET),
+    keepSecret: async (value) => void (value === undefined ? await context.secrets.delete(SECRET) : await context.secrets.store(SECRET, value)),
   };
 
   const config = () => vscode.workspace.getConfiguration('balto');

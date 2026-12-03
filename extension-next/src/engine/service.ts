@@ -128,6 +128,14 @@ export type AgreementCheck = { refusal: Refusal | null; changes: string[] };
 
 export type Answer = { ok: true; snapshot: Snapshot; data?: unknown } | { ok: false; error: string; snapshot: Snapshot };
 
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export function setupOf(stored: Stored): Setup {
   const { settings, cache } = stored;
   if (!settings.base) return 'address';
@@ -457,7 +465,9 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
       // UC-28 step 2: the popup asked Chrome during the member's click; here the address is kept.
       const base = message.base.replace(/\/+$/, '');
       const stored = await load(deps.chrome);
-      await save(deps.chrome, { settings: { ...stored.settings, base, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
+      // Rule 20: a token is for the GitLab it was given for. Another address, GitLab.com or the company's, never receives it.
+      const token = stored.settings.base && sameOrigin(stored.settings.base, base) ? stored.settings.token : null;
+      await save(deps.chrome, { settings: { ...stored.settings, base, token, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
       await registerContentScript(deps, base);
       return handle(deps, { type: 'setup:signin' });
     }

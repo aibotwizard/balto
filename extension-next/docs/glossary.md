@@ -15,7 +15,7 @@ Where a word is also in the server product's [core concepts](../../docs/use-case
 | **Member file** | `members/<username>.json`: one member's hours, time off, availability, commitments and "wrong person" entries. Written only by that member's own Balto |
 | **Alone** | Using Balto with no team space: "Only my merge requests" |
 | **Project** | A GitLab project. A **tracked project** is one the team listed in `team.json` |
-| **GitLab address** | Where the company's GitLab is installed: scheme, host, optional port and sub-path, no trailing slash. In code: `base` |
+| **GitLab address** | Where the team's GitLab is: GitLab.com or the company's own installation: scheme, host, optional port and sub-path, no trailing slash. In code: `base` |
 | **Host** | Where Balto runs: the Chrome extension or the VS Code extension. In code: `Snapshot.host` |
 | **Surface** | One place a member sees Balto: the toolbar icon, the popup, the side panel, the pill, a notification, the full view; in VS Code the status bar items, the quick pick, the view |
 

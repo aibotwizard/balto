@@ -20,6 +20,7 @@ Extension-next is built beside the server product, which is unchanged. **Nothing
 | Home around the human in the loop: decisions, stages, tickets, the agent tag | 30 November (E4c) | UC-33, UC-34, UC-35 |
 | The same extension in VS Code | 1 December (EV) | UC-36 |
 | Claude Code from Chrome | 1 December (EC) | UC-37 |
+| Comments on my MRs under the Inbox's filter "Comments" | 3 December | UC-09 A6, UC-24 A9 |
 | Several conversations with Claude Code at once, listed with where Claude is working | 1 December | UC-37 A8, A9, E6, E7 |
 | The Claude tab as an option in Settings, off until turned on | 2 December | UC-37 A10 |
 | Seven defects of the audit fixed, each with a test; four test IDs repaired | 2 December | UC-05 E6, UC-09, UC-28 E6, UC-34 ([traceability, section 4.1](traceability.md#41-defects-found-and-what-became-of-them)) |
@@ -39,7 +40,7 @@ State by criterion: [use cases](use-cases.md), and `node extension-next/scripts/
 | Telling admins about "Needs owner" and "reader out of date" | UC-04 E5, UC-24 E2 | — |
 | The Inbox by ticket; one reminder for several MRs of a ticket; the line of stages in the pill | UC-33 | The second changes the dispatcher's cap and freshness rules |
 | An unsupported GitLab version named at Setup | UC-28 E4 | — |
-| Listing Claude Code sessions that were not started from Balto's tab; remembering which conversation was shown | UC-37 | The first would mean reading Claude Code's own files |
+| Remembering which conversation was shown; sending a prompt into a session open elsewhere itself (A11 sends it to a copy) | UC-37 | The second would mean writing to a session another Claude Code holds |
 | Lanes, AI findings, verification after merge | UC-15, UC-16, UC-17 | Not built in the server product either |
 | Release: failure states end to end, a permissions and privacy review, packaging | Phase E6 | After N1 |
 
@@ -60,7 +61,7 @@ State by criterion: [use cases](use-cases.md), and `node extension-next/scripts/
 | N9 | What happens to the server and the web app? | Keep both until N1 | Open |
 | N10 | Is UC-36 accepted as written? | Yes, after reading it | Open |
 | N11 | May Balto for VS Code use an address it found, without asking? | Yes, when GitLab named a user there | Built so |
-| N12 | Is "the workspace reaches GitLab without a sign-in" the only way in for VS Code? | Yes | Built so |
+| N12 | Is "the workspace reaches GitLab without a sign-in" the only way in for VS Code? | No: GitLab.com needs a token | Decided on 3 December 2026: a personal access token, typed in VS Code's own box, kept in its secret storage and sent only to its origin (UC-36 A5). Built |
 | N13 | Is UC-37, the Claude tab, accepted: a port that listens in VS Code, up to eight Claude Code processes at once, and a connection code that Chrome keeps in clear? The flows A7 to A10 and E6 to E8 were written with the build. Since 2 December the tab is off until the member turns it on (A10); whether it should be on by default is part of this decision | For a person to decide. [Rules, section 4](rules.md#4-rules-the-claude-tab-touches) lists what it touches | **Open** |
 | N14 | Where is Balto's data kept in a dev container? | VS Code's folder by default; a mounted volume named in `balto.dataFolder` for teams that rebuild often | Built so |
 | N15 | How is the VS Code extension given to the team? | The `.vsix` from this repository until N1 and N6 | Open |
@@ -68,6 +69,7 @@ State by criterion: [use cases](use-cases.md), and `node extension-next/scripts/
 | N17 | Are the proposed use cases UC-28 to UC-32 accepted? | Read them in [use-cases.md](use-cases.md), which now says what the code does | Open |
 | N18 | Each row of [traceability, section 4.2](traceability.md#42-built-differently-from-the-text-a-person-saw): is the code right, or the text? And the defects still open: D7, D9 and D10 to D14 | Given per row | **Open.** D1 to D6 and D8 were fixed by recommendation on 2 December; D4 changed how the daily cap behaves |
 | N19 | What happens to the code no use case reaches ([traceability, section 3](traceability.md#3-code-that-no-use-case-reaches))? | Keep what review plans and Insights will use; remove the rest | Open |
+| N20 | UC-09 A6 and UC-24 A9, comments on my MR: is it right that (a) "my ticket" means an open MR the member wrote, (b) only threads GitLab lets be resolved, started by someone else and not resolved are counted, (c) one Inbox entry per MR when new ones appear, never a notification on the desktop, (d) shown only under the Inbox's filter "Comments", whose number and dot are its own and not the Inbox's, (e) when all are resolved the entries are read and dimmed, not removed, and (f) a dismissed MR makes no entry? | As listed; asked for on 3 December 2026 | Taken by recommendation; built so. Not tried on a real GitLab: whether resolving a thread moves the MR's `updated_at` is assumed |
 
 N13 was numbered twice in the earlier specification; its second use is N14 here, and the later ones moved by one.
 
@@ -86,7 +88,8 @@ Each is settled by trying it on the team's real GitLab, with `extension-next/dis
 | S5 | Ten browsers reading the same projects may reach GitLab's rate limits | Longer intervals; no detail read for an MR that did not change. The budget has not been measured |
 | S6 | Re-requesting a review may have no REST request in the team's GitLab version | "Hand back" stays a line of text |
 | S7 | The reader breaks when GitLab is upgraded | "Reader out of date" is shown, nothing is guessed |
-| S8 | The workspace does not in fact reach GitLab without a sign-in | The view says "GitLab did not say who you are." |
+| S16 | GitLab may not move an MR's `updated_at` when a thread is resolved, or a comment added (UC-24 A9) | The count of open comments lags until the MR changes otherwise; read the discussions on Refresh too, or when `user_notes_count` moves |
+| S8 | The workspace does not in fact reach GitLab without a sign-in | The view says "GitLab did not say who you are." and offers an access token (UC-36 A5) |
 | S9 | GitLab accepts reads from the workspace but refuses writes | Reading and reminding work; a click that writes shows GitLab's refusal |
 | S10 | The folder of Balto's files is on a file system where a folder lock or change notices do not work | Two windows may read GitLab twice |
 | S11 | A found address is a GitLab, but not the team's | The member sets `balto.gitlabUrl` |

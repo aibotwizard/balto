@@ -30,7 +30,7 @@ Each use case has a main flow, alternative flows (A), errors (E), and a table of
 | **Author** | Person | Get an MR merged without chasing people. For an MR opened by a bot account, the author is the **accountable human**: the first assignee who is a person |
 | **Team admin** | Person | A Maintainer or Owner of the team space in GitLab. Publishes the working agreement and chooses the tracked projects |
 | **Timer** | Balto itself | The host's alarms: read my MRs every 2 minutes, read the team every 5, look for due reminders every minute |
-| **GitLab** | External system | The company's own GitLab. The only backend |
+| **GitLab** | External system | GitLab.com, or the company's own GitLab. The only backend |
 | **Jira** | External system | The company's own Jira. Balto links to it and never reads it |
 
 Every member is both an author and a reviewer. There is no Balto account: a member is whoever GitLab names.
@@ -134,7 +134,7 @@ Rules that apply everywhere:
 - **A1 The member prefers the popup.** In Settings, "The Balto icon opens": the side panel, or the popup. The choice is kept in this browser.
 - **A2 Switch team.** "Switch team" in Settings goes back to step 4 and keeps the member's own MRs.
 - **A3 Forget everything in this browser.** After a yes, Balto empties its storage and removes its script from GitLab's pages. The icon opens the popup again, for Setup.
-- **A4 A GitLab access token.** When GitLab refuses the session, the member pastes an access token in Settings. It is kept in this browser's extension storage, is sent only from the service worker, and never reaches a page ([rules](rules.md), R20).
+- **A4 A GitLab access token.** When GitLab refuses the session, the member pastes an access token in Settings. It is kept in this browser's extension storage, is sent only from the service worker, and never reaches a page ([rules](rules.md), R20). Allowing another address drops it.
 
 **Errors**
 
@@ -149,12 +149,15 @@ Rules that apply everywhere:
 |---|---|---|---|
 | UC-28 | Allowed, recognised by the GitLab sign-in, then "Only my merge requests": the popup shows what waits on the member | `engine/service.test.ts` "UC-28: allow, recognised by the GitLab sign-in, then Only my merge requests"; e2e "UC-28 and UC-30: set up alone, then the popup shows what waits on me" | Proven |
 | UC-28 step 1 | On a GitLab page the popup names its address; elsewhere it says to open GitLab | `ui/popup/view.test.ts` "step 1 on a GitLab page names its address; elsewhere it says to open GitLab"; `content/detect.test.ts` "UC-01 E1: never decides by host name: a GitLab page on any host is GitLab" | Proven |
+| UC-28 step 1 | GitLab.com is a GitLab like any other: its page states it and the address is its own | `content/detect.test.ts` "UC-01 E1: GitLab.com is a GitLab like any other: …" | Proven |
+| UC-24 | Every list Balto asks GitLab for is the member's own, never one of the whole installation (GitLab.com) | `engine/service.test.ts` "GitLab.com: every list Balto asks GitLab for is the member's own, never one of the whole installation" | Proven |
 | UC-28 step 3 | Balto reads who is signed in, and nobody when nobody is | `gitlab/api.test.ts` "UC-28 step 3: reads who is signed in, and null when nobody is" | Proven |
 | UC-28 step 4 | Team spaces are found by the topic `balto-team`, only among the member's projects | `gitlab/api.test.ts` "UC-28 step 4: finds the team spaces by their topic, only for members" | Proven |
 | UC-28 step 5 | After Setup the popup says that the icon now opens the side panel, and the icon does | `ui/popup/view.test.ts` "UC-28 step 5: after Setup it says that the icon now opens the side panel"; `engine/queue.test.ts` "UC-28: once set up, the icon opens the side panel" | Proven |
 | UC-28 A1 | With "The popup" chosen, the icon opens the popup; Settings says which side is Chrome's choice | `engine/queue.test.ts` "UC-28 A1: with the popup chosen in Settings, the icon opens the popup"; `ui/app/views.test.ts` "UC-28 A1: Settings offers what the Balto icon opens, and says which side is Chrome's choice" | Proven |
 | UC-28 A2 | "Switch team" returns to step 4 and keeps the member's own MRs | `engine/service.test.ts` "Switch team goes back to Setup's step 3 and keeps my own MRs" (names no ID) | Untested |
 | UC-28 A3 | "Forget everything" empties the storage, removes the page script, and the icon opens the popup again | `engine/service.test.ts` "E1.4 AC4: Forget everything empties the storage and removes the page script"; `engine/queue.test.ts` "Forget everything: the icon opens the popup again, for Setup" (name no ID) | Untested |
+| UC-28 A4 | A token is for one GitLab: allowing another address drops it | `engine/service.test.ts` "UC-28 A4: a token is for one GitLab: allowing another address drops it, the same address keeps it" | Proven |
 | UC-28 A4 | With a token, a read carries the token and no cookie; the token is in no page's code | `engine/http.test.ts` "reads with the session cookie; with a token, with the token only"; `architecture.test.ts` "rule 20: the token never reaches a web page" | Untested |
 | UC-28 E1 | Not signed in: Setup says so, and the icon opens the popup | `engine/service.test.ts` "UC-28 E1: not signed in to GitLab"; `engine/queue.test.ts` "UC-28 E1: not signed in, the icon opens the popup" | Proven |
 | UC-28 E2 | Refused by Chrome: nothing is read and the popup says so | `ui/popup/view.test.ts` "UC-28 E2: refused by Chrome, nothing is read and the popup says so" | Proven |
@@ -165,12 +168,12 @@ Rules that apply everywhere:
 
 ### UC-36 Use Balto in VS Code
 
-- **Actor:** any member, in a workspace or dev container that reaches the team's GitLab without a sign-in · **Trigger:** VS Code opens the workspace · **Host:** VS Code
-- **Precondition:** the workspace is trusted, and a request from it to GitLab's `/api/v4/user` names the member. Balto sends no token, no cookie and no password, and has no place to enter one.
+- **Actor:** any member, in a workspace or dev container that reaches the team's GitLab without a sign-in, or with a personal access token (GitLab.com, or a GitLab that asks for a sign-in) · **Trigger:** VS Code opens the workspace · **Host:** VS Code
+- **Precondition:** the workspace is trusted, and a request from it to GitLab's `/api/v4/user` names the member, without a sign-in or with the member's token (A5). Balto sends no cookie and no password.
 
 **Main flow**
 
-1. Balto finds the GitLab address: the setting `balto.gitlabUrl`, else the environment variables `BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL`, else the git remotes of the workspace's folders. An address from the environment or a remote is used only when GitLab names a user there.
+1. Balto finds the GitLab address: the setting `balto.gitlabUrl`, else the environment variables `BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL`, else the git remotes of the workspace's folders. An address from the environment or a remote is used when GitLab names a user there. When none does, the first that answers as a GitLab asking for a sign-in (401) is used, and A5 follows: a workspace cloned from GitLab.com is found this way.
 2. Balto asks GitLab who the member is, and GitLab answers.
 3. The member chooses their team or "Only my merge requests", once.
 4. From then on the Balto view, the status bar and VS Code's notifications show and do what the side panel, the toolbar icon and the notifications do in Chrome.
@@ -178,18 +181,21 @@ Rules that apply everywhere:
 **Alternative flows**
 
 - **A1 No address is found.** The view asks "Where is your GitLab?" and takes what the member types.
-- **A2 GitLab names no user.** The view says "GitLab did not say who you are." and offers "Try again". Nothing is guessed and no merge request is shown.
+- **A2 GitLab names no user.** The view says "GitLab did not say who you are." and offers "Try again" and an access token (A5). Nothing is guessed and no merge request is shown.
 - **A3 The branch that is checked out has an open MR that Balto shows.** A status bar item says whose move it is, and a click opens its row. A branch name that several MRs share counts only for the MR of the folder's own project.
 - **A4 Several VS Code windows.** GitLab is read once and each reminder is shown once, not once per window.
+- **A5 GitLab.com, or a GitLab that asks for a sign-in.** A2's view also offers "Use an access token…". VS Code's own box asks for a personal access token with the scope api. Balto checks it with GitLab, VS Code keeps it in its secret storage for that address, and Setup goes on at step 3. Settings says where the token is kept, with "Use another token…" and "Remove the token". "Forget everything" deletes it too. *Decided on 3 December 2026, amending rule R20 (N12).*
 
 **Errors**
 
 - **E1 The address does not answer as GitLab.** It is refused in those words and not kept. An address that cannot be reached is refused too.
+- **E2 GitLab refuses the token.** "… did not accept this token. Check that it is active and has the scope api." The token is not kept.
 
 **Rules**
 
 - The setting `balto.gitlabUrl` is the member's own word: it is used as it is, without the check of step 1, and replaces an address Balto found or the member typed, within 30 seconds.
-- A typed address that answers as GitLab but names no user is kept, and A2 follows.
+- A typed address that answers as GitLab but names no user is kept, and A2 follows, offering A5.
+- The token is typed only into VS Code's own box, with the text hidden, never into the view. It is checked with GitLab before it is kept; it is kept in VS Code's secret storage with the origin it was given for, never in Balto's files, and sent only to that origin, so a setting, environment or remote naming another address never receives it ([rules](rules.md), R20).
 - From the workspace Balto reads only `.git` (the folder, or the file a worktree has in its place), `HEAD`, `commondir` and `config`. It runs no `git` program.
 
 | ID | Criterion | Proven by | State |
@@ -203,7 +209,10 @@ Rules that apply everywhere:
 | UC-36 A3 | The status bar names the MR of the branch that is checked out; another branch, or the same name in another project, shows nothing | `vscode/host.test.ts` "UC-36 A3: …" (two tests) | Proven |
 | UC-36 A4 | Two windows on the same data read GitLab once and show a reminder once | `vscode/host.test.ts` "UC-36 A4: two windows on the same data read GitLab once and show a reminder once"; `vscode/store.test.ts` "UC-36 A4: what another window wrote is heard here" | Proven |
 | UC-36 E1 | An address that does not answer as GitLab is refused and not kept | `vscode/host.test.ts` "UC-36 E1: an address that does not answer as GitLab is refused and not kept" | Proven |
-| rule 20 | No request carries a token, a cookie or a CSRF token; a message from the view that carries a token is refused | `vscode/host.test.ts` "rule 20: the view cannot give Balto a token, so none is ever in its files"; e2e "rule 20: no request to GitLab carried a token, a cookie or a CSRF token, and Settings offers no token" | Proven |
+| UC-36 A5 | The remote's GitLab asks for a sign-in: Setup asks for a token; the token typed in VS Code's own box is checked, kept in its secret storage for that address, and sent only there; the view has no field for it | `vscode/host.test.ts` "UC-36 A5: the remote asks for a sign-in: …"; `vscode/view.test.ts` "UC-36 A5: GitLab.com, or a GitLab that asks for a sign-in: …" | Proven |
+| UC-36 A5 | Settings says where the token is kept and offers to replace or remove it; "Remove" and "Forget everything" delete it | `vscode/view.test.ts` "UC-36 A5: Settings with a token …"; `vscode/host.test.ts` "UC-36 A5: "Remove" and "Forget everything" delete the token …" | Proven |
+| UC-36 E2 | A token GitLab refuses is not kept, and closing the box changes nothing | `vscode/host.test.ts` "UC-36 E2: a token GitLab refuses is not kept, and closing the box changes nothing" | Proven |
+| rule 20 | With no token kept, no request carries a token, a cookie or a CSRF token; a message from the view that carries a token is refused; a token kept for one address is never sent to another | `vscode/host.test.ts` "rule 20: the view cannot give Balto a token, so none is ever in its files", "rule 20: a token kept for one address is never sent to another, also when the setting names it"; e2e "rule 20: with no token kept, …" | Proven |
 
 ### UC-29 Create or find the team space
 

@@ -40,6 +40,10 @@ const PATHS = {
   undo: 'M4 9h10a6 6 0 0 1 0 12h-4M4 9l4-4M4 9l4 4',
   wheel: 'M12 3a9 9 0 1 0 9 9',
   bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
+  plus: 'M12 5v14M5 12h14',
+  stop: 'M7 7h10v10H7z',
+  branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
+  send: 'M12 19V5M5 12l7-7 7 7',
 } as const;
 
 export type IconName = keyof typeof PATHS;

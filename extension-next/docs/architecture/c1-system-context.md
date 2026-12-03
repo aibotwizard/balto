@@ -4,7 +4,7 @@
 
 [Architecture overview](README.md) · next: [C2 containers](c2-containers.md)
 
-Balto extension-next is two extensions built from one source: one for Chrome and one for VS Code. There is no Balto server. The company's self-hosted GitLab is the only backend: the extension reads merge requests (MRs) from it as the member, reminds that member, and keeps the team's few shared settings in one small GitLab project, the team space.
+Balto extension-next is two extensions built from one source: one for Chrome and one for VS Code. There is no Balto server. GitLab is the only backend, GitLab.com or the company's self-hosted GitLab: the extension reads merge requests (MRs) from it as the member, reminds that member, and keeps the team's few shared settings in one small GitLab project, the team space.
 
 ```mermaid
 flowchart TB
@@ -18,7 +18,7 @@ flowchart TB
         codeext["Balto for VS Code<br/>[VS Code extension]"]
     end
 
-    gitlab["GitLab<br/>[External system, self-hosted]<br/>MRs, reviewers, approvals, pipelines,<br/>project members, and the team space project"]
+    gitlab["GitLab<br/>[External system, GitLab.com or self-hosted]<br/>MRs, reviewers, approvals, pipelines,<br/>project members, and the team space project"]
     jira["Jira<br/>[External system, self-hosted]<br/>Tickets"]
     desktop["Desktop notifications<br/>[External system]<br/>The operating system's notification centre,<br/>reached through Chrome"]
 
@@ -52,7 +52,7 @@ Every member is both an author and a reviewer; the roles say which side of an MR
 
 ### GitLab
 
-The company's own GitLab, at an address Balto cannot know in advance. It is the source of truth for MRs, and it is also where the team's shared Balto data lives.
+GitLab.com, or the company's own GitLab at an address Balto cannot know in advance. Balto treats both the same: it never decides by the address, and every list it asks for is the member's own. It is the source of truth for MRs, and it is also where the team's shared Balto data lives.
 
 | Direction | What | When |
 |---|---|---|

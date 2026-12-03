@@ -12,7 +12,12 @@ export type FromView =
   | { kind: 'copy'; id: number; text: string }
   | { kind: 'confirm'; id: number; question: string }
   /** The MR of the branch that is checked out: its address in GitLab, or null. */
-  | { kind: 'branch'; id: number };
+  | { kind: 'branch'; id: number }
+  /**
+   * UC-36 A5: "Use an access token…" or "Remove". The host asks for the token in VS Code's own box:
+   * the message carries no token. Answered with an Answer, or `done` with null when the box was closed.
+   */
+  | { kind: 'token'; id: number; action: 'set' | 'remove' };
 
 export type ToView =
   | { kind: 'answer'; id: number; answer: Answer }

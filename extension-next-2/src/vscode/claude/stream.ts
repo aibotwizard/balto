@@ -11,7 +11,7 @@ const isObject = (value: unknown): value is Json => typeof value === 'object' &&
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** What a tool was used on: a file, seen from the workspace, or the first line of a command. */
-function aboutOf(input: unknown, cwd: string): string {
+export function aboutOf(input: unknown, cwd: string): string {
   if (!isObject(input)) return '';
   const path = text(input.file_path) || text(input.notebook_path) || text(input.path);
   const root = cwd.endsWith('/') ? cwd : `${cwd}/`;

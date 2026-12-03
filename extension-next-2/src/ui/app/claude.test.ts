@@ -4,12 +4,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { harness, setUp } from '../../../test/harness';
 import { scenario } from '../../../test/scenario';
-import type { BridgeEvent, SessionInfo } from '../../claude/protocol';
+import type { BridgeEvent, OpenSession, SessionInfo } from '../../claude/protocol';
 import type { Link } from '../../engine/claude';
 import type { Snapshot } from '../../engine/service';
 import { mount } from '../dom';
 import { EMPTY_AGREEMENT_FORM } from './agreement';
-import { applyEvents, applySessions, claudeParts, claudeWords, EMPTY_CLAUDE, selectSession, type ClaudeUi } from './claude';
+import { applyEvents, applySessions, applyTranscript, CLAUDE_MENU, claudeParts, claudeWords, EMPTY_CLAUDE, selectSession, type ClaudeUi } from './claude';
 import { renderApp, type AppActions, type UiState } from './screens';
 
 const uiOf = (claude: Partial<ClaudeUi> = {}, over: Partial<UiState> = {}): UiState => ({ view: 'panel', route: 'claude', tab: 'waiting', stage: null, later: [], more: [], openTickets: [], openKey: null, menu: null, sheet: null, sheetKey: null, showSnoozed: false, showDismissed: false, filter: '', undo: null, keysHelp: false, inboxOnlyMine: false, inboxEarlier: null, busy: null, error: null, toast: null, onTabKey: null, space: { groups: null, groupId: null, projects: null, chosen: [], name: '', created: null }, trackForm: { groups: null, groupId: null, projects: null, chosen: null }, agreement: EMPTY_AGREEMENT_FORM, note: null, claude: { ...EMPTY_CLAUDE, ...claude }, ...over });
@@ -28,18 +28,24 @@ function render(s: Snapshot, ui: UiState) {
   document.body.replaceChildren(root);
   const a = actionsOf();
   renderApp(root, s, ui, a);
-  // A conversation in the list is a tab, not a button: one that has no title yet is named "New conversation", as the button is.
-  const button = (name: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('button:not([role="tab"])')).find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
-  const tabs = () => Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]'));
-  return { root, a, button, tabs, text: () => root.textContent ?? '' };
+  const button = (name: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
+  /** The switcher in the bar (UC-37 A8, A11). */
+  const switcher = () => root.querySelector<HTMLSelectElement>('select[data-fid="claude-switch"]');
+  /** Its choices, as written, by group. */
+  const choices = () => Array.from(switcher()?.querySelectorAll('optgroup') ?? []).map((g) => [g.label, ...Array.from(g.querySelectorAll('option')).map((o) => o.textContent)]);
+  return { root, a, button, switcher, choices, text: () => root.textContent ?? '' };
 }
 
 /** A conversation as the bridge lists it. */
-const listed = (id: string, title = '', running = false, next = 0): SessionInfo => ({ id, title, running, next, startedAt: '2026-12-01T09:00:00.000Z', lastAt: '2026-12-01T09:00:00.000Z' });
+const listed = (id: string, title = '', running = false, next = 0): SessionInfo => ({ id, title, running, next, startedAt: '2026-12-01T09:00:00.000Z', lastAt: '2026-12-01T09:00:00.000Z', project: null });
+/** A Claude Code session open elsewhere (UC-37 A11). */
+const elsewhere = (id: string, title: string, over: Partial<OpenSession> = {}): OpenSession => ({ id, title, project: { name: 'payments-api', branch: 'main' }, where: 'vscode', running: false, lastAt: '2026-12-03T09:00:00.000Z', ...over });
 /** Something was asked in it: its next event is not the first. */
 const ONE = listed('one', 'What does build.mjs do?', false, 2);
 /** Connected, with these conversations. */
-const linked = (...sessions: SessionInfo[]): Link => ({ state: 'connected', address: '127.0.0.1:47616', workspace: 'payments-api', sessions });
+const linked = (...sessions: SessionInfo[]): Link => ({ state: 'connected', address: '127.0.0.1:47616', workspace: 'payments-api', project: { name: 'payments-api', branch: 'feature/login' }, sessions, open: [] });
+/** Connected, with these conversations and these sessions open elsewhere. */
+const withOpen = (open: OpenSession[], ...sessions: SessionInfo[]): Link => ({ ...(linked(...sessions) as Extract<Link, { state: 'connected' }>), open });
 /** Connected, with one conversation, which is shown. */
 const CONNECTED: Link = linked(ONE);
 const SHOWN = { link: CONNECTED, selected: 'one' };
@@ -108,7 +114,7 @@ describe('The Claude tab (UC-37)', () => {
     expect(a.claudeConnect).toHaveBeenCalledWith('http://127.0.0.1:47616#abc');
   });
 
-  it('UC-37 steps 3 and 4: connected, the tab names the workspace and shows the conversation in order', async () => {
+  it('UC-37 steps 3 and 4: connected, the bar names the conversation and the project, and the conversation is shown in order', async () => {
     const events = numbered([
       { kind: 'prompt', text: 'What does build.mjs do?' },
       { kind: 'tool', name: 'Read', about: 'extension-next/build.mjs' },
@@ -116,13 +122,22 @@ describe('The Claude tab (UC-37)', () => {
       { kind: 'text', text: '(options);\n```\nThat is all.' },
       { kind: 'done', outcome: 'ok', error: null },
     ]);
-    const { root, text } = render(await snapshotOf(), uiOf({ ...SHOWN, events, next: 5 }));
-    expect(text()).toContain('Claude Code in payments-api');
+    const { root, switcher } = render(await snapshotOf(), uiOf({ ...SHOWN, events, next: 5 }));
+    // No title above the conversation: what it is and where is said in one line, in the bar under the prompt.
+    expect(root.querySelector('.claude h2')).toBeNull();
+    expect(root.querySelector('.cc-switch-name')?.textContent).toBe('What does build.mjs do?');
+    expect(switcher()?.value).toBe('one');
+    expect(root.querySelector('[data-fid="claude-project"]')?.textContent).toBe('payments-apifeature/login');
+    expect(root.querySelector('[data-fid="claude-project"]')?.getAttribute('title')).toBe('Git repository payments-api, branch feature/login');
+    const box = root.querySelector('.cc-composer');
+    expect(Array.from(box?.children ?? []).map((el) => el.id || el.className)).toEqual(['claude-notice', 'cc-input', 'claude-bar']);
     const log = root.querySelector('#claude-log');
     expect(log?.getAttribute('role')).toBe('log');
     expect(Array.from(log?.children ?? []).map((el) => el.className.split(' ')[0])).toEqual(['cl-prompt', 'cl-tool', 'cl-text']);
-    expect(log?.querySelector('.cl-prompt')?.textContent).toBe('YouWhat does build.mjs do?');
-    expect(log?.querySelector('.cl-tool')?.textContent).toBe('Read extension-next/build.mjs');
+    expect(log?.querySelector('.cl-prompt')?.textContent).toBe('What does build.mjs do?');
+    expect(log?.querySelector('.cl-prompt')?.getAttribute('aria-label')).toBe('You');
+    expect(log?.querySelector('.cl-tool')?.textContent).toBe('Readextension-next/build.mjs');
+    expect(log?.querySelector('.cl-tool code')?.textContent).toBe('extension-next/build.mjs');
     // The pieces of one answer are one text, and what is fenced is shown as code.
     expect(log?.querySelector('.cl-text pre')?.textContent).toBe('await build(options);\n');
     expect(log?.querySelector('.cl-text')?.textContent).toBe('It builds two things.await build(options);\nThat is all.');
@@ -155,7 +170,9 @@ describe('The Claude tab (UC-37)', () => {
     button('Stop')?.click();
     expect(a.claudeStop).toHaveBeenCalled();
     // UC-37 A8: another conversation can be started while Claude works in this one.
-    expect(button('New conversation')?.disabled).toBe(false);
+    const menu = render(await snapshotOf(), uiOf({ ...WORKING, events, next: 2 }, { menu: CLAUDE_MENU }));
+    menu.button('New conversation')?.click();
+    expect(menu.a.claudeNew).toHaveBeenCalled();
   });
 
   it('UC-37 A3: a tool that was not allowed is named, with where that is decided; a turn that failed or was stopped says so', async () => {
@@ -176,13 +193,24 @@ describe('The Claude tab (UC-37)', () => {
     expect(root.querySelector('.cl-stopped')?.textContent).toBe('Stopped.');
   });
 
-  it('UC-37 A4, A5 and A6: a new conversation, "Open in VS Code" and Disconnect are one click each', async () => {
-    const { a, button } = render(await snapshotOf(), uiOf({ ...SHOWN, events: numbered([{ kind: 'prompt', text: 'Hi' }, { kind: 'done', outcome: 'ok', error: null }]), next: 2 }));
+  it('UC-37 A4, A5, A6 and A9: a new conversation, "Open in VS Code", Close and Disconnect are in the small menu of the bar', async () => {
+    const shown = { ...SHOWN, events: numbered([{ kind: 'prompt', text: 'Hi' }, { kind: 'done', outcome: 'ok', error: null }]), next: 2 };
+    const closed = render(await snapshotOf(), uiOf(shown));
+    // Closed, the menu is one button; none of its items is drawn.
+    expect(closed.button('New conversation')).toBeUndefined();
+    closed.button('Conversation actions')?.click();
+    expect(closed.a.menu).toHaveBeenCalledWith(CLAUDE_MENU);
+    expect(closed.button('Conversation actions')?.getAttribute('aria-expanded')).toBe('false');
+    const { root, a, button } = render(await snapshotOf(), uiOf(shown, { menu: CLAUDE_MENU }));
+    expect(button('Conversation actions')?.getAttribute('aria-expanded')).toBe('true');
+    expect(Array.from(root.querySelectorAll('[role="menuitem"]')).map((m) => m.textContent)).toEqual(['New conversation', 'Open in VS Code', 'Close conversation', 'Disconnect']);
     button('New conversation')?.click();
     button('Open in VS Code')?.click();
+    button('Close conversation')?.click();
     button('Disconnect')?.click();
     expect(a.claudeNew).toHaveBeenCalled();
     expect(a.claudeOpen).toHaveBeenCalled();
+    expect(a.claudeClose).toHaveBeenCalledWith('one');
     expect(a.claudeDisconnect).toHaveBeenCalled();
   });
 
@@ -203,15 +231,15 @@ describe('The Claude tab (UC-37)', () => {
   it('UC-37 A1: events read later are added; a conversation that was forgotten or restarted in VS Code is taken anew', () => {
     const [a, b, c] = numbered([{ kind: 'prompt', text: 'One' }, { kind: 'text', text: 'Two' }, { kind: 'done', outcome: 'ok', error: null }]) as [BridgeEvent, BridgeEvent, BridgeEvent];
     const working = [listed('one', 'One', true, 2)];
-    const first = applyEvents({ ...EMPTY_CLAUDE, ...WORKING }, 'one', { events: [a, b], first: 0, next: 2, running: true, sessions: working });
+    const first = applyEvents({ ...EMPTY_CLAUDE, ...WORKING }, 'one', { events: [a, b], first: 0, next: 2, running: true, sessions: working, open: [] });
     expect(first).toMatchObject({ events: [a, b], next: 2, selected: 'one', link: { sessions: working } });
     const idle = [listed('one', 'One', false, 3)];
-    const second = applyEvents(first, 'one', { events: [b, c], first: 0, next: 3, running: false, sessions: idle });
+    const second = applyEvents(first, 'one', { events: [b, c], first: 0, next: 3, running: false, sessions: idle, open: [] });
     expect(second).toMatchObject({ events: [a, b, c], next: 3, link: { sessions: idle } });
     // What VS Code no longer keeps of a long conversation is not shown here either.
-    expect(applyEvents(second, 'one', { events: [], first: 2, next: 3, running: false, sessions: idle }).events).toEqual([c]);
+    expect(applyEvents(second, 'one', { events: [], first: 2, next: 3, running: false, sessions: idle, open: [] }).events).toEqual([c]);
     // VS Code's window was loaded again and the same conversation is there with numbers that start over: the tab asks from the start.
-    expect(applyEvents(second, 'one', { events: [], first: 0, next: 0, running: false, sessions: [listed('one')] })).toMatchObject({ events: [], next: 0 });
+    expect(applyEvents(second, 'one', { events: [], first: 0, next: 0, running: false, sessions: [listed('one')], open: [] })).toMatchObject({ events: [], next: 0 });
     // The conversation is gone in VS Code, closed from another window or with the window itself: the first of the list is shown, from its start.
     expect(applySessions(second, [listed('two', 'Another')])).toMatchObject({ selected: 'two', events: [], next: 0, link: { sessions: [{ id: 'two' }] } });
     expect(applySessions(second, [])).toMatchObject({ selected: null, events: [], next: 0, link: { sessions: [] } });
@@ -221,115 +249,102 @@ describe('The Claude tab (UC-37)', () => {
     const s = await snapshotOf();
     const ui = uiOf({ ...WORKING, events: numbered([{ kind: 'prompt', text: 'Go' }]), next: 1 });
     const parts = claudeParts(s, ui, actionsOf());
-    expect(Object.keys(parts).sort()).toEqual(['actions', 'head', 'log']);
-    expect([parts.head.id, parts.log.id, parts.actions.id]).toEqual(['claude-head', 'claude-log', 'claude-actions']);
-    expect(parts.log.querySelector('textarea')).toBeNull();
+    expect(Object.keys(parts).sort()).toEqual(['bar', 'log', 'notice']);
+    expect([parts.bar.id, parts.log.id, parts.notice.id]).toEqual(['claude-bar', 'claude-log', 'claude-notice']);
+    for (const part of Object.values(parts)) expect(part.querySelector('textarea')).toBeNull();
   });
 
-  it('UC-37 A8: the conversations are listed above the one that is shown, each by its title, and the one that is shown is marked', async () => {
+  it('UC-37 A8: the switcher in the bar names the conversations in VS Code\'s order, the one that is shown chosen, and says in words where Claude is working', async () => {
     const sessions = [listed('b', 'Fix the build', true, 4), listed('a', 'Explain the bridge', false, 3), listed('c')];
-    const { root, tabs, text } = render(await snapshotOf(), uiOf({ link: linked(...sessions), selected: 'a', events: numbered([{ kind: 'prompt', text: 'Explain the bridge' }]), next: 1 }));
-    const list = root.querySelector('[role="tablist"]');
-    expect(list?.getAttribute('aria-label')).toBe('Conversations with Claude Code');
-    expect(list?.getAttribute('aria-orientation')).toBe('vertical');
-    // In the order VS Code lists them: the view sorts nothing.
-    expect(tabs().map((tab) => tab.querySelector('.cl-title')?.textContent)).toEqual(['Fix the build', 'Explain the bridge', 'New conversation']);
-    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
-    // One stop for the Tab key, on the one that is shown; the arrows do the rest.
-    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
-    expect(tabs().every((tab) => tab.getAttribute('aria-controls') === 'claude-log')).toBe(true);
-    // The list is above the conversation.
+    const { root, switcher, choices, text } = render(await snapshotOf(), uiOf({ link: linked(...sessions), selected: 'a', events: numbered([{ kind: 'prompt', text: 'Explain the bridge' }]), next: 1 }));
+    expect(switcher()?.getAttribute('aria-label')).toBe('Conversation');
+    // In the order VS Code lists them: the view sorts nothing. Never colour alone: "working" is a word.
+    expect(choices()).toEqual([['In Balto', 'Fix the build · working', 'Explain the bridge', 'New conversation']]);
+    expect(switcher()?.value).toBe('a');
+    // The bar is under the conversation, in the box with the prompt.
     const log = root.querySelector('#claude-log');
-    expect(list && log ? list.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
-    expect(log?.querySelector('.cl-prompt')?.textContent).toBe('YouExplain the bridge');
+    const bar = root.querySelector('#claude-bar');
+    expect(log && bar ? log.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING : 0).toBeTruthy();
     expect(text()).not.toContain('Nothing yet.');
-  });
-
-  it('UC-37 A8: where Claude is working, the list says so with the wheel and in words, also for a conversation that is not shown', async () => {
-    const sessions = [listed('b', 'Fix the build', true, 4), listed('a', 'Explain the bridge', false, 3)];
-    const { root, tabs, button } = render(await snapshotOf(), uiOf({ link: linked(...sessions), selected: 'a', events: numbered([{ kind: 'prompt', text: 'Explain the bridge' }, { kind: 'done', outcome: 'ok', error: null }]), next: 2 }));
-    const [working, quiet] = tabs();
-    // Never colour alone: the words are there, and the wheel is a drawing beside them.
-    expect(working?.querySelector('.cl-mark')?.textContent).toBe('Working');
-    expect(working?.querySelector('.cl-mark svg.ic-wheel')).not.toBeNull();
-    expect(working?.querySelector('.cl-mark')?.getAttribute('title')).toBe('Claude is working in this conversation');
-    expect(working?.textContent).toBe('Fix the buildWorking');
-    expect(quiet?.querySelector('.cl-mark')).toBeNull();
-    expect(quiet?.querySelector('svg.ic-wheel')).toBeNull();
-    expect(quiet?.textContent).toBe('Explain the bridge');
-    // The conversation that is shown is quiet: it offers Send, and does not say that Claude is working in it.
-    expect(root.querySelector('#claude-log .cl-working')).toBeNull();
-    expect(button('Send')).toBeDefined();
-    expect(button('Stop')).toBeUndefined();
-    // Shown, the one where Claude works says so in the conversation too, and offers Stop.
+    // The conversation that is shown is quiet: no wheel on the switcher, Send and not Stop.
+    expect(root.querySelector('.cc-switch.working')).toBeNull();
     const other = render(await snapshotOf(), uiOf({ link: linked(...sessions), selected: 'b', events: numbered([{ kind: 'prompt', text: 'Fix the build' }]), next: 1 }));
-    expect(other.root.querySelector('#claude-log .cl-working')?.textContent).toBe('Claude is working…');
+    expect(other.root.querySelector('.cc-switch.working svg.ic-wheel')).not.toBeNull();
+    expect(other.root.querySelector('#claude-log .cl-working')?.textContent).toBe('✻ Claude is working…');
     expect(other.button('Stop')).toBeDefined();
     expect(other.button('Send')).toBeUndefined();
   });
 
-  it('UC-37 A8: a click on a conversation shows it, and the arrow keys go through the list', async () => {
+  it('UC-37 A8: choosing in the switcher shows that conversation', async () => {
     const sessions = [listed('b', 'Fix the build', true), listed('a', 'Explain the bridge'), listed('c')];
-    const { a, tabs } = render(await snapshotOf(), uiOf({ link: linked(...sessions), selected: 'a' }));
-    tabs()[2]?.click();
+    const { a, switcher } = render(await snapshotOf(), uiOf({ link: linked(...sessions), selected: 'a' }));
+    const select = switcher() as HTMLSelectElement;
+    select.value = 'c';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
     expect(a.claudeSelect).toHaveBeenLastCalledWith('c');
-    const press = (at: number, key: string) => {
-      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-      tabs()[at]?.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    expect(press(1, 'ArrowDown')).toBe(true);
-    expect(a.claudeSelect).toHaveBeenLastCalledWith('c');
-    press(1, 'ArrowUp');
-    expect(a.claudeSelect).toHaveBeenLastCalledWith('b');
-    // From the last to the first, and back.
-    press(2, 'ArrowDown');
-    expect(a.claudeSelect).toHaveBeenLastCalledWith('b');
-    press(0, 'ArrowUp');
-    expect(a.claudeSelect).toHaveBeenLastCalledWith('c');
-    press(1, 'End');
-    expect(a.claudeSelect).toHaveBeenLastCalledWith('c');
-    press(1, 'Home');
-    expect(a.claudeSelect).toHaveBeenLastCalledWith('b');
-    // Any other key is left to the browser.
-    const calls = vi.mocked(a.claudeSelect).mock.calls.length;
-    expect(press(1, 'a')).toBe(false);
-    expect(a.claudeSelect).toHaveBeenCalledTimes(calls);
     expect(a.claudeClose).not.toHaveBeenCalled();
-  });
-
-  it('UC-37 A9: each conversation can be closed, with its own button and with the Delete key', async () => {
-    const sessions = [listed('b', 'Fix the build', true), listed('a', 'Explain the bridge'), listed('c')];
-    const { a, button, tabs } = render(await snapshotOf(), uiOf({ link: linked(...sessions), selected: 'a' }));
-    button('Close conversation: Fix the build')?.click();
-    expect(a.claudeClose).toHaveBeenLastCalledWith('b');
-    button('Close conversation: New conversation')?.click();
-    expect(a.claudeClose).toHaveBeenLastCalledWith('c');
-    tabs()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
-    expect(a.claudeClose).toHaveBeenLastCalledWith('a');
-    expect(a.claudeClose).toHaveBeenCalledTimes(3);
-    expect(a.claudeSelect).not.toHaveBeenCalled();
   });
 
   it('UC-37 A8: a title is shown as text, never as markup', async () => {
     const tricky = '<img src=x onerror=alert(1)>';
-    const { root, tabs, button } = render(await snapshotOf(), uiOf({ link: linked(listed('x', tricky, true)), selected: 'x' }));
-    expect(root.querySelector('[role="tablist"] img')).toBeNull();
-    expect(tabs()[0]?.querySelector('.cl-title')?.textContent).toBe(tricky);
-    expect(tabs()[0]?.getAttribute('title')).toBe(tricky);
-    expect(button(`Close conversation: ${tricky}`)).toBeDefined();
+    const { root, choices } = render(await snapshotOf(), uiOf({ link: linked(listed('x', tricky, true)), selected: 'x' }));
+    expect(root.querySelector('.cc-bar img')).toBeNull();
+    expect(root.querySelector('.cc-switch-name')?.textContent).toBe(tricky);
+    expect(choices()).toEqual([['In Balto', `${tricky} · working`]]);
   });
 
-  it('UC-37 A8: with no conversation there is no list, and a prompt can be written all the same: it starts one', async () => {
-    const { root, a, button, tabs, text } = render(await snapshotOf(), uiOf({ link: linked(), draft: 'Hello' }));
-    expect(root.querySelector('[role="tablist"]')).toBeNull();
-    expect(tabs()).toEqual([]);
+  it('UC-37 A8: with no conversation the switcher says "New conversation", and a prompt can be written all the same: it starts one', async () => {
+    const { root, a, button, choices, text } = render(await snapshotOf(), uiOf({ link: linked(), draft: 'Hello' }, { menu: CLAUDE_MENU }));
+    expect(choices()).toEqual([['In Balto', 'New conversation']]);
+    expect(root.querySelector('.cc-switch-name')?.textContent).toBe('New conversation');
     expect(text()).toContain('Nothing yet.');
-    expect(button('New conversation')?.disabled).toBe(false);
-    // There is nothing to show in VS Code yet.
-    expect(button('Open in VS Code')?.disabled).toBe(true);
+    // There is nothing to show in VS Code yet, and nothing to close.
+    expect(Array.from(root.querySelectorAll('[role="menuitem"]')).map((m) => m.textContent)).toEqual(['New conversation', 'Disconnect']);
     button('Send')?.click();
     expect(a.claudeSend).toHaveBeenCalled();
+  });
+
+  it('UC-37 A11: the switcher lists the Claude Code sessions open elsewhere under their project, with where they run; one of them is shown with its project and a word that sending continues it here as a copy', async () => {
+    const open = [elsewhere('o1', 'Review the queue', { running: true }), elsewhere('o2', 'Spike', { where: 'terminal', project: { name: 'groundbook', branch: null } }), elsewhere('o3', 'Notes', { where: 'other', project: null })];
+    const { root, a, switcher, choices, button } = render(await snapshotOf(), uiOf({ link: withOpen(open, listed('a', 'Explain the bridge')), selected: 'a' }));
+    expect(choices()).toEqual([
+      ['In Balto', 'Explain the bridge'],
+      ['payments-api ⎇ main', 'Review the queue · VS Code · working'],
+      ['groundbook', 'Spike · Terminal'],
+      ['Other folders', 'Notes · Claude Code'],
+    ]);
+    expect(root.querySelector<HTMLElement>('#claude-notice')?.hidden).toBe(true);
+    const select = switcher() as HTMLSelectElement;
+    select.value = 'o2';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(a.claudeSelect).toHaveBeenLastCalledWith('o2');
+    // Shown: its own project, a word on what sending does, and the prompt offers to continue it.
+    const shown = render(await snapshotOf(), uiOf({ link: withOpen(open, listed('a', 'Explain the bridge')), selected: 'o2', events: numbered([{ kind: 'prompt', text: 'Try the spike' }]) }, { menu: CLAUDE_MENU }));
+    expect(shown.root.querySelector('.cc-switch-name')?.textContent).toBe('Spike');
+    expect(shown.root.querySelector('[data-fid="claude-project"]')?.textContent).toBe('groundbook');
+    expect(shown.root.querySelector('#claude-notice')?.textContent).toBe('Open in Terminal · what you send continues it here as a copy; the session there is left as it is.');
+    expect(shown.root.querySelector<HTMLTextAreaElement>('textarea')?.placeholder).toBe('Continue this session here…');
+    // It is not the tab's to close or to open in VS Code.
+    expect(Array.from(shown.root.querySelectorAll('[role="menuitem"]')).map((m) => m.textContent)).toEqual(['New conversation', 'Disconnect']);
+    expect(shown.button('Send')).toBeDefined();
+    // Where Claude Code works in it, the conversation says so.
+    const busy = render(await snapshotOf(), uiOf({ link: withOpen(open), selected: 'o1' }));
+    expect(busy.root.querySelector('#claude-log .cl-working')).not.toBeNull();
+    expect(busy.text()).toContain('Nothing to show of this session yet.');
+    void button;
+  });
+
+  it('UC-37 A11: what a session open elsewhere said takes the place of what was shown; a session that is gone is not shown any more', () => {
+    const open = [elsewhere('o1', 'Review the queue')];
+    const before = { ...EMPTY_CLAUDE, link: withOpen(open, listed('a')), selected: 'o1', events: numbered([{ kind: 'prompt', text: 'Old' }]), next: 1 };
+    const read = numbered([{ kind: 'prompt', text: 'Review the queue' }, { kind: 'text', text: 'Reading.' }]);
+    expect(applyTranscript(before, 'o1', { events: read, running: true, sessions: [listed('a')], open })).toMatchObject({ selected: 'o1', events: read, next: 2 });
+    // An answer for a session no longer shown: only the lists are taken.
+    expect(applyTranscript({ ...before, selected: 'a' }, 'o1', { events: read, running: false, sessions: [listed('a')], open })).toMatchObject({ selected: 'a', events: before.events });
+    // It was closed where it runs: the first conversation is shown.
+    expect(applySessions(before, [listed('a')], [])).toMatchObject({ selected: 'a', events: [], next: 0, link: { open: [] } });
+    // Without the sessions open elsewhere in an answer, they are kept as they were.
+    expect(applySessions(before, [listed('a')])).toMatchObject({ selected: 'o1', link: { open } });
   });
 
   it('UC-37 A8: the list that comes with the events is the one the tab shows, and events are added to the conversation they belong to only', () => {
@@ -337,9 +352,9 @@ describe('The Claude tab (UC-37)', () => {
     const before = { ...EMPTY_CLAUDE, link: linked(listed('one', 'One', true, 1), listed('two', 'Two')), selected: 'one', events: [a], next: 1 };
     // Read for "one", which is shown: its events are added, and the list says that Claude now works in "two" as well.
     const both = [listed('two', 'Two', true, 1), listed('one', 'One', true, 2)];
-    expect(applyEvents(before, 'one', { events: [b], first: 0, next: 2, running: true, sessions: both })).toMatchObject({ selected: 'one', events: [a, b], next: 2, link: { sessions: both } });
+    expect(applyEvents(before, 'one', { events: [b], first: 0, next: 2, running: true, sessions: both, open: [] })).toMatchObject({ selected: 'one', events: [a, b], next: 2, link: { sessions: both } });
     // An answer that was asked for "two" before the member went back to "one": only its list is taken.
-    const late = applyEvents(before, 'two', { events: [{ n: 0, kind: 'prompt', text: 'Other' }], first: 0, next: 1, running: true, sessions: both });
+    const late = applyEvents(before, 'two', { events: [{ n: 0, kind: 'prompt', text: 'Other' }], first: 0, next: 1, running: true, sessions: both, open: [] });
     expect(late).toMatchObject({ selected: 'one', events: [a], next: 1, link: { sessions: both } });
     // Another conversation is shown from its start; the one that is shown already stays as it is.
     expect(selectSession(late, 'two')).toMatchObject({ selected: 'two', events: [], next: 0, error: null });

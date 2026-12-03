@@ -33,6 +33,13 @@ describe('Starting Claude Code for one turn (UC-37 step 3)', () => {
     expect(lines.map((line) => (JSON.parse(line) as { type: string }).type)).toEqual(['system', 'stream_event', 'stream_event', 'assistant', 'result']);
   });
 
+  it('UC-37 A11: a copy of a session open elsewhere is begun under its own id; the session copied is only resumed from', async () => {
+    const { cwd, started } = setUp();
+    const run = createRun({ candidates: () => [FAKE], env: { ...process.env, FAKE_CLAUDE_LOG: join(cwd, 'started.log') } });
+    await run({ prompt: 'Go on', session: SESSION, resume: false, copyOf: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', cwd, onLine: () => undefined }).done;
+    expect(started()[0]?.args.slice(5)).toEqual(['--resume', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', '--fork-session', '--session-id', SESSION]);
+  });
+
   it('UC-37 step 4: the next turn resumes the session', async () => {
     const { start, started } = setUp();
     await start('Again', true).done;

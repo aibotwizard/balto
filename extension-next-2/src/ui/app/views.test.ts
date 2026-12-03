@@ -271,6 +271,70 @@ describe('The Inbox (plan E4b.11, UX section 12.13)', () => {
   });
 });
 
+describe('The Inbox\'s comments (UC-09 A6)', () => {
+  /** Teo's !140 with a comment Sam started, and a review asked of Teo. */
+  async function commented() {
+    const { h } = await waiting();
+    const mr = h.s.model.mr(h.s.web, 140, h.s.people.teo, { title: 'Idempotency keys', createdAt: at('07:00') });
+    h.s.model.requestReview(mr, h.s.people.teo, h.s.people.sam, at('07:05'));
+    h.s.clock.set(at('08:10'));
+    h.s.model.thread(mr, h.s.people.sam, 'SECRET why?', at('08:10'));
+    h.s.model.thread(mr, h.s.people.ana, 'SECRET nit', at('08:10'));
+    const { snapshot } = await h.send({ type: 'refresh' });
+    return { h, mr, snapshot };
+  }
+
+  it('UC-09 A6: the filter "Comments" has the chat icon, the number of unresolved comments and a dot; the comments are not shown by default', async () => {
+    const { snapshot } = await commented();
+    const { root, a, button, text } = render(snapshot, uiOf({ route: 'inbox' }));
+    const filter = button(/^Comments, 2 unresolved, new$/) as HTMLElement;
+    expect(filter.getAttribute('aria-pressed')).toBe('false');
+    expect(filter.querySelector('svg')).not.toBeNull();
+    expect(filter.querySelector('.tag')?.textContent).toBe('2');
+    expect(filter.querySelector('.dot')).not.toBeNull();
+    // By default: the review asked of Teo, not the comments on his MR.
+    expect(text()).toContain('Sam asks for your review');
+    expect(text()).not.toContain('unresolved comment');
+    expect(root.querySelector('[role="list"][aria-label="Inbox"]')?.textContent).not.toContain('!140');
+    filter.click();
+    expect(a.inboxComments).toHaveBeenCalledWith(true);
+  });
+
+  it('UC-09 A6: under "Comments" only the comments show, one entry per MR, with how many are unresolved now', async () => {
+    const { snapshot } = await commented();
+    const { root, text } = render(snapshot, uiOf({ route: 'inbox', inboxComments: true }));
+    expect(root.querySelector('[data-fid="inbox-comments"]')?.getAttribute('aria-pressed')).toBe('true');
+    const entries = root.querySelectorAll('[role="list"][aria-label="Comments"] [role="listitem"]');
+    expect(entries).toHaveLength(1);
+    const entry = entries[0] as HTMLElement;
+    expect(entry.querySelector('.evline b')?.textContent).toBe('2 new unresolved comments');
+    expect(entry.querySelector('.evline .tag')?.textContent).toBe('2 unresolved');
+    expect(entry.querySelector('a.rowlink')?.textContent).toBe('!140 Idempotency keys');
+    expect(text()).not.toContain('Sam asks for your review');
+    expect(text()).not.toContain('SECRET');
+  });
+
+  it('UC-09 A6: when every comment is resolved the entry says so and is dimmed', async () => {
+    const { h, mr } = await commented();
+    for (const id of new Set(mr.notes.flatMap((n) => (n.discussionId ? [n.discussionId] : [])))) h.s.model.resolve(mr, id, true, at('08:20'));
+    h.s.clock.set(at('08:21'));
+    const { snapshot } = await h.send({ type: 'refresh' });
+    const { root } = render(snapshot, uiOf({ route: 'inbox', inboxComments: true }));
+    const entry = root.querySelector('[role="list"][aria-label="Comments"] [role="listitem"]') as HTMLElement;
+    expect(entry.querySelector('.evline .tag')?.textContent).toBe('All resolved');
+    expect(entry.classList.contains('dimrow')).toBe(true);
+    expect(root.querySelector('[data-fid="inbox-comments"] .dot')).toBeNull();
+  });
+
+  it('UC-09 A6: the Inbox\'s dot in the bar does not light up for comments', async () => {
+    const { h } = await commented();
+    const { snapshot } = await h.send({ type: 'inbox:read' });
+    expect(snapshot.comments.unread).toBe(true);
+    const { root } = render(snapshot, uiOf({ route: 'home' }));
+    expect(root.querySelector('[data-fid="nav-inbox"] .dot')).toBeNull();
+  });
+});
+
 describe('Home, the human in the loop (UX section 13)', () => {
   const key = (iid: number) => `payments/api!${iid}`;
   /** Eleven reviews wait on Teo: !10 since 08:00, !11 and !12 of the same ticket, and !20 to !27. Teo's !30 waits on Sam; !31 is Teo's draft. */
@@ -555,6 +619,38 @@ describe('The Overview and Settings', () => {
     choices[1]!.checked = true;
     choices[1]!.dispatchEvent(new Event('change'));
     expect(a.act).toHaveBeenCalledWith({ type: 'settings', iconOpens: 'popup' }, 'Saved in this browser');
+  });
+
+  it('X2: the side panel draws no bar of its own under Chrome\'s, and Settings starts with its actions', async () => {
+    const { snapshot } = await waiting();
+    // Chrome's side panel names Balto and shows its logo above the page: Balto does not draw them a second time.
+    const home = render(snapshot);
+    expect(home.root.querySelector('.sidepanel > .head')).toBeNull();
+    expect(home.root.querySelector('.sidepanel .mark')).toBeNull();
+    expect(home.root.querySelector('.sidepanel > main')?.previousElementSibling).toBeNull();
+    expect(home.root.querySelector('[data-fid="full"], [data-fid="my-mrs"]')).toBeNull();
+    // What the bar held is the first thing in Settings, as icon buttons with their names.
+    const { root, a } = render(snapshot, uiOf({ route: 'settings' }));
+    const stack = root.querySelector('main .stack') as HTMLElement;
+    const actions = stack.children[1] as HTMLElement;
+    expect(stack.children[0]?.textContent).toBe('Settings');
+    expect(actions.getAttribute('aria-label')).toBe('Actions');
+    expect(actions.querySelector('h3')?.textContent).toBe('Actions');
+    const buttons = Array.from(actions.querySelectorAll<HTMLElement>('[data-fid]'));
+    expect(buttons.map((b) => [b.dataset.fid, b.getAttribute('aria-label'), b.title])).toEqual([
+      ['my-mrs', 'My merge requests in GitLab', 'My merge requests in GitLab'],
+      ['full', 'Open the full view', 'Open the full view'],
+    ]);
+    expect(buttons.every((b) => b.classList.contains('icon') && b.textContent === '')).toBe(true);
+    buttons[0]!.click();
+    expect(a.openUrl).toHaveBeenCalledWith(snapshot.links?.myMrs);
+    buttons[1]!.click();
+    expect(a.openFull).toHaveBeenCalledWith('home');
+    // The full view has no host bar above it: it keeps Balto's name in its sidebar, which holds "My MRs in GitLab".
+    const full = render(snapshot, uiOf({ view: 'full', route: 'settings' }));
+    expect(full.root.querySelector('.fv-brand')?.textContent).toBe('Balto');
+    expect(full.root.querySelector('[aria-label="Actions"]')).toBeNull();
+    expect(full.root.querySelectorAll('[data-fid="my-mrs"]')).toHaveLength(1);
   });
 
   it('UC-21 A2: Projects says when a tracked project is archived in GitLab', async () => {

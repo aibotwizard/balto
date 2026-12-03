@@ -3067,6 +3067,13 @@ ${up.view.targetBranch}`);
   }
 
   // extension-next/src/engine/service.ts
+  function sameOrigin(a, b) {
+    try {
+      return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase();
+    } catch {
+      return false;
+    }
+  }
   function setupOf(stored) {
     const { settings, cache } = stored;
     if (!settings.base) return "address";
@@ -3345,7 +3352,8 @@ ${up.view.targetBranch}`);
       case "setup:use": {
         const base = message.base.replace(/\/+$/, "");
         const stored = await load(deps2.chrome);
-        await save(deps2.chrome, { settings: { ...stored.settings, base, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
+        const token = stored.settings.base && sameOrigin(stored.settings.base, base) ? stored.settings.token : null;
+        await save(deps2.chrome, { settings: { ...stored.settings, base, token, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
         await registerContentScript(deps2, base);
         return handle(deps2, { type: "setup:signin" });
       }

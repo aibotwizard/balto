@@ -5,7 +5,7 @@ import { dispatch, noteFor } from './dispatcher';
 import { emptyMemberFile } from '../teamspace/schemas';
 import { EMPTY_LOG, type Log } from './model';
 import type { Snapshot } from './service';
-import { syncMine } from './sync';
+import { syncMine, syncTeam } from './sync';
 
 const at = (time: string, day = 23) => `2026-11-${day}T${time}:00.000Z`;
 
@@ -18,6 +18,40 @@ describe('Setup (UC-28, UC-30)', () => {
     const alone = await h.send({ type: 'setup:alone' });
     expect(alone.snapshot.setup).toBe('ready');
     expect(alone.snapshot.mode).toBe('alone');
+  });
+
+  it('UC-28 A4: a token is for one GitLab: allowing another address drops it, the same address keeps it', async () => {
+    const h = harness(scenario(at('09:00')));
+    await setUp(h);
+    expect((await h.send({ type: 'settings', token: 'glpat-company' })).snapshot.tokenSet).toBe(true);
+    expect((await h.send({ type: 'setup:use', base: 'https://gitlab.company.test/' })).snapshot.tokenSet).toBe(true);
+    // Moving from the company's GitLab to GitLab.com, or back, never sends one's token to the other.
+    expect((await h.send({ type: 'setup:use', base: 'https://gitlab.example.test' })).snapshot.tokenSet).toBe(false);
+  });
+
+  it('GitLab.com: every list Balto asks GitLab for is the member\'s own, never one of the whole installation', async () => {
+    const h = harness(scenario(at('08:00')));
+    const { sam, teo } = h.s.people;
+    const mr = h.s.model.mr(h.s.api, 131, sam, { createdAt: at('07:00') });
+    h.s.model.requestReview(mr, sam, teo, at('07:10'));
+    h.s.model.project('payments/balto-team', [], { topics: ['balto-team'] });
+    const space = h.s.model.projects.at(-1)!;
+    h.s.model.putFile(space, 'main', 'team.json', JSON.stringify({ schema: 1, name: 'Payments', projects: [{ path: 'payments/api' }], agreement: { version: 1, publishedAt: at('07:00'), publishedBy: 'teo', responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, openReviewLimit: 5, sparringLimit: 2, hintSizeLines: 400, digestTime: '09:00', preWeekendTime: '15:00', urgentLabel: 'urgent' }, holidays: [], jiraUrl: null }));
+    space.branches.members = {};
+    await setUp(h, 'payments/balto-team');
+    await syncMine(h.deps, { force: true });
+    await syncTeam(h.deps, { force: true });
+    await h.send({ type: 'space:groups' });
+    const lists = h.s.model.log.filter((r) => r.method === 'GET').map((r) => r.path).filter((p) => /^\/api\/v4\/(merge_requests|projects|groups|users)\?/.test(p));
+    const scoped: [RegExp, RegExp][] = [
+      [/^\/api\/v4\/merge_requests\?/, /[?&](author_username|reviewer_username)=/],
+      [/^\/api\/v4\/projects\?/, /[?&]membership=true/],
+      [/^\/api\/v4\/groups\?/, /[?&]all_available=false/],
+      [/^\/api\/v4\/users\?/, /[?&]username=/],
+    ];
+    expect(lists.some((p) => p.startsWith('/api/v4/merge_requests?'))).toBe(true);
+    expect(lists.some((p) => p.startsWith('/api/v4/projects?'))).toBe(true);
+    for (const path of lists) expect(scoped.some(([list, filter]) => list.test(path) && filter.test(path)), path).toBe(true);
   });
 
   it('UC-28 E1: not signed in to GitLab', async () => {

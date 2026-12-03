@@ -34,7 +34,9 @@ flowchart LR
 | `Board` | `engine/model.ts` | The lists `waiting`, `mine`, `needsReviewer`, `team`, `dismissed`, `snoozed`; `planned[]`; `alert`; `offUntil` |
 | `Planned` | `engine/model.ts` | One reminder for this member: a stable key, the MR, the step, when it is due, whether it is urgent |
 | `Queue` | `engine/queue.ts` | `decisions[]` in order; the stages of each scope; what is not the member's move, by stage |
-| `Snapshot` | `engine/service.ts` | Everything a view draws: the host, the Setup state, the member, the lists, the queue, the tree, the inbox, the people, the team file, the member's file, failures, links |
+| `Snapshot` | `engine/service.ts` | Everything a view draws: the host, the Setup state, the member, the lists, the queue, the tree, the inbox, the people, the team file, the member's file, failures, links. `unread` counts the Inbox's unread entries without comments; `comments` is `{open, unread}` for the filter "Comments" (UC-09 A6) |
+| `InboxGroup` | `engine/model.ts` | The entries about one MR with the MR now: `id` (the key, or `comments|<key>` for its comments), `comments` (the open comments now, or null for any other group), `settled`, `needsMe`, `unread` |
+| `CommentThread`, `KnownThread` | `gitlab/port.ts`, `engine/model.ts` | UC-24 A9: a thread that can be resolved, as the port returns it (`id`, `startedBy`, `resolved`) and as the cache keeps it (`id`, `resolved`, only threads others started). No text |
 | `TeamFile`, `MemberFile` | `teamspace/schemas.ts` | The two closed files of the team space ([section 7](#7-the-team-spaces-files)) |
 
 The key of an MR is `projectPath!iid`, for example `payments/api!131` (`mrKey` in `engine/evaluate.ts`).
@@ -132,8 +134,9 @@ Constants of the ladder: `AUTHOR_REMINDER_MINUTES = 1440` working minutes for `a
 7. Settle every due moment of that MR: the latest one carries what became of the notification, the others are `earlier`.
 8. Not on the desktop, with an inbox entry: `off` when notifications or that kind are off; `held_cap` when the reminder is not urgent and today's count of `shown` has reached the cap.
 9. Otherwise show it and add the inbox entry: `shown`, `urgent` for an urgent one (which does not count against the cap), or `failed` when the host refused.
-10. The digest and the list before the weekend, each once per Bern day, by the same rule for the desktop.
-11. Forget settled moments older than 14 days.
+10. UC-09 A6, the comments: `openComments` (`engine/comments.ts`, pure) takes the open comments of each MR in the member's list "mine" whose threads were read; for each MR with ids not in `log.comments`, one inbox entry of kind `comments`. Never shown, so no cap, no working hours, no freshness read: the entry says what GitLab said at the last read. Then `log.comments` takes the open ids now; an MR with none open has its comment entries marked read; an MR no longer open is forgotten and its entries marked read.
+11. The digest and the list before the weekend, each once per Bern day, by the same rule for the desktop.
+12. Forget settled moments older than 14 days.
 
 The inbox keeps 14 days and at most 200 entries. A notification's id is `balto|<mr key>`, so a newer one replaces the older.
 
@@ -144,15 +147,15 @@ In Chrome, `chrome.storage.local`. In VS Code, one JSON file per key. Types are 
 | Key | Holds | Can be deleted? |
 |---|---|---|
 | `settings` | `base` (the GitLab address), `token` (Chrome only, null unless pasted), `me`, `mode` (`alone`, `team`), `space`, `notifications`, `prefs` (reviews, myMrs, digest, weekend, sound, keep), `theme`, `own` ("My way of working"), `iconOpens`, `jiraUrl`, `claudeTab` (false until turned on) | Setup starts again |
-| `cache` | `mrs` (key → observation and when it was read), `mine`, `team`, `firstSeen`, `readAt`, `teamReadAt`, `failure`, `unreachableSince`, `gitlabVersion`, `space` (the team space as read), `spaceFailure`, `watchingSince`, `teamWatchingSince`, `archived` (project → flag and when it was read) | Yes, at any time: rebuilt from GitLab |
-| `log` | `done` (reminder key → when and `shown`, `urgent`, `earlier`, `held_cap`, `stale`, `off`, `failed`), `onScreen`, `inbox`, `digestDay`, `weekendDay`, `snoozes`, `dismissed` (key → time, round, a flag), `returned`, `session`, `lastFailure` | Reminders already told may be told again; snoozes and dismissals are lost |
+| `cache` | `mrs` (key → observation and when it was read), `mine`, `team`, `firstSeen`, `readAt`, `teamReadAt`, `failure`, `unreachableSince`, `gitlabVersion`, `space` (the team space as read), `spaceFailure`, `watchingSince`, `teamWatchingSince`, `archived` (project → flag and when it was read), `threads` (UC-24 A9: key of the member's own open MR → the `updated_at` the threads were read at, and the threads others started that can be resolved, each only `{id, resolved}`) | Yes, at any time: rebuilt from GitLab |
+| `log` | `done` (reminder key → when and `shown`, `urgent`, `earlier`, `held_cap`, `stale`, `off`, `failed`), `onScreen`, `inbox` (an entry about comments has the kind `comments`), `digestDay`, `weekendDay`, `snoozes`, `dismissed` (key → time, round, a flag), `returned`, `session`, `lastFailure`, `comments` (UC-09 A6: MR key → the ids of the open comments the Inbox told) | Reminders already told may be told again; snoozes and dismissals are lost |
 | `local` | A `MemberFile`: the member's hours, time off, availability and commitments while they work alone | The defaults return |
 | `focus` | The MR, and the sheet, a notification or the page asked the view to show | Yes |
 | `claude` (Chrome) | The bridge's address, the connection code, the workspace's name. Removed when the member disconnects or turns the Claude tab off | The Claude tab is disconnected |
 | `alarms` (VS Code) | When each timer last ran, in any window | Yes |
 | `bridge` (VS Code) | The SHA-256 hash of the connection code, and the port | Sharing stops |
 
-What is never in any of them: a diff, file content, the text of a comment or a description, another person's speed numbers, or a reason for time off. The only secrets are the GitLab access token, when a member pasted one, and the connection code of the Claude tab; both in Chrome's extension storage, which only Balto's own pages and service worker can read (`setAccessLevel('TRUSTED_CONTEXTS')`).
+What is never in any of them: a diff, file content, the text of a comment or a description, another person's speed numbers, or a reason for time off. The only secrets are the GitLab access token, when a member gave one, and the connection code of the Claude tab. In Chrome both are in the extension storage, which only Balto's own pages and service worker can read (`setAccessLevel('TRUSTED_CONTEXTS')`). In VS Code the token is in none of these files: VS Code's secret storage keeps it under `balto.gitlabToken` as `{origin, token}`, and the host sends it only to that origin (UC-36 A5).
 
 ## 7. The team space's files
 
@@ -236,6 +239,7 @@ All under `/api/v4` on the member's GitLab address, through `gitlab/api.ts`. Lis
 | My MRs | `GET /merge_requests?scope=all&state=opened&non_archived=true&reviewer_username=…`, and the same with `author_username` | Project path, number, update time |
 | A project's open MRs | `GET /projects/:p/merge_requests?state=opened&order_by=updated_at` | The same |
 | One MR | `GET /projects/:p/merge_requests/:iid`, `…/reviewers`, `…/approvals`, `…/notes?sort=asc&order_by=created_at` | The fields of `MrObservation`. From a note: its kind, author and time. From the description: the Jira keys. Neither text is kept |
+| The threads of my own MR (UC-24 A9) | `GET /projects/:p/merge_requests/:iid/discussions`, only for an open MR the member wrote, and only when its `updated_at` moved since the last read of its threads | From each discussion whose first note is not a system note and that has a note that can be resolved: its id, the first note's author's user name, and whether every note that can be resolved is resolved. Then only threads someone else started, as id and resolved. No note's text, no line or path. A note without `system`, `resolvable` or, when it can be resolved, `resolved` is `reader_out_of_date` |
 | Is the account a bot | `GET /users/:id` | `bot`, once per user |
 | Is a project archived | `GET /projects/:p` | `archived`, which must be a boolean |
 | A user's id | `GET /users?username=…` | The id, to set a reviewer |
@@ -261,7 +265,7 @@ Answers become failures the same way everywhere: 401 is `not_signed_in`; 403 and
 
 **The guard** (`gitlab/guard.ts`):
 
-- `allowedRead(path)`: the path starts with `/api/v4/` and no segment is `diff`, `diffs`, `changes`, `raw`, `archive`, or a blob's raw content. It is a list of what is refused, not of what is allowed.
+- `allowedRead(path)`: the path starts with `/api/v4/` and no segment is `diff`, `diffs`, `changes`, `raw`, `archive`, or a blob's raw content. It is a list of what is refused, not of what is allowed. The read of an MR's discussions (UC-24 A9) passes it unchanged; no write to a discussion is allowed (`guard.test.ts` "UC-24 A9: …").
 - `allowedWrite(method, path, body)`: one of the five rules above, each with its exact set of body keys. A file's name must be `team.json` or `members/<name>.json`.
 - The guard checks the shape of a request. It does not check which project, which branch or whose member file: `teamspace/space.ts` builds the member file's path from the signed-in member, and GitLab's own permissions decide the rest.
 
@@ -277,7 +281,7 @@ Answers become failures the same way everywhere: 401 is `not_signed_in`; 403 and
 | A ticket | `ticket {act: dismiss, restore or snooze, keys, until?}` |
 | The member | `availability`, `hours`, `timeoff:add {from, to}`, `timeoff:remove {index}`, `session {minutes or null}` |
 | The team | `space:create {groupId, name, projects}`, `team:projects {paths}`, `team:agreement {agreement}` |
-| This host | `settings {notifications?, token?, prefs?, theme?, own?, iconOpens?, jiraUrl?}`, `notify:test`, `inbox:read`, `focus {key, sheet?}` |
+| This host | `settings {notifications?, token?, prefs?, theme?, own?, iconOpens?, jiraUrl?}`, `notify:test`, `inbox:read {comments?}` (with `comments`, only the entries about comments are marked read; without, every other one), `focus {key, sheet?}` |
 | From a GitLab page | `page:mr {projectPath, iid}`, and in `engine/index.ts`: `page:view`, `page:sidepanel` |
 
 Every `act` is checked against `MrView.actions` of a board evaluated at that moment: a view cannot ask for what the engine did not offer.
@@ -286,14 +290,16 @@ The Claude tab has its own messages, handled by `handleClaude` in `engine/claude
 
 | Message | Answer |
 |---|---|
-| `claude:state`, `claude:connect {code}`, `claude:disconnect` | `Link`: `none`, `connected` with the address, the workspace and the conversations, or `lost` with a reason |
-| `claude:sessions` | The conversations |
+| `claude:state`, `claude:connect {code}`, `claude:disconnect` | `Link`: `none`, `connected` with the address, the workspace, its project, the conversations and the sessions open elsewhere, or `lost` with a reason |
+| `claude:sessions` | The conversations, and the sessions open elsewhere (UC-37 A11) |
 | `claude:events {session, from, wait}` | `Events`: the events of that conversation from `from`, whether Claude is working in it, and the conversations |
 | `claude:prompt {session or null, text}` | The conversation, the next number, the conversations. With `null` the service worker starts a conversation first |
 | `claude:new` | The new conversation's id, the conversations |
+| `claude:transcript {session}` | UC-37 A11: what a session open elsewhere said lately, read whole, with both lists |
+| `claude:copy {from, text}` | UC-37 A11: a conversation that continues that session as a copy takes the prompt; answered as `claude:prompt` |
 | `claude:stop {session}`, `claude:open {session}`, `claude:close {session}` | Nothing, or the conversations |
 
-The contract with the bridge is `claude/protocol.ts`, `BRIDGE_VERSION = 2`:
+The contract with the bridge is `claude/protocol.ts`, `BRIDGE_VERSION = 3` (Chrome connects to `BRIDGE_MIN = 2` and up; a bridge of version 2 lists no session open elsewhere):
 
 ```ts
 type SessionInfo = { id: string; title: string; running: boolean; next: number; startedAt: string; lastAt: string };
@@ -339,7 +345,7 @@ extension-next/
     teamspace/             schemas.ts, space.ts
     engine/                index.ts (service worker), service.ts, sync.ts, store.ts, model.ts, board.ts,
                            evaluate.ts, queue.ts, tree.ts, dispatcher.ts, badge.ts, agreement.ts,
-                           choices.ts, note_click.ts, http.ts, chrome.ts, claude.ts
+                           comments.ts, choices.ts, note_click.ts, http.ts, chrome.ts, claude.ts
     claude/                protocol.ts, client.ts
     content/               content.ts, pill.ts, bridge.ts, detect.ts
     ui/                    transport.ts, host.ts, dom.ts, row.ts, menu.ts, life.ts, icons.ts, balto.css,

@@ -4,14 +4,22 @@
 // One turn at a time in each conversation: a prompt starts Claude Code, its lines become events, a
 // reader asks for the events it has not seen. So the side panel can be closed while Claude works
 // (UC-37 A1). Several conversations are kept at once, and their turns may run at the same time
-// (UC-37 A8). Only what was started here is kept here: nothing is read from Claude Code's own files.
-import { SESSIONS_MAX, type BridgeEvent, type EventBody, type Events, type SessionInfo } from '../../claude/protocol';
+// (UC-37 A8). Only what was started here is kept here. A conversation may begin as a copy of a
+// session open elsewhere (UC-37 A11): Claude Code copies that session into the conversation's own,
+// and the session it was copied from is never written to.
+import { SESSIONS_MAX, type BridgeEvent, type EventBody, type Events, type Project, type SessionInfo } from '../../claude/protocol';
 import { createMapper } from './stream';
 
 export { SESSIONS_MAX };
 
-/** Starts Claude Code for one turn. `done` resolves when it ended; it never rejects. */
-export type Run = (options: { prompt: string; session: string; resume: boolean; cwd: string; onLine(line: string): void }) => { done: Promise<{ code: number | null; error: string | null }>; stop(): void };
+/**
+ * Starts Claude Code for one turn. `done` resolves when it ended; it never rejects. With `copyOf`,
+ * Claude Code begins `session` as a copy of that session, which it leaves as it is (UC-37 A11).
+ */
+export type Run = (options: { prompt: string; session: string; resume: boolean; copyOf?: string; cwd: string; onLine(line: string): void }) => { done: Promise<{ code: number | null; error: string | null }>; stop(): void };
+
+/** A session open elsewhere that a conversation continues as a copy (UC-37 A11): its id, its folder and its title. */
+export type CopyOf = { id: string; cwd: string; title: string };
 
 export type ConversationOptions = {
   run: Run;
@@ -27,6 +35,10 @@ export type ConversationOptions = {
   now?(): Date;
   /** A turn started or ended: what the list says about this conversation changed. */
   onTurn?(): void;
+  /** The project of a folder (UC-37 A11). */
+  projectOf?(cwd: string): Promise<Project | null>;
+  /** UC-37 A11: the conversation continues a session open elsewhere, as a copy, in that session's folder. */
+  copyOf?: CopyOf;
 };
 
 export const PROMPT_MAX = 100_000;
@@ -50,7 +62,12 @@ export function createConversation(o: ConversationOptions) {
   const id = o.newId();
   const startedAt = now();
   let lastAt = startedAt;
-  let title = '';
+  let title = o.copyOf?.title ?? '';
+  const cwdOf = (): string => o.copyOf?.cwd ?? o.cwd();
+  let project: Project | null = null;
+  /** The project is read again at each turn: the branch may have changed. */
+  const readProject = () => void o.projectOf?.(cwdOf()).then((p) => void (project = p), () => undefined);
+  readProject();
   let events: BridgeEvent[] = [];
   let next = 0;
   /** Up to where a reader has read: an event before it is never changed. */
@@ -83,7 +100,7 @@ export function createConversation(o: ConversationOptions) {
   }
 
   const firstKept = (): number => events[0]?.n ?? next;
-  const from = (n: number): Omit<Events, 'sessions'> => {
+  const from = (n: number): Omit<Events, 'sessions' | 'open'> => {
     const found = events.filter((e) => e.n >= n).map((e) => ({ ...e }));
     read = Math.max(read, next);
     return { events: found, first: firstKept(), next, running: turn !== null };
@@ -99,7 +116,7 @@ export function createConversation(o: ConversationOptions) {
     id,
     state: () => ({ running: turn !== null, next, session }),
     /** The conversation as the list shows it (UC-37 A8). */
-    info: (): SessionInfo => ({ id, title, running: turn !== null, next, startedAt, lastAt }),
+    info: (): SessionInfo => ({ id, title, running: turn !== null, next, startedAt, lastAt, project }),
 
     prompt(text: string): 'ok' | 'busy' | 'empty' | 'too_long' {
       if (turn) return 'busy';
@@ -108,9 +125,10 @@ export function createConversation(o: ConversationOptions) {
       // The first prompt goes to Claude Code under the conversation's own id. After a turn in which
       // Claude never answered, Claude Code is given a new one; Chrome goes on naming the conversation by `id`.
       session ??= asked ? o.newId() : id;
-      if (!asked) title = titleOf(text);
+      if (!asked && !o.copyOf) title = titleOf(text);
       asked = true;
-      const cwd = o.cwd();
+      const cwd = cwdOf();
+      readProject();
       const map = createMapper(cwd);
       const mine: Turn = { stop: () => undefined, stopping: false, ended: false };
       turn = mine;
@@ -124,6 +142,8 @@ export function createConversation(o: ConversationOptions) {
         prompt: text,
         session,
         resume: begun,
+        // Until Claude answered, the conversation is not in Claude Code yet: it is begun as a copy again.
+        ...(o.copyOf && !begun ? { copyOf: o.copyOf.id } : {}),
         cwd,
         onLine(line) {
           for (const body of map(line)) {
@@ -154,7 +174,7 @@ export function createConversation(o: ConversationOptions) {
     wake,
 
     /** The events from `n` on. With nothing new, it waits up to `waitMs` for the next one. */
-    async since(n: number, waitMs: number): Promise<Omit<Events, 'sessions'>> {
+    async since(n: number, waitMs: number): Promise<Omit<Events, 'sessions' | 'open'>> {
       if (next > n || waitMs <= 0 || firstKept() > n) return from(n);
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, waitMs);
@@ -200,10 +220,13 @@ export function createSessions(o: SessionsOptions) {
     list,
     get,
 
-    /** UC-37 A4: one more conversation, with its id. Null when there are `max` already (UC-37 E6). */
-    add(): string | null {
+    /** The Claude Code sessions the conversations have, or are given: they are not listed as open elsewhere. */
+    claudeSessions: (): Set<string> => new Set(all.map((c) => c.state().session ?? c.id)),
+
+    /** UC-37 A4: one more conversation, with its id; with `copyOf`, one that continues a session open elsewhere (UC-37 A11). Null when there are `max` already (UC-37 E6). */
+    add(copyOf?: CopyOf): string | null {
       if (all.length >= max) return null;
-      const conversation = createConversation({ ...o, onTurn: changed });
+      const conversation = createConversation({ ...o, onTurn: changed, ...(copyOf ? { copyOf } : {}) });
       all.push(conversation);
       changed();
       return conversation.id;
@@ -227,7 +250,7 @@ export function createSessions(o: SessionsOptions) {
     },
 
     /** The events of one conversation from `n` on, with the list. Null when there is no such conversation, or when it was closed while the reader waited. */
-    async since(id: string, n: number, waitMs: number): Promise<Events | null> {
+    async since(id: string, n: number, waitMs: number): Promise<Omit<Events, 'open'> | null> {
       const conversation = get(id);
       if (!conversation) return null;
       const events = await conversation.since(n, waitMs);

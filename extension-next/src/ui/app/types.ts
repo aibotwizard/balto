@@ -82,6 +82,8 @@ export type AppActions = RowActions & {
   refresh(): void;
   /** Settings, "Forget everything": asked once more, then done. */
   forget(question: string, said: string): void;
+  /** UC-36 A5, VS Code: the host asks for a GitLab access token in its own box, or removes it. */
+  gitlabToken(action: 'set' | 'remove', said: string): void;
   loadGroups(form: 'space' | 'track'): void;
   pickGroup(form: 'space' | 'track', groupId: number): void;
   setSpaceForm(change: Partial<SpaceForm>): void;

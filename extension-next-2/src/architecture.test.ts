@@ -51,9 +51,17 @@ describe('Extension-next\'s structure (plan, section 1)', () => {
     expect(importers).toEqual(['vscode/extension.ts']);
   });
 
-  it('rule 20 in VS Code: the shell has no token and no header for one', () => {
-    for (const file of files.filter((f) => rel(f).startsWith('vscode/'))) expect(/PRIVATE-TOKEN|settings\.token|Authorization/.test(text(file)), rel(file)).toBe(false);
+  it('rule 20 in VS Code: the token header is put on a request in one place, kept by VS Code alone, and never reaches the view', () => {
+    const vscode = files.filter((f) => rel(f).startsWith('vscode/'));
+    // UC-36 A5: GitLab's PRIVATE-TOKEN header is added by the transport alone, which sends no cookie.
+    expect(vscode.filter((f) => /PRIVATE-TOKEN/.test(text(f))).map(rel)).toEqual(['vscode/http.ts']);
     expect(text(join(src, 'vscode/http.ts'))).toMatch(/credentials: 'omit'/);
+    for (const file of vscode) expect(/settings\.token|Authorization/.test(text(file)), rel(file)).toBe(false);
+    // VS Code's secret storage is reached from extension.ts alone, and read and written by the host alone.
+    expect(files.filter((f) => /\.secrets\b/.test(text(f))).map(rel)).toEqual(['vscode/extension.ts']);
+    expect(files.filter((f) => /\.(secret|keepSecret|askSecret)\(/.test(text(f))).map(rel)).toEqual(['vscode/host.ts']);
+    // The view asks for the box by an action and holds no token: its code reaches no secret and no header.
+    for (const file of files.filter((f) => rel(f).startsWith('vscode/webview/') || rel(f).startsWith('ui/'))) expect(/PRIVATE-TOKEN|\.secrets?\b|[sS]ecret\(/.test(text(file)), rel(file)).toBe(false);
   });
 
   it('UC-36: the VS Code manifest runs Balto in the workspace, asks for no fixed address, and its commands exist', () => {
@@ -95,7 +103,9 @@ describe('Extension-next\'s structure (plan, section 1)', () => {
 
   it('UC-37: the bridge to Claude Code is apart from GitLab, listens on this computer only, and widens nothing Claude Code may do', () => {
     const bridge = files.filter((f) => rel(f).startsWith('vscode/claude/') || rel(f).startsWith('claude/') || rel(f) === 'engine/claude.ts');
-    expect(bridge.map(rel).sort()).toEqual(['claude/client.ts', 'claude/protocol.ts', 'engine/claude.ts', 'vscode/claude/bridge.ts', 'vscode/claude/conversation.ts', 'vscode/claude/pairing.ts', 'vscode/claude/run.ts', 'vscode/claude/server.ts', 'vscode/claude/share.ts', 'vscode/claude/stream.ts']);
+    expect(bridge.map(rel).sort()).toEqual(['claude/client.ts', 'claude/protocol.ts', 'engine/claude.ts', 'vscode/claude/bridge.ts', 'vscode/claude/claude_files.ts', 'vscode/claude/conversation.ts', 'vscode/claude/elsewhere.ts', 'vscode/claude/pairing.ts', 'vscode/claude/project.ts', 'vscode/claude/run.ts', 'vscode/claude/server.ts', 'vscode/claude/share.ts', 'vscode/claude/stream.ts']);
+    // UC-37 A11: Claude Code's files and git's are only read. Nothing of the bridge writes a file but the pairing, through the file store.
+    for (const file of bridge) expect(/\b(writeFile|appendFile|rm|rmdir|unlink|rename|mkdir|copyFile|truncate|createWriteStream)(Sync)?\(|open\([^)]*['"](w|a)\+?['"]/.test(text(file)), rel(file)).toBe(false);
     // Nothing of it reads or writes GitLab, and nothing of GitLab's port knows the bridge: the code's secret and a prompt cannot reach GitLab.
     for (const file of bridge) expect(/from '[./]*(\/)?(gitlab|teamspace|content)\/|engine\/(http|sync|service)'/.test(text(file)), rel(file)).toBe(false);
     for (const file of files.filter((f) => /^(gitlab|teamspace|content|core)\//.test(rel(f)))) expect(/claude/i.test(text(file)), rel(file)).toBe(false);

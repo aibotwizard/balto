@@ -30,7 +30,7 @@ Each use case has a main flow, alternative flows (A), errors (E), and a table of
 | **Author** | Person | Get an MR merged without chasing people. For an MR opened by a bot account, the author is the **accountable human**: the first assignee who is a person |
 | **Team admin** | Person | A Maintainer or Owner of the team space in GitLab. Publishes the working agreement and chooses the tracked projects |
 | **Timer** | Balto itself | The host's alarms: read my MRs every 2 minutes, read the team every 5, look for due reminders every minute |
-| **GitLab** | External system | The company's own GitLab. The only backend |
+| **GitLab** | External system | GitLab.com, or the company's own GitLab. The only backend |
 | **Jira** | External system | The company's own Jira. Balto links to it and never reads it |
 | **Claude Code** | External software | The member's own agent in their workspace (UC-37 only) |
 
@@ -136,7 +136,7 @@ Rules that apply everywhere:
 - **A1 The member prefers the popup.** In Settings, "The Balto icon opens": the side panel, or the popup. The choice is kept in this browser.
 - **A2 Switch team.** "Switch team" in Settings goes back to step 4 and keeps the member's own MRs.
 - **A3 Forget everything in this browser.** After a yes, Balto empties its storage and removes its script from GitLab's pages. The icon opens the popup again, for Setup.
-- **A4 A GitLab access token.** When GitLab refuses the session, the member pastes an access token in Settings. It is kept in this browser's extension storage, is sent only from the service worker, and never reaches a page ([rules](rules.md), R20).
+- **A4 A GitLab access token.** When GitLab refuses the session, the member pastes an access token in Settings. It is kept in this browser's extension storage, is sent only from the service worker, and never reaches a page ([rules](rules.md), R20). Allowing another address drops it.
 
 **Errors**
 
@@ -151,12 +151,15 @@ Rules that apply everywhere:
 |---|---|---|---|
 | UC-28 | Allowed, recognised by the GitLab sign-in, then "Only my merge requests": the popup shows what waits on the member | `engine/service.test.ts` "UC-28: allow, recognised by the GitLab sign-in, then Only my merge requests"; e2e "UC-28 and UC-30: set up alone, then the popup shows what waits on me" | Proven |
 | UC-28 step 1 | On a GitLab page the popup names its address; elsewhere it says to open GitLab | `ui/popup/view.test.ts` "step 1 on a GitLab page names its address; elsewhere it says to open GitLab"; `content/detect.test.ts` "UC-01 E1: never decides by host name: a GitLab page on any host is GitLab" | Proven |
+| UC-28 step 1 | GitLab.com is a GitLab like any other: its page states it and the address is its own | `content/detect.test.ts` "UC-01 E1: GitLab.com is a GitLab like any other: …" | Proven |
+| UC-24 | Every list Balto asks GitLab for is the member's own, never one of the whole installation (GitLab.com) | `engine/service.test.ts` "GitLab.com: every list Balto asks GitLab for is the member's own, never one of the whole installation" | Proven |
 | UC-28 step 3 | Balto reads who is signed in, and nobody when nobody is | `gitlab/api.test.ts` "UC-28 step 3: reads who is signed in, and null when nobody is" | Proven |
 | UC-28 step 4 | Team spaces are found by the topic `balto-team`, only among the member's projects | `gitlab/api.test.ts` "UC-28 step 4: finds the team spaces by their topic, only for members" | Proven |
 | UC-28 step 5 | After Setup the popup says that the icon now opens the side panel, and the icon does | `ui/popup/view.test.ts` "UC-28 step 5: after Setup it says that the icon now opens the side panel"; `engine/queue.test.ts` "UC-28: once set up, the icon opens the side panel" | Proven |
 | UC-28 A1 | With "The popup" chosen, the icon opens the popup; Settings says which side is Chrome's choice | `engine/queue.test.ts` "UC-28 A1: with the popup chosen in Settings, the icon opens the popup"; `ui/app/views.test.ts` "UC-28 A1: Settings offers what the Balto icon opens, and says which side is Chrome's choice" | Proven |
 | UC-28 A2 | "Switch team" returns to step 4 and keeps the member's own MRs | `engine/service.test.ts` "Switch team goes back to Setup's step 3 and keeps my own MRs" (names no ID) | Untested |
 | UC-28 A3 | "Forget everything" empties the storage, removes the page script, and the icon opens the popup again | `engine/service.test.ts` "E1.4 AC4: Forget everything empties the storage and removes the page script"; `engine/queue.test.ts` "Forget everything: the icon opens the popup again, for Setup" (name no ID) | Untested |
+| UC-28 A4 | A token is for one GitLab: allowing another address drops it | `engine/service.test.ts` "UC-28 A4: a token is for one GitLab: allowing another address drops it, the same address keeps it" | Proven |
 | UC-28 A4 | With a token, a read carries the token and no cookie; the token is in no page's code | `engine/http.test.ts` "reads with the session cookie; with a token, with the token only"; `architecture.test.ts` "rule 20: the token never reaches a web page" | Untested |
 | UC-28 E1 | Not signed in: Setup says so, and the icon opens the popup | `engine/service.test.ts` "UC-28 E1: not signed in to GitLab"; `engine/queue.test.ts` "UC-28 E1: not signed in, the icon opens the popup" | Proven |
 | UC-28 E2 | Refused by Chrome: nothing is read and the popup says so | `ui/popup/view.test.ts` "UC-28 E2: refused by Chrome, nothing is read and the popup says so" | Proven |
@@ -167,12 +170,12 @@ Rules that apply everywhere:
 
 ### UC-36 Use Balto in VS Code
 
-- **Actor:** any member, in a workspace or dev container that reaches the team's GitLab without a sign-in · **Trigger:** VS Code opens the workspace · **Host:** VS Code
-- **Precondition:** the workspace is trusted, and a request from it to GitLab's `/api/v4/user` names the member. Balto sends no token, no cookie and no password, and has no place to enter one.
+- **Actor:** any member, in a workspace or dev container that reaches the team's GitLab without a sign-in, or with a personal access token (GitLab.com, or a GitLab that asks for a sign-in) · **Trigger:** VS Code opens the workspace · **Host:** VS Code
+- **Precondition:** the workspace is trusted, and a request from it to GitLab's `/api/v4/user` names the member, without a sign-in or with the member's token (A5). Balto sends no cookie and no password.
 
 **Main flow**
 
-1. Balto finds the GitLab address: the setting `balto.gitlabUrl`, else the environment variables `BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL`, else the git remotes of the workspace's folders. An address from the environment or a remote is used only when GitLab names a user there.
+1. Balto finds the GitLab address: the setting `balto.gitlabUrl`, else the environment variables `BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL`, else the git remotes of the workspace's folders. An address from the environment or a remote is used when GitLab names a user there. When none does, the first that answers as a GitLab asking for a sign-in (401) is used, and A5 follows: a workspace cloned from GitLab.com is found this way.
 2. Balto asks GitLab who the member is, and GitLab answers.
 3. The member chooses their team or "Only my merge requests", once.
 4. From then on the Balto view, the status bar and VS Code's notifications show and do what the side panel, the toolbar icon and the notifications do in Chrome.
@@ -180,18 +183,21 @@ Rules that apply everywhere:
 **Alternative flows**
 
 - **A1 No address is found.** The view asks "Where is your GitLab?" and takes what the member types.
-- **A2 GitLab names no user.** The view says "GitLab did not say who you are." and offers "Try again". Nothing is guessed and no merge request is shown.
+- **A2 GitLab names no user.** The view says "GitLab did not say who you are." and offers "Try again" and an access token (A5). Nothing is guessed and no merge request is shown.
 - **A3 The branch that is checked out has an open MR that Balto shows.** A status bar item says whose move it is, and a click opens its row. A branch name that several MRs share counts only for the MR of the folder's own project.
 - **A4 Several VS Code windows.** GitLab is read once and each reminder is shown once, not once per window.
+- **A5 GitLab.com, or a GitLab that asks for a sign-in.** A2's view also offers "Use an access token…". VS Code's own box asks for a personal access token with the scope api. Balto checks it with GitLab, VS Code keeps it in its secret storage for that address, and Setup goes on at step 3. Settings says where the token is kept, with "Use another token…" and "Remove the token". "Forget everything" deletes it too. *Decided on 3 December 2026, amending rule R20 (N12).*
 
 **Errors**
 
 - **E1 The address does not answer as GitLab.** It is refused in those words and not kept. An address that cannot be reached is refused too.
+- **E2 GitLab refuses the token.** "… did not accept this token. Check that it is active and has the scope api." The token is not kept.
 
 **Rules**
 
 - The setting `balto.gitlabUrl` is the member's own word: it is used as it is, without the check of step 1, and replaces an address Balto found or the member typed, within 30 seconds.
-- A typed address that answers as GitLab but names no user is kept, and A2 follows.
+- A typed address that answers as GitLab but names no user is kept, and A2 follows, offering A5.
+- The token is typed only into VS Code's own box, with the text hidden, never into the view. It is checked with GitLab before it is kept; it is kept in VS Code's secret storage with the origin it was given for, never in Balto's files, and sent only to that origin, so a setting, environment or remote naming another address never receives it ([rules](rules.md), R20).
 - From the workspace Balto reads only `.git` (the folder, or the file a worktree has in its place), `HEAD`, `commondir` and `config`. It runs no `git` program.
 
 | ID | Criterion | Proven by | State |
@@ -205,7 +211,10 @@ Rules that apply everywhere:
 | UC-36 A3 | The status bar names the MR of the branch that is checked out; another branch, or the same name in another project, shows nothing | `vscode/host.test.ts` "UC-36 A3: …" (two tests) | Proven |
 | UC-36 A4 | Two windows on the same data read GitLab once and show a reminder once | `vscode/host.test.ts` "UC-36 A4: two windows on the same data read GitLab once and show a reminder once"; `vscode/store.test.ts` "UC-36 A4: what another window wrote is heard here" | Proven |
 | UC-36 E1 | An address that does not answer as GitLab is refused and not kept | `vscode/host.test.ts` "UC-36 E1: an address that does not answer as GitLab is refused and not kept" | Proven |
-| rule 20 | No request carries a token, a cookie or a CSRF token; a message from the view that carries a token is refused | `vscode/host.test.ts` "rule 20: the view cannot give Balto a token, so none is ever in its files"; e2e "rule 20: no request to GitLab carried a token, a cookie or a CSRF token, and Settings offers no token" | Proven |
+| UC-36 A5 | The remote's GitLab asks for a sign-in: Setup asks for a token; the token typed in VS Code's own box is checked, kept in its secret storage for that address, and sent only there; the view has no field for it | `vscode/host.test.ts` "UC-36 A5: the remote asks for a sign-in: …"; `vscode/view.test.ts` "UC-36 A5: GitLab.com, or a GitLab that asks for a sign-in: …" | Proven |
+| UC-36 A5 | Settings says where the token is kept and offers to replace or remove it; "Remove" and "Forget everything" delete it | `vscode/view.test.ts` "UC-36 A5: Settings with a token …"; `vscode/host.test.ts` "UC-36 A5: "Remove" and "Forget everything" delete the token …" | Proven |
+| UC-36 E2 | A token GitLab refuses is not kept, and closing the box changes nothing | `vscode/host.test.ts` "UC-36 E2: a token GitLab refuses is not kept, and closing the box changes nothing" | Proven |
+| rule 20 | With no token kept, no request carries a token, a cookie or a CSRF token; a message from the view that carries a token is refused; a token kept for one address is never sent to another | `vscode/host.test.ts` "rule 20: the view cannot give Balto a token, so none is ever in its files", "rule 20: a token kept for one address is never sent to another, also when the setting names it"; e2e "rule 20: with no token kept, …" | Proven |
 
 ### UC-29 Create or find the team space
 
@@ -281,6 +290,7 @@ Rules that apply everywhere:
 - **A1 An MR page is opened** (Chrome). The content script tells the service worker, which reads that MR at once. An MR Balto did not know is added only when the member is its author or a reviewer and it is open.
 - **A4 Refresh.** Balto reads now, and asks again whether each project is archived.
 - **A8 Nothing changed.** An MR whose `updated_at` is the one in the cache is not read again.
+- **A9 The member's own MR changed** (proposed 3 December 2026, for UC-09 A6). For each open MR the member wrote, Balto reads its discussions (`GET …/merge_requests/:iid/discussions`, in pages of 100), but only when the MR's `updated_at` moved since its discussions were last read: an MR nobody touched costs no request. From each thread that GitLab lets be resolved and that a person started, Balto keeps its id and whether it is resolved, and only for threads someone other than the member started. A system note and a plain comment cannot be resolved and are not kept. *Assumed, not tried:* that GitLab moves an MR's `updated_at` when a comment is added and when a thread is resolved. If it does not, the number is right only at the MR's next change.
 
 **Errors**
 
@@ -290,7 +300,7 @@ Rules that apply everywhere:
 - **E5 The page is on another address.** The content script is not there, and nothing is read.
 - **E7 The member cannot see an MR.** Balto does not learn about it.
 
-**What is never read or kept:** diffs, file contents outside the team space, and the text of comments and descriptions. The MR's description and its notes arrive inside GitLab's answers; from the description Balto keeps only the Jira keys, and from a note only its kind, author and time ([rules](rules.md), R2).
+**What is never read or kept:** diffs, file contents outside the team space, and the text of comments and descriptions. The MR's description and its notes arrive inside GitLab's answers; from the description Balto keeps only the Jira keys, from a note only its kind, author and time, and from a discussion only its id, who started it and whether it is resolved, and only the first two past the reader ([rules](rules.md), R2).
 
 | ID | Criterion | Proven by | State |
 |---|---|---|---|
@@ -299,12 +309,13 @@ Rules that apply everywhere:
 | UC-24 step 3 | Both files and the roles are read; a file is read again only when its blob changed; a file that breaks its schema is ignored and named | `teamspace/space.test.ts` "E4.1: …", "E4.1 AC2: …" | Untested |
 | UC-24 A1 | An MR page is read in full into an observation with GitLab's own times | `gitlab/rest_reader.test.ts` "UC-24 A1: reads MR 7900 of the latest GitLab"; `gitlab/gitlab_url.test.ts` "UC-24 A1: an MR page, with a nested group and a tab of the MR" | Proven |
 | UC-24 A8 | An MR unchanged since its last read is not read again | `gitlab/rest_reader.test.ts` "UC-24 A8: …" (the reader's overview path; the sync's own skip has no test) | Partly |
+| UC-24 A9 | The discussions of the member's own open MRs are read, only when the MR's `updated_at` moved, and every read is a GET; the guard refuses starting, answering or resolving a discussion. The port returns only threads that can be resolved and that a person started, as id, who started it and whether resolved; a note that does not say whether it can be resolved, or is, is `reader_out_of_date`, and nothing is counted for that MR. *Not tried on a real GitLab: that a comment and a resolved thread move `updated_at` (risk S16)* | `engine/service.test.ts` "UC-24 A9: the threads are read only for my own open MRs, and again only when GitLab's updated_at moved", "UC-24 A9: an answer that lacks a field is reader out of date, and nothing is counted for that MR"; `gitlab/api.test.ts` three tests titled "UC-24 A9: …"; `gitlab/guard.test.ts` "UC-24 A9: reading the discussions of an MR is allowed; starting, answering or resolving one is not" | Proven |
 | UC-24 E1 | Not signed in gives `not_signed_in` | `gitlab/rest_reader.test.ts` "UC-24 E1: gives not_signed_in, and currentUser is null" | Proven |
 | UC-24 E2 | A missing or unknown field gives `reader_out_of_date`, never a guessed value | `gitlab/rest_reader.test.ts` four tests titled "UC-24 E2: …" | Proven |
 | UC-24 E3 | Unreachable GitLab keeps the cache and records since when | `engine/service.test.ts` "E1.4 AC3: unreachable GitLab keeps the cache and records since when"; `ui/popup/view.test.ts` "GitLab cannot be reached: the rows are dimmed under the moment of the last read" | Untested |
 | UC-24 E5 | Another address, another scheme and other pages are not GitLab pages of the team | `gitlab/gitlab_url.test.ts` "UC-24 E5: …" | Proven |
 | UC-24 E7 | An MR the member cannot see gives `not_visible` | `gitlab/rest_reader.test.ts` "UC-24 E7: …" | Proven |
-| UC-24 rules | No description text and no comment text is in what the reader returns; no request reads code | `gitlab/rest_reader.test.ts` "UC-24: no description text and no comment text is in the observation"; `gitlab/guard.test.ts` "allows GET under /api/v4 and nothing that reads code" | Proven |
+| UC-24 rules | No description text and no comment text is in what the reader returns or in what is stored; no request reads code | `gitlab/rest_reader.test.ts` "UC-24: no description text and no comment text is in the observation"; `gitlab/guard.test.ts` "allows GET under /api/v4 and nothing that reads code"; `engine/service.test.ts` "rule 2: no comment text reaches storage, only the ids of threads and whether each is resolved"; e2e "UC-09 A6: …" | Proven |
 
 ### UC-04 Derive the state and the holder of an MR
 
@@ -732,7 +743,7 @@ The second line of a notification is the MR's reference, the author's first name
 7. **A refused notification** does not stop the others; Settings shows the last refusal.
 8. **Dismissed MRs** get none (UC-31).
 
-**The Inbox** lists what was shown in the last 14 days, one entry for each MR, newest first, with "2 earlier". Each entry shows what happened, the MR as a link, how it stands **now** as pills (state, whose move, clock), and the row's own action and "More". An entry with nothing left to do is dimmed. "Only what needs me" keeps the entries that are the member's move.
+**The Inbox** lists what was shown in the last 14 days, one entry for each MR, newest first, with "2 earlier". Each entry shows what happened, the MR as a link, how it stands **now** as pills (state, whose move, clock), and the row's own action and "More". An entry with nothing left to do is dimmed. "Only what needs me" keeps the entries that are the member's move. The comments on the member's own MRs are entries too, but only under the filter "Comments" (A6).
 
 **A click on a notification.** A click on the body opens the MR in GitLab and its row in the panel. "Review in GitLab" opens the MR. "Commit to a time", "Can't review", "Choose" and "Choose someone" open that sheet in the panel. The digest opens Home.
 
@@ -741,6 +752,13 @@ The second line of a notification is the MR's reference, the author's first name
 - **A1 The holder is the author.** The author is reminded after 24 working hours. The reviewer is not.
 - **A4 The reviewer's time off starts before a reminder's moment.** *As built:* that reviewer's later reminders are dropped, and so is the author's offer to reassign when it would not come earlier. Nobody is told that the holder is away, and nothing is reassigned.
 - **A5 An approved MR sits unmerged for 24 working hours.** The author is reminded.
+- **A6 Someone comments on my MR** (proposed 3 December 2026; the choices below were taken by recommendation, decision N20). An **open comment** is a thread on an open MR the member wrote that GitLab lets be resolved, that someone other than the member started, and that is not resolved. Balto reads them as UC-24 A9 says.
+  1. When an MR of the member has open comments the Inbox has not told yet, the dispatcher adds one Inbox entry for it: "2 new unresolved comments", with the MR, at once. A reply in a thread, a thread the member started, and a plain comment that cannot be resolved are nothing new.
+  2. **Not on the desktop.** The entry is never a notification, so it counts against no cap and waits for no working hours.
+  3. **Not in the Inbox by default.** The entries of comments are one group per MR, shown only under the Inbox's filter **"Comments"**: a chat icon, the number of open comments on all the member's MRs now, and a dot while an entry of them is unread. The Inbox's own dot and number in the bar do not count them.
+  4. **The entry shows what is open now:** "3 unresolved". A thread resolved and opened again is new again.
+  5. **When every comment of the MR is resolved**, its entries are marked read, say "All resolved" and are dimmed: nothing is left to do. They stay the 14 days every entry stays. When the MR is merged or closed, its entries are read and dimmed as every other entry.
+  6. A dismissed MR is in no list, so it makes no entry and is not counted (UC-31); what was told of it is kept.
 
 **Errors**
 
@@ -763,6 +781,7 @@ The second line of a notification is the MR's reference, the author's first name
 | UC-09 A1 | While the author holds the MR, only the author is reminded, after 24 working hours | `core/escalation/ladder.test.ts` "UC-09 A1: …" | Proven |
 | UC-09 A4 | When the holder's time off starts after the assignment, the author is told and the review moves on. *As built the reminders are dropped and nobody is told* | `core/escalation/ladder.test.ts` "UC-09 A4: …" (the core's moment, which the engine discards) | Differs |
 | UC-09 A5 | An approved MR that sits unmerged for 24 working hours reminds its author | `core/escalation/ladder.test.ts` "UC-09 A5: …" | Proven |
+| UC-09 A6 | A comment someone else starts on the member's MR makes one Inbox entry, saying how many are new; never a notification, never against the cap. The entry shows the open comments now; a reply or the member's own thread is nothing new; when all are resolved the entries are read and dimmed; one opened again is new. The entries are only under "Comments", with the chat icon, the number and a dot; the Inbox's dot does not count them; looking at each view marks only its own entries read | `engine/service.test.ts` three tests titled "UC-09 A6: …"; `engine/comments.test.ts` three tests titled "UC-09 A6: …"; `ui/app/views.test.ts` four tests titled "UC-09 A6: …"; e2e "UC-09 A6: a comment on my MR is under the Inbox's filter "Comments", with its icon and number, and not shown by default" | Proven |
 | UC-09 E3 | Nothing is planned for an MR that is merged, closed or a draft | `core/escalation/ladder.test.ts` "UC-09 E3, UC-04 A1: …" | Proven |
 | X4 Inbox | One entry per MR with the newest first; the state now; what the MR allows now; a merged MR's entry is dimmed and offers nothing | `engine/queue.test.ts` four tests titled "X4 Inbox: …"; `ui/app/views.test.ts` two tests titled "X4 Inbox: …", ""Only what needs me" keeps the entries that are my move"; e2e "X4 Inbox and the Overview: …" | Proven |
 | X4 | A click on a notification's body opens the MR and its row; a button that needs a choice opens its sheet | `engine/note_click.test.ts` "X4: a click on the body opens the MR in GitLab and its row in the panel", "X4: "Review in GitLab" opens the MR; no sheet, so the panel is left as it is", "UC-07 A1: "Commit to a time" opens the MR and that sheet in the panel" | Proven |
@@ -844,8 +863,9 @@ After 24 working hours ready and unmerged, the author is reminded once (UC-09 A5
 - **A5 Open in VS Code.** The conversation that is shown is opened in the Claude Code extension of that window.
 - **A6 Disconnect, in Chrome,** forgets the address and the code in the browser. **Stop sharing, in VS Code,** closes the port and forgets the code; "Forget everything" does the same.
 - **A7 The VS Code window is loaded again.** Once shared, Claude Code is shared again on the same port, and the code still works, until the member stops sharing. A second window leaves the port to the first, and takes the sharing over when the member connects from it.
-- **A8 Several conversations.** The tab lists the conversations of the workspace above the one that is shown, each by the first line of its first prompt, with those where Claude is working first, then the most recently active. Where Claude is working now, the list says "Working", with a turning wheel, also for a conversation that is not shown. A click, or the arrow keys, shows another conversation. Each continues its own Claude Code session, and Claude can work in several at the same time: sending a prompt in one does not wait for another. The mark follows what happens within 3 seconds while the tab is open.
-- **A9 Close a conversation.** Balto forgets it; Claude Code keeps its own record. If Claude is working in it, the tab asks first, and the turn is stopped. The others go on.
+- **A8 Several conversations.** The switcher in the bar under the prompt lists the conversations of the workspace, under "In Balto", each by the first line of its first prompt, with those where Claude is working first, then the most recently active. Where Claude is working now, its choice says "working", also for a conversation that is not shown, and the switcher shows a turning wheel when it is the one shown. Choosing in the switcher shows another conversation. Each continues its own Claude Code session, and Claude can work in several at the same time: sending a prompt in one does not wait for another. The mark follows what happens within 3 seconds while the tab is open.
+- **A9 Close a conversation,** from the bar's menu "Conversation actions". Balto forgets it; Claude Code keeps its own record. If Claude is working in it, the tab asks first, and the turn is stopped. The others go on.
+- **A11 Every Claude Code session that is open.** The switcher also lists the Claude Code sessions open on the machine where the workspace runs that were not started from the tab: in a terminal or in the Claude Code extension, in any folder. They are grouped by project, the git repository's name and branch (a folder outside git by its name, "Other folders" when unknown), the workspace's first; each says its title (Claude Code's own, else its name), where it runs ("VS Code", "Terminal") and "working" where Claude Code says it works. Chosen, it is shown: its prompts, Claude's words and the tools it used, read again every 3 seconds, with a line that what is sent continues it here as a copy. Sending starts a conversation of the tab's own, under that session's title and in its folder, that begins as a copy of it (`--resume … --fork-session`); the session itself is never written to. The bar shows the project of what is shown, else the workspace's.
 - **A10 The Claude tab is an option.** It is off until the member turns on "Show the Claude tab" in Settings, under "Claude Code". While it is off there is no Claude item in the navigation, the service worker answers none of the tab's messages, and Balto asks nothing of this computer. Turning it off forgets the address and the code in this browser, as "Disconnect" does; turned on again, it starts not connected.
 
 **Errors**
@@ -862,7 +882,7 @@ After 24 working hours ready and unmerged, the author is reminded once (UC-09 A5
 **Rules**
 
 - One turn is one process: `claude -p --output-format stream-json --verbose --include-partial-messages`, with no flag that widens what Claude Code may do. The prompt goes to its input, never into its arguments. With several conversations working, there are that many processes, eight at most.
-- **Only conversations started from Balto's Claude tab are listed.** A Claude Code session started in a terminal or in the Claude Code extension is not: Balto does not read Claude Code's own files.
+- **Claude Code's own files are only read** (A11): the file it keeps for each process that runs, in `sessions` of its folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`), the end of a session's record in `projects`, and git's `HEAD` and `config` for the project. Nothing is written there, and a session open elsewhere is never sent a prompt: only a copy of it is. A run of `claude -p`, a process that ended, and a file that misses a field are not listed. Of a record, what Claude thought, what a tool returned, what Claude Code added to a prompt (a reminder, the editor's selection, a command's output) and a summary of what was compacted are not passed on.
 - Passed on: Claude's words, a tool's name with a file or the first line of a command, a refusal, and how the turn ended. Not passed on: what Claude thought, and what a tool returned.
 - The conversations are kept in memory in VS Code, the last 5000 events of each, while the window is open. Chrome keeps nothing of them: not which one was shown, and not a title.
 - "Stop sharing" stops every turn. The conversations stay in memory until the window closes.
@@ -873,18 +893,19 @@ After 24 working hours ready and unmerged, the author is reminded once (UC-09 A5
 | UC-37 A1 | Claude goes on while the panel is closed; opened again, the panel shows the conversation | e2e "UC-37 A1 and A2: …"; `ui/app/claude.test.ts` three tests titled "UC-37 A1…" | Proven |
 | UC-37 A2 | "Stop" ends the turn | e2e "UC-37 A1 and A2: …"; `vscode/claude/conversation.test.ts`, `vscode/claude/run.test.ts` | Proven |
 | UC-37 A3 | A tool is named with what it was used on, and a refusal is said at the end of the turn | `vscode/claude/stream.test.ts` "UC-37 A3: …"; `ui/app/claude.test.ts` "UC-37 A3: …" | Proven |
-| UC-37 A4, A5, A6 | A new conversation is added and the one before it is kept; "Open in VS Code" and "Disconnect" are one click each; "Disconnect" forgets the code in this browser | `ui/app/claude.test.ts` "UC-37 A4, A5 and A6: …"; e2e "UC-37 E1 and A6: …"; `engine/claude.test.ts`; `vscode/claude/share.test.ts` | Proven |
+| UC-37 A4, A5, A6 | A new conversation is added and the one before it is kept; "New conversation", "Open in VS Code", "Close conversation" and "Disconnect" are in the bar's menu "Conversation actions"; "Disconnect" forgets the code in this browser | `ui/app/claude.test.ts` "UC-37 A4, A5 and A6: …"; e2e "UC-37 E1 and A6: …"; `engine/claude.test.ts`; `vscode/claude/share.test.ts` | Proven |
 | UC-37 A7 | After the window is loaded again, Claude Code is shared as before and the code still works | `vscode/claude/share.test.ts` "UC-37: after the window is loaded again, Claude Code is shared as before and the code still works" (names no flow) | Untested |
 | UC-37 E1 | When VS Code stops answering the tab says so | e2e "UC-37 E1 and A6: …"; `ui/app/claude.test.ts` "UC-37 E1 and E3: …" | Proven |
 | UC-37 E2 | A failure of Claude Code is shown in its own words | `vscode/claude/run.test.ts`, `vscode/claude/conversation.test.ts` | Proven |
 | UC-37 E3 | A code for another machine is no code; a wrong and a replaced code get the same answer | `engine/claude.test.ts` "UC-37 E3: a code for another machine is no code, so a prompt can only go to this computer"; `vscode/claude/bridge.test.ts`; `claude/protocol.test.ts` | Proven |
 | UC-37 E4 | A web page cannot use the bridge, also when it knows the code; an address put into storage by other means is never asked unless it is this computer | e2e "UC-37 E4: a web page cannot use the bridge, also when it knows the code"; `engine/claude.test.ts` "UC-37 E4: …"; `vscode/claude/bridge.test.ts` | Proven |
 | UC-37 E5 | A prompt while Claude works in that conversation, an empty one, or one of more than 100 000 characters is refused | `vscode/claude/bridge.test.ts`, `vscode/claude/conversation.test.ts` | Proven |
-| UC-37 A8 | Several conversations are kept, each with its own Claude Code session and its own events, and their turns run at the same time; the list names each by the first line of its first prompt and says where Claude is working, also for one that is not shown; a click and the arrow keys show another; a title is shown as text | e2e "UC-37 A8 and A9: Claude works in one conversation while another is shown; the list says where it is working, and a conversation can be closed"; `vscode/claude/conversation.test.ts` three tests, `vscode/claude/bridge.test.ts` three tests, `claude/client.test.ts`, `engine/claude.test.ts` two tests and `ui/app/claude.test.ts` six tests, titled "UC-37 A8: …" | Proven |
+| UC-37 A8 | Several conversations are kept, each with its own Claude Code session and its own events, and their turns run at the same time; the switcher in the bar names each by the first line of its first prompt and says where Claude is working, also for one that is not shown; choosing in it shows another; a title is shown as text | e2e "UC-37 A8 and A9: Claude works in one conversation while another is shown; the list says where it is working, and a conversation can be closed"; `vscode/claude/conversation.test.ts` three tests, `vscode/claude/bridge.test.ts` three tests, `claude/client.test.ts`, `engine/claude.test.ts` two tests and `ui/app/claude.test.ts` six tests, titled "UC-37 A8: …" | Proven |
 | UC-37 A9 | Closing a conversation forgets it; a turn that runs in it is stopped first, and the others go on | e2e "UC-37 A8 and A9: …"; `vscode/claude/conversation.test.ts`, `vscode/claude/bridge.test.ts`, `claude/client.test.ts`, `engine/claude.test.ts`, `ui/app/claude.test.ts` "UC-37 A9: …" | Proven |
 | UC-37 E6 | A ninth conversation is refused, also when a prompt would start it; after one is closed there is room again | `vscode/claude/conversation.test.ts`, `vscode/claude/bridge.test.ts`, `claude/client.test.ts`, `engine/claude.test.ts` "UC-37 E6: …"; `ui/app/claude.test.ts` "UC-37 E6 and E7: …" | Proven |
 | UC-37 E7 | A Balto in VS Code that keeps one conversation only is told apart and not connected to, and the tab says that it has to be updated. *The other direction is not handled: an older Balto in Chrome that meets the new bridge says "Something else answers at this address"* | `claude/client.test.ts`, `engine/claude.test.ts` "UC-37 E7: …"; `ui/app/claude.test.ts` "UC-37 E6 and E7: …" | Partly |
 | UC-37 E8 | A conversation that is not there is refused in one word, whatever is asked of it, and nothing runs | `vscode/claude/bridge.test.ts` "UC-37 E8: a conversation that is not there is refused in one word, whatever is asked of it, and nothing runs"; `engine/claude.test.ts` "UC-37 E8: a conversation that is not there, or a message that names none, is refused, and what names none is not asked anywhere" | Proven |
+| UC-37 A11 | The sessions open elsewhere are listed under their project with where they run and whether Claude Code works; one is shown from its record, read only, without thinking, tool results or what Claude Code added; sending continues it as a copy in its folder and never writes to it; the bar names the project and branch | `vscode/claude/elsewhere.test.ts` five tests, `vscode/claude/bridge.test.ts`, `vscode/claude/conversation.test.ts`, `vscode/claude/run.test.ts`, `claude/client.test.ts`, `engine/claude.test.ts`, `ui/app/claude.test.ts` two tests, titled "UC-37 A11: …"; e2e "UC-37 A11: a Claude Code session open elsewhere is chosen in the switcher, read with its project, and continued here as a copy" (with a stand-in for Claude Code's files). *Tried once by hand against the real files of Claude Code 2.1.332 on macOS (11 open sessions listed in 20 ms, titles and projects right); not tried in a dev container, nor a copy sent from the real Chrome tab* | Proven |
 | UC-37 A10 | The Claude tab is shown only when it is turned on in Settings, and it is off until then; while it is off the service worker answers none of its messages and asks nothing of this computer; turning it off forgets the address and the code | `ui/app/claude.test.ts` "UC-37 A10: the Claude tab is shown only when it is turned on in Settings, and it is off until then"; `engine/claude.test.ts` "UC-37 A10: while the Claude tab is off, the service worker answers none of its messages and asks nothing of this computer", "UC-37 A10: turning the Claude tab off forgets the address and the code in this browser"; e2e `claude.spec.ts` turns it on with a click in Settings | Proven |
 | UC-37 rules | Nothing of a conversation is kept in this browser; when the sharing ends, every turn is stopped and the conversations are kept | `engine/claude.test.ts` "UC-37: nothing of a conversation is kept in this browser: …"; `vscode/claude/conversation.test.ts` "UC-37 A6: when the sharing ends, every turn is stopped and the conversations are kept" | Proven |
 | rule 15 | VS Code keeps the code only as a hash | `vscode/claude/share.test.ts` "rule 15: the code is not kept, only its hash" | Proven |

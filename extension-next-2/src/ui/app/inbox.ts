@@ -1,6 +1,7 @@
 // The Inbox (UX section 12.13): one entry for each MR. What happened, with the icon of the moment;
 // the MR as a link; how it stands now as small pills; and the actions the MR allows now, through
-// the same row as on Home.
+// the same row as on Home. The comments on the member's MRs are under the filter "Comments" only
+// (UC-09 A6): the engine marks their groups and counts them; the view only chooses which to show.
 import type { InboxEntry, InboxGroup } from '../../engine/model';
 import type { Snapshot } from '../../engine/service';
 import { ago } from '../../words';
@@ -27,13 +28,17 @@ const MOMENT: Record<string, IconName> = {
   unmerged: 'merge',
   digest: 'list',
   weekend: 'calendar',
+  comments: 'chat',
 };
 
 const sentence = (e: InboxEntry): string => e.event ?? e.title;
-const groupId = (g: InboxGroup): string => g.mr ?? g.entries[0]?.id ?? '';
+const groupId = (g: InboxGroup): string => g.id;
 
-function eventLine(e: InboxEntry, s: Snapshot, unread: boolean): HTMLElement {
-  return h('span', { class: 'evline' }, h('span', { class: 'evicon' }, icon(MOMENT[e.kind ?? ''] ?? 'bell', { size: 14 })), h('b', { class: 'grow' }, sentence(e)), h('span', { class: 'small muted' }, ago(e.at, s.now)), unread ? h('i', { class: 'dot', role: 'img', 'aria-label': 'unread' }) : null);
+/** UC-09 A6: how many comments of the MR are unresolved now. */
+const openTag = (n: number): HTMLElement => h('span', { class: `tag${n === 0 ? ' no' : ''}` }, n === 0 ? 'All resolved' : `${n} unresolved`);
+
+function eventLine(e: InboxEntry, s: Snapshot, unread: boolean, extra: HTMLElement | null = null): HTMLElement {
+  return h('span', { class: 'evline' }, h('span', { class: 'evicon' }, icon(MOMENT[e.kind ?? ''] ?? 'bell', { size: 14 })), h('b', { class: 'grow' }, sentence(e)), extra, h('span', { class: 'small muted' }, ago(e.at, s.now)), unread ? h('i', { class: 'dot', role: 'img', 'aria-label': 'unread' }) : null);
 }
 
 function earlier(g: InboxGroup, s: Snapshot, ui: UiState, a: AppActions): HTMLElement | null {
@@ -51,10 +56,11 @@ function earlier(g: InboxGroup, s: Snapshot, ui: UiState, a: AppActions): HTMLEl
 
 function entry(g: InboxGroup, s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const first = g.entries[0] as InboxEntry;
-  const header = eventLine(first, s, g.unread);
+  const header = eventLine(first, s, g.unread, g.comments === null ? null : openTag(g.comments));
   if (g.view) {
     // A dismissed MR keeps its entries, dimmed, with "Restore" as their one action (in "More").
-    return mrRow(g.view, rowContext(s, ui), a, { list: 'inbox', variant: 'compact', pills: true, header, footer: earlier(g, s, ui, a), dim: g.view.dismissedAt !== null });
+    // Comments that are all resolved leave nothing to do: dimmed too.
+    return mrRow(g.view, rowContext(s, ui), a, { list: g.comments === null ? 'inbox' : 'comments', variant: 'compact', pills: true, header, footer: earlier(g, s, ui, a), dim: g.view.dismissedAt !== null || g.settled });
   }
   // Nothing is left to do: merged, closed, or no longer shown. Dimmed, with no action.
   const about = g.mr ? h('span', { class: 'small muted' }, `${first.mrTitle ?? g.mr} · ${first.message} · no longer open`) : h('span', { class: 'small muted' }, first.message);
@@ -62,14 +68,33 @@ function entry(g: InboxGroup, s: Snapshot, ui: UiState, a: AppActions): HTMLElem
   return h('div', { class: `row ${g.settled ? 'dimrow' : ''}`, role: 'listitem' }, h('div', { class: 'rowtext' }, header, about, queue, earlier(g, s, ui, a)));
 }
 
+/** UC-09 A6: the filter "Comments": its icon, the number of unresolved comments now, and a dot while one of its entries is unread. */
+function commentsFilter(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
+  const n = s.comments.open;
+  return h(
+    'button',
+    { class: 'btn sm toggle', 'aria-pressed': String(ui.inboxComments === true), 'aria-label': `Comments, ${n} unresolved${s.comments.unread ? ', new' : ''}`, 'data-fid': 'inbox-comments', onclick: () => a.inboxComments(ui.inboxComments !== true) },
+    icon('chat', { size: 14 }),
+    'Comments',
+    h('span', { class: `tag${n === 0 ? ' no' : ''}` }, String(n)),
+    s.comments.unread ? h('i', { class: 'dot', role: 'img', 'aria-label': 'unread' }) : null,
+  );
+}
+
 export function inbox(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const root = h('div', { class: 'stack' }, h('h2', {}, 'Inbox'));
-  if (s.inbox.length === 0) return append(root, h('p', { class: 'banner' }, 'Nothing was shown in the last 14 days.'));
-  const groups = ui.inboxOnlyMine ? s.inbox.filter((g) => g.needsMe) : s.inbox;
+  const comments = ui.inboxComments === true;
+  // The comments are not in the Inbox by default: only under their filter.
+  const shown = s.inbox.filter((g) => (g.comments !== null) === comments);
+  const groups = ui.inboxOnlyMine ? shown.filter((g) => g.needsMe) : shown;
+  const about = comments
+    ? 'Comments others started on your MRs that can be resolved, in the last 14 days. The number is how many are unresolved now; Balto keeps no text of them.'
+    : `What Balto showed you in the last 14 days, kept in ${here(s)}. Each entry shows the MR as it stands now.`;
+  const empty = comments ? 'Nobody started a comment on your MRs in the last 14 days.' : 'Nothing was shown in the last 14 days.';
   append(
     root,
-    h('div', { class: 'inboxhead' }, h('p', { class: 'small muted grow' }, `What Balto showed you in the last 14 days, kept in ${here(s)}. Each entry shows the MR as it stands now.`), h('button', { class: `btn sm toggle`, 'aria-pressed': String(ui.inboxOnlyMine), 'data-fid': 'only-mine', onclick: () => a.inboxOnlyMine(!ui.inboxOnlyMine) }, 'Only what needs me')),
-    groups.length > 0 ? h('div', { class: 'card inbox', role: 'list', 'aria-label': 'Inbox' }, ...groups.map((g) => entry(g, s, ui, a))) : h('p', { class: 'banner' }, 'Nothing in the Inbox needs you now.'),
+    h('div', { class: 'inboxhead' }, h('p', { class: 'small muted grow' }, about), h('span', { class: 'filters' }, h('button', { class: `btn sm toggle`, 'aria-pressed': String(ui.inboxOnlyMine), 'data-fid': 'only-mine', onclick: () => a.inboxOnlyMine(!ui.inboxOnlyMine) }, 'Only what needs me'), commentsFilter(s, ui, a))),
+    shown.length === 0 ? h('p', { class: 'banner' }, empty) : groups.length > 0 ? h('div', { class: 'card inbox', role: 'list', 'aria-label': comments ? 'Comments' : 'Inbox' }, ...groups.map((g) => entry(g, s, ui, a))) : h('p', { class: 'banner' }, 'Nothing in the Inbox needs you now.'),
   );
   return root;
 }

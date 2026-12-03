@@ -60,13 +60,15 @@ rmSync(code, { recursive: true, force: true });
 await build({ entryPoints: [join(here, 'src/vscode/extension.ts')], outfile: join(code, 'extension.js'), bundle: true, format: 'cjs', platform: 'node', target: 'node18', external: ['vscode'], legalComments: 'none', logLevel: 'warning' });
 // The view: the same screens as the Chrome side panel and full view.
 await build({ entryPoints: [join(here, 'src/vscode/webview/main.ts')], outfile: join(code, 'media', 'app.js'), bundle: true, format: 'iife', target: 'chrome120', legalComments: 'none', logLevel: 'warning' });
-// Rule 20: Balto in VS Code sends no token. The host has no code that could put one on a request,
-// and the view, like every page, never sees the settings that could hold one.
-for (const [file, forbidden] of [['extension.js', /PRIVATE-TOKEN/], [join('media', 'app.js'), /PRIVATE-TOKEN|settings\.token/]]) {
-  if (forbidden.test(readFileSync(join(code, file), 'utf8'))) {
-    console.error(`The VS Code extension must not contain the token header: ${file}.`);
-    process.exit(1);
-  }
+// Rule 20 (UC-36 A5): the view, like every page, never holds a token, the header for one or the
+// secret storage. The host puts GitLab's header on a request in one place: its transport.
+if (/PRIVATE-TOKEN|settings\.token|\.secrets\b/.test(readFileSync(join(code, 'media', 'app.js'), 'utf8'))) {
+  console.error('The VS Code view must not contain the token, the token header or the secret storage: media/app.js.');
+  process.exit(1);
+}
+if ((readFileSync(join(code, 'extension.js'), 'utf8').match(/PRIVATE-TOKEN/g) ?? []).length !== 1) {
+  console.error('The VS Code extension must put the token header on a request in one place: extension.js.');
+  process.exit(1);
 }
 cpSync(join(here, 'src', 'ui', 'balto.css'), join(code, 'media', 'balto.css'));
 cpSync(join(here, 'src', 'vscode', 'vscode.css'), join(code, 'media', 'vscode.css'));

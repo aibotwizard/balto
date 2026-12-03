@@ -66,7 +66,7 @@ async function answering(body: unknown): Promise<string> {
 describe('Balto in Chrome asks Claude Code in VS Code (UC-37)', () => {
   it('UC-37 steps 2 to 4: connect, send a prompt, read the answer as it is written, and go on', async () => {
     const { client, fresh, turn } = await setUp();
-    expect(await client.hello()).toEqual({ ok: true, value: { bridge: 'balto-claude', version: 2, workspace: 'app', sessions: [] } });
+    expect(await client.hello()).toEqual({ ok: true, value: { bridge: 'balto-claude', version: 3, workspace: 'app', project: null, sessions: [], open: [] } });
     const session = await fresh();
     expect(await client.prompt(session, 'Hello')).toMatchObject({ ok: true, value: { next: 1, sessions: [{ id: session, title: 'Hello', running: true, next: 1 }] } });
     const events = await turn(session, 0);
@@ -151,6 +151,12 @@ describe('Balto in Chrome asks Claude Code in VS Code (UC-37)', () => {
     // What Balto in VS Code answered before it kept several conversations.
     const old = await answering({ bridge: 'balto-claude', version: 1, workspace: 'app', running: false, next: 0 });
     expect(await createClient({ base: old, secret: SECRET, fetch }).hello()).toEqual({ ok: false, error: 'bridge_old' });
+    // UC-37 A11: a bridge of version 2 keeps several conversations and is connected to; it lists no session open elsewhere and names no project.
+    const two = await answering({ bridge: 'balto-claude', version: 2, workspace: 'app', sessions: [] });
+    expect(await createClient({ base: two, secret: SECRET, fetch }).hello()).toEqual({ ok: true, value: { bridge: 'balto-claude', version: 2, workspace: 'app', project: null, sessions: [], open: [] } });
+    // An open session that is not one is left out; the rest are taken.
+    const mixed = await answering({ bridge: 'balto-claude', version: 3, workspace: 'app', project: { name: 'app', branch: 7 }, sessions: [], open: [{ id: 'x' }, { id: 'o', title: 'T', running: false, lastAt: '', where: 'elsewhere', project: { name: '' } }] });
+    expect(await createClient({ base: mixed, secret: SECRET, fetch }).hello()).toMatchObject({ ok: true, value: { project: { name: 'app', branch: null }, open: [{ id: 'o', title: 'T', where: 'other', project: null }] } });
     // A bridge that says it is new and lists nothing that is a conversation is not believed.
     for (const sessions of [undefined, 'none', [{ id: 7 }], [{ id: 'a', title: 'A', running: 'yes', next: 0, startedAt: '', lastAt: '' }]]) {
       const odd = await answering({ bridge: 'balto-claude', version: 2, workspace: 'app', sessions });

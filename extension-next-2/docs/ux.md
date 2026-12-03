@@ -91,7 +91,6 @@ A row is the row of [section 5.2](#52-the-mr-row) without details: the title ope
 The same in the side panel and in the full view, in one column.
 
 ```text
-Payments                                         ↗  ⤢     team · My merge requests in GitLab · full view
  (◌3)──────(◌12)──────(◌9)──────(◌4)──────(◌2)            the MRs of the scope, by stage: a click lists a stage
  Draft    Pipeline    Review    Author    Ready
 [ Needs me 5 ]  [ Mine 8 ]  [ Team 30 ]                   the scope
@@ -193,26 +192,27 @@ They never fire while the member types. `/`, `?`, Z and N work without a row in 
 
 ## 6. The other screens
 
-**Navigation.** In the side panel a bar at the bottom: Home, Overview, Inbox (with a dot when something is unread), Days, Claude (when it is turned on in Settings), More. In the full view a sidebar: Home, Overview, Inbox, Days, Claude, Team and Projects (in a team), Agreement (alone: "Way of working"), Settings, "My MRs in GitLab", and the member with their availability. A screen reached from More starts with "‹ More". "Claude" is in Chrome only, and only once the member turned on "Show the Claude tab" in Settings (UC-37 A10).
+**Navigation.** The side panel draws no bar at its top: Chrome's own bar above the panel already shows Balto's logo and name, and VS Code's title bar does in the view. The actions such a bar would hold are at the top of Settings, under "Actions". In the side panel a bar at the bottom: Home, Overview, Inbox (with a dot when something is unread), Days, Claude (when it is turned on in Settings), More. The full view has no bar of the host above it, so its sidebar starts with Balto's logo and name, then: Home, Overview, Inbox, Days, Claude, Team and Projects (in a team), Agreement (alone: "Way of working"), Settings, "My MRs in GitLab", and the member with their availability. A screen reached from More starts with "‹ More". "Claude" is in Chrome only, and only once the member turned on "Show the Claude tab" in Settings (UC-37 A10).
 
 | Screen | What it holds |
 |---|---|
 | **Overview** (UC-32) | A filter. The member's own open MRs as trees under their Jira ticket, each ticket with its line of stages. A card is three short lines: the title with "Actions" (shows the MR on Home with its details open), the branches, the pills (state, whose move, "for 2 h", the clock). The state pill opens that MR's own line of stages |
-| **Inbox** (UC-09) | "Only what needs me". One entry per MR, newest first: the icon of the moment, what happened and when, a dot while unread; the MR as a link; pills for how it stands now; the row's next action and "More"; "2 earlier". An entry with nothing left to do is dimmed. Empty: "Nothing was shown in the last 14 days." |
+| **Inbox** (UC-09) | Two filters at the top: "Only what needs me", and **"Comments"** (UC-09 A6) with the chat icon, the number of open comments on the member's MRs now, and a dot while an entry of them is unread. One entry per MR, newest first: the icon of the moment, what happened and when, a dot while unread; the MR as a link; pills for how it stands now; the row's next action and "More"; "2 earlier". An entry with nothing left to do is dimmed. Empty: "Nothing was shown in the last 14 days." **The comments are not shown by default:** only with "Comments" pressed, and then nothing else. Each is one entry per MR with the chat icon, "2 new unresolved comments" and a tag "3 unresolved", or "All resolved" and dimmed when none is open. Empty: "Nobody started a comment on your MRs in the last 14 days." Looking at the Inbox marks read what it shows: the default view its entries, "Comments" the comments. The dot on Inbox in the bar, and its number in the full view, never count comments |
 | **Days** (UC-12) | The member's hours per weekday in Bern time; time off, with add and remove; availability as Available, At capacity, Away. "Saved for your team" or "Kept in this browser" |
 | **Team** (UC-20) | The Developers of the team space: name, open reviews, availability, or "Not yet: gets no reminders". "Manage people in GitLab" |
 | **Projects** (UC-21) | The tracked projects; for an admin, the group's projects to tick. "Archived in GitLab · not read" with "Stop tracking" |
 | **Agreement** (UC-03) | The values, read by everyone. For an admin: a draft, "Changes in this draft", "Publish version 4…" with a confirming sheet, and the history. Alone it is **My way of working** |
 | **Settings** | [Below](#settings) |
 | **Set up a team space** (UC-29) | The group, the team's name, the projects to track, "Create the team space in GitLab" |
-| **Claude** (UC-37) | Not connected: how to get a code, a field for it, "Connect". Connected: "Claude Code in *workspace*" with the tag "Connected"; "New conversation", "Open in VS Code", "Disconnect"; **the list of conversations** (a vertical tab list named "Conversations with Claude Code": each line is the first line of its first prompt, or "New conversation", with the pill "Working" and a turning wheel where Claude is working now, and a button "Close conversation: *title*"; the shown one is selected; the arrow keys, Home and End move through it, Delete closes); the conversation that is shown; a field for the prompt with "Send" (Enter sends, Shift with Enter is a new line), or "Stop" and "Claude goes on when this panel is closed." while Claude works in it. With no conversation: "Nothing yet. Ask Claude Code about the workspace, or ask it to do something there.", and Send starts one. Closing a conversation where Claude is working asks first. Lost: what failed, "Try again", "Connect with a new code" |
+| **Claude** (UC-37) | Not connected: how to get a code, a field for it, "Connect". Connected, drawn as Claude Code's own panel, with no title above it: the conversation that is shown (a prompt in a filled block; a tool as a dot, its name and, in monospace, what it was used on; "✻ Claude is working…" in Claude's coral while it works), then **one box at the foot of the view**: the field for the prompt ("Ask Claude Code…"; Enter sends, Shift with Enter is a new line) and **a bar under it**: at the start the switcher, a pill with the name of what is shown (a turning wheel when Claude works there) that opens the list "Conversation" (under "In Balto" the tab's conversations; then the sessions open elsewhere under "*repository* ⎇ *branch*", each with "VS Code" or "Terminal"; "· working" where Claude works), and the project of what is shown, the repository with its branch; at the end "Conversation actions" (…: New conversation, Open in VS Code, Close conversation, Disconnect) and a square coral Send, or Stop while Claude works. A session open elsewhere is shown read only, with a line in the box "Open in *Terminal* · what you send continues it here as a copy; the session there is left as it is." and the field "Continue this session here…" (UC-37 A11). With no conversation: "Nothing yet. Ask Claude Code about the workspace, or ask it to do something there.", and Send starts one. Closing a conversation where Claude is working asks first. Lost: what failed, "Try again", "Connect with a new code" |
 | **More** | Team and Projects (in a team), Agreement or "My way of working", Settings, "Add a team space" (alone), "Open the full view" |
 
 ### Settings
 
 | Panel | Holds | In VS Code |
 |---|---|---|
-| GitLab | The address, who the member is, the tag "Allowed" | "No sign-in needed", and how to set `balto.gitlabUrl` |
+| Actions | First, a row of icon buttons, each with its name as a tooltip: "My merge requests in GitLab", "Open the full view" (opens Home there). Side panel only: the full view has "My MRs in GitLab" in its sidebar | The same; VS Code's title bar has them too |
+| GitLab | The address, who the member is, the tag "Allowed" | "No sign-in needed", or "Access token" with where VS Code keeps it; "Use an access token…" (or "Use another token…" and "Remove the token"), which opens VS Code's own box; how to set `balto.gitlabUrl` |
 | Team space | The space, "Switch team", "Set up a team space" | The same |
 | The Balto icon opens | The side panel, or the popup; where Chrome's own setting for the side is | Not shown |
 | Jira | The address tickets open at | The same |
@@ -250,6 +250,7 @@ The moments, their titles and their buttons are the table of [UC-09](use-cases.m
 - **A click on the body** opens the MR in GitLab and its row in the side panel. If Chrome refuses to open the side panel from a notification, the MR opens in GitLab and its row waits in the side panel.
 - **Replaced, not stacked,** and withdrawn when the MR no longer waits.
 - **If the system or Chrome blocks notifications,** Settings says so and how to allow them.
+- **A comment on the member's MR is never a notification** (UC-09 A6): it is an entry under the Inbox's filter "Comments" only.
 
 ## 9. Balto in VS Code
 
@@ -259,7 +260,7 @@ The same Balto: Home, the Overview, the Inbox, Days and More, with the same rows
 
 **V1, the quick pick.** One line for each MR: "!131 Retry failed webhooks", whose move it is, the project and the ticket. The member's decisions come first, in the order of Home, then their own MRs. Typing filters. Enter shows the MR's row in the view. It has no menus and no actions.
 
-**V2, the view.** VS Code's title bar shows "Balto" and three actions: Go to a merge request, Read GitLab now, Open the full view. Under `…`: My merge requests in GitLab, Show the merge request of my branch, Settings, Connect Chrome to Claude Code, Stop sharing Claude Code with Chrome. The view's own header is not drawn. Home, Overview, Inbox, Days and More are tabs at the top of the view. There is no Claude tab: Claude Code is beside Balto there.
+**V2, the view.** VS Code's title bar shows "Balto" and three actions: Go to a merge request, Read GitLab now, Open the full view. Under `…`: My merge requests in GitLab, Show the merge request of my branch, Settings, Connect Chrome to Claude Code, Stop sharing Claude Code with Chrome. The view draws no bar of its own; its Settings starts with the same "Actions" as Chrome's side panel. Home, Overview, Inbox, Days and More are tabs at the top of the view. There is no Claude tab: Claude Code is beside Balto there.
 
 **V3, my branch.** Beside V0: the merge icon and the words of the pill, "!131 Ana holds it · 4 h left". It is there only while a folder of the workspace has a branch checked out whose MR Balto shows. A click opens that MR's row. On Home the same MR is offered as "Your branch is !131 · Show it", and its row carries the flag "your branch".
 
@@ -275,7 +276,7 @@ The same Balto: Home, the Overview, the Inbox, Days and More, with the same rows
 | No address is found | "Where is your GitLab?" and where Balto looked; a field; "Balto reads your merge requests there: titles, people and states. Never code, diffs or comments." | "Use this GitLab" |
 | The address does not answer as GitLab | "This address did not answer as GitLab." | Type another |
 | The address cannot be reached | "GitLab cannot be reached at this address." | Type another |
-| GitLab names no user | "GitLab did not say who you are." and that Balto expects the workspace to reach GitLab without a sign-in and keeps no token | "Try again", "Use this address" |
+| GitLab names no user (GitLab.com, or a GitLab that asks for a sign-in) | "GitLab did not say who you are."; that GitLab.com, and a GitLab that asks for a sign-in, need a personal access token with the scope api, typed in VS Code's own box, kept in its secret storage and sent only to this address | "Use an access token…", "Try again", "Use this address" |
 
 **Words.** Where Chrome's screens name the browser, VS Code's name VS Code: "Kept in this VS Code", "you are @teo", "Your branch is !131", "Forget everything in this VS Code". No screen in VS Code says "Chrome", "browser", "popup" or "toolbar"; a test holds this for every screen.
 
@@ -299,6 +300,7 @@ The same Balto: Home, the Overview, the Inbox, Days and More, with the same rows
 | **Overview**, **Changes**, **Pipeline** | The parts of an MR in GitLab, in GitLab's own words | "diff" |
 | **agent** | GitLab marks the account that opened the MR as a bot | "AI", "bot MR" |
 | **Reader out of date** | GitLab's answer lacked what Balto needs; nothing is guessed | "error", "sync failed" |
+| **Comments**, **unresolved**, **All resolved** | The Inbox's filter for open comments on the member's MRs; how many are not resolved now | "notes", "discussions", "threads", "mentions" |
 
 The states are "Draft", "Checks running", "Needs reviewer", "Waiting for review", "With the author", "Ready to merge", "Merged", "Closed". The stages are "Draft", "Pipeline", "Review", "Author", "Ready". The levels are "On time under the working agreement", "Due soon: the response target is near", "Past the response target".
 
@@ -318,7 +320,7 @@ Each line is in the earlier design and is not in the product. [Traceability, sec
 
 | Designed | As built |
 |---|---|
-| A team switcher in the header of the popup and the side panel | The name is text; switching is "Switch team" in Settings |
+| A team switcher in the header of the popup and the side panel | The popup's header names the team as text; the side panel has no header; switching is "Switch team" in Settings |
 | "Track this project in Balto" in the popup | In Projects only |
 | "Away until…" a date | The availability control sets Away with no end |
 | The MR card with a timeline bar | Details under the row; no timeline bar |

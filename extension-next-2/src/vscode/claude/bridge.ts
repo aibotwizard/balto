@@ -3,9 +3,11 @@
 // Three checks come before anything is done, in this order: the request names this computer, it
 // does not come from a web page, and it carries the connection code. They stand before every route.
 // The routes: GET hello, sessions, events?session=&from=&wait=1; POST prompt, stop, new, open, close,
-// each but `new` with the conversation's id as `session` in its body (UC-37 A8).
-import { BRIDGE, BRIDGE_VERSION, type Events, type Hello, type Refusal } from '../../claude/protocol';
+// each but `new` with the conversation's id as `session` in its body (UC-37 A8). For a session
+// open elsewhere (UC-37 A11): GET transcript?session=, and POST copy with its id as `from`.
+import { BRIDGE, BRIDGE_VERSION, type Events, type Hello, type OpenSession, type Project, type Refusal, type Transcript } from '../../claude/protocol';
 import type { Sessions } from './conversation';
+import type { Elsewhere } from './elsewhere';
 
 export type BridgeRequest = {
   method: string;
@@ -28,6 +30,10 @@ export type BridgeOptions = {
   openInClaude(session: string): Promise<boolean>;
   /** How long a reader is held when there is nothing new. Shorter than a service worker lives. */
   waitMs?: number;
+  /** UC-37 A11: the Claude Code sessions open elsewhere. Without it, none is listed. */
+  elsewhere?: Elsewhere;
+  /** UC-37 A11: the project of the workspace. */
+  project?(): Promise<Project | null>;
 };
 
 const WAIT_MS = 15_000;
@@ -53,6 +59,7 @@ function said(body: string): Record<string, unknown> {
 export function createBridge(o: BridgeOptions): (request: BridgeRequest) => Promise<BridgeResponse> {
   const waitMs = o.waitMs ?? WAIT_MS;
   const { sessions } = o;
+  const open = async (): Promise<OpenSession[]> => (o.elsewhere ? await o.elsewhere.list().catch(() => []) : []);
   return async (request) => {
     // UC-37 E4. A page of the web says where it comes from on every request that changes something;
     // Balto in Chrome comes from an extension. Nothing here answers a browser's question about other origins.
@@ -69,13 +76,26 @@ export function createBridge(o: BridgeOptions): (request: BridgeRequest) => Prom
     const gone = () => refuse(404, 'no_conversation');
     switch (route) {
       case 'GET /v1/hello':
-        return { status: 200, body: { bridge: BRIDGE, version: BRIDGE_VERSION, workspace: o.workspace(), sessions: sessions.list() } satisfies Hello };
+        return { status: 200, body: { bridge: BRIDGE, version: BRIDGE_VERSION, workspace: o.workspace(), project: (await o.project?.().catch(() => null)) ?? null, sessions: sessions.list(), open: await open() } satisfies Hello };
       case 'GET /v1/sessions':
-        return { status: 200, body: { sessions: sessions.list() } };
+        return { status: 200, body: { sessions: sessions.list(), open: await open() } };
       case 'GET /v1/events': {
         const from = Number(request.query.from ?? 0);
         const events = await sessions.since(request.query.session ?? '', Number.isInteger(from) && from >= 0 ? from : 0, request.query.wait === '1' ? waitMs : 0);
-        return events ? { status: 200, body: events satisfies Events } : gone();
+        return events ? { status: 200, body: { ...events, open: await open() } satisfies Events } : gone();
+      }
+      // UC-37 A11: what a session open elsewhere said lately. Only one that is listed now is read.
+      case 'GET /v1/transcript': {
+        const read = o.elsewhere ? await o.elsewhere.transcript(request.query.session ?? '').catch(() => null) : null;
+        return read ? { status: 200, body: { ...read, sessions: sessions.list(), open: await open() } satisfies Transcript } : gone();
+      }
+      // UC-37 A11: one more conversation, which continues a session open elsewhere as a copy. The session itself is left as it is.
+      case 'POST /v1/copy': {
+        const from = o.elsewhere && typeof body.from === 'string' ? await o.elsewhere.find(body.from).catch(() => null) : null;
+        if (!from) return gone();
+        const session = sessions.add(from);
+        if (session === null) return refuse(409, 'too_many');
+        return { status: 200, body: { ok: true, session, sessions: sessions.list() } };
       }
       case 'POST /v1/prompt': {
         const conversation = named();

@@ -1,10 +1,10 @@
 # extension-next
 
-Balto as one Chrome extension, with the team's self-hosted GitLab as its only backend. No server.
+Balto as one Chrome extension, with GitLab as its only backend: GitLab.com or the team's self-hosted GitLab. No server.
 
 **Documentation: [docs/](docs/README.md).** Use cases with acceptance criteria, the C4 architecture, the rules, the UX as built, and where code and specification disagree. AI coding agents start at [AGENTS.md](AGENTS.md). What is built and what is not: [docs/roadmap.md](docs/roadmap.md). The original proposal and the record of each phase are in [docs/extension-next](../docs/extension-next/README.md).
 
-The same source also builds **Balto for VS Code**: the same screens and rules, in VS Code's look, for a workspace or dev container that reaches GitLab without a sign-in. It is described in [docs/extension-next/vscode.md](../docs/extension-next/vscode.md).
+The same source also builds **Balto for VS Code**: the same screens and rules, in VS Code's look, for a workspace or dev container that reaches GitLab without a sign-in, or with a personal access token (GitLab.com). It is described in [docs/extension-next/vscode.md](../docs/extension-next/vscode.md).
 
 ## Try it
 
@@ -27,7 +27,7 @@ Or run it without installing: `code --extensionDevelopmentPath="$PWD/extension-n
 
 Every step, also for a dev container, updating and removing: [Install Balto in VS Code](../docs/extension-next/vscode-install.md).
 
-Click Balto's icon in the activity bar. Balto finds the GitLab address in the setting `balto.gitlabUrl`, the environment or the workspace's git remote, and asks GitLab who you are. It sends no token and keeps none. Only the team is asked, once.
+Click Balto's icon in the activity bar. Balto finds the GitLab address in the setting `balto.gitlabUrl`, the environment or the workspace's git remote, and asks GitLab who you are. A workspace that reaches GitLab without a sign-in needs no token. On GitLab.com, or a GitLab that asks for a sign-in, Balto asks for a personal access token in VS Code's own box and VS Code keeps it in its secret storage. Then only the team is asked, once.
 
 ## Commands
 
@@ -50,7 +50,7 @@ src/content/     the content script on the allowed GitLab address: the pill and 
 src/ui/          the popup, and the side panel and full view (one bundle, two widths); transport.ts is the
                  seam to the host: Chrome by default, VS Code when the view runs there
 src/vscode/      Balto for VS Code: extension.ts (the only file that imports `vscode`), the host, the
-                 engine's port over VS Code, files instead of chrome.storage, requests without a sign-in
+                 engine's port over VS Code, files instead of chrome.storage, requests without a sign-in or with a token
 vscode/          the VS Code manifest, its icon and its README
 test/            the GitLab model (a small GitLab in memory), a fake Chrome, a recorder of what VS Code
                  would show, the scenario of the prototype

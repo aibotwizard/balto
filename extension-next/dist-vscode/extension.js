@@ -66,6 +66,15 @@ function dayAndTime(instant) {
   return `${day} ${timeOfDay(instant)}`;
 }
 var firstName = (name) => name.split(/\s+/)[0] ?? name;
+function hostOf(base) {
+  if (!base) return "";
+  try {
+    const url = new URL(base);
+    return `${url.host}${url.pathname.replace(/\/$/, "")}`;
+  } catch {
+    return base;
+  }
+}
 
 // extension-next/src/engine/badge.ts
 var COLOURS = { primary: "#2f5bd3", soon: "#b54708", late: "#b42318", neutral: "#6b7280" };
@@ -2500,6 +2509,13 @@ function queueOf(board) {
 }
 
 // extension-next/src/engine/service.ts
+function sameOrigin(a, b) {
+  try {
+    return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 function setupOf(stored) {
   const { settings, cache } = stored;
   if (!settings.base) return "address";
@@ -2778,7 +2794,8 @@ async function handle(deps, message) {
     case "setup:use": {
       const base = message.base.replace(/\/+$/, "");
       const stored = await load(deps.chrome);
-      await save(deps.chrome, { settings: { ...stored.settings, base, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
+      const token = stored.settings.base && sameOrigin(stored.settings.base, base) ? stored.settings.token : null;
+      await save(deps.chrome, { settings: { ...stored.settings, base, token, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
       await registerContentScript(deps, base);
       return handle(deps, { type: "setup:signin" });
     }
@@ -3743,12 +3760,16 @@ async function fromResponse(response) {
 var TIMEOUT_MS = 2e4;
 function createDirectHttp(options) {
   const { base } = options;
+  const headers = async (json) => {
+    const token = await options.token?.() ?? null;
+    return { Accept: "application/json", ...json ? { "Content-Type": "application/json" } : {}, ...token ? { "PRIVATE-TOKEN": token } : {} };
+  };
   return {
     async get(path) {
-      return fromResponse(await options.fetch(`${base}${path}`, { credentials: "omit", headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) }));
+      return fromResponse(await options.fetch(`${base}${path}`, { credentials: "omit", headers: await headers(false), cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) }));
     },
     async send(method, path, body) {
-      return fromResponse(await options.fetch(`${base}${path}`, { method, credentials: "omit", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) }));
+      return fromResponse(await options.fetch(`${base}${path}`, { method, credentials: "omit", headers: await headers(true), body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) }));
     }
   };
 }
@@ -3894,6 +3915,21 @@ function dueOf(ran, now) {
     return !last || Date.parse(now) - Date.parse(last) >= PERIODS[name] * 6e4 - 1e3;
   });
 }
+var originOf = (base) => {
+  try {
+    return new URL(base).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+};
+function keptToken(raw) {
+  try {
+    const kept = JSON.parse(raw ?? "");
+    return typeof kept.origin === "string" && typeof kept.token === "string" && kept.token ? { origin: kept.origin, token: kept.token } : null;
+  } catch {
+    return null;
+  }
+}
 var SEARCH_AGAIN_MS = 10 * 6e4;
 var TICK_MS = 3e4;
 var BRANCH_MS = 1e4;
@@ -3902,7 +3938,11 @@ function createHost(o) {
   const store = createFileStore(o.dir);
   const platform = createPlatform({ shell: o.shell, store });
   const exclusive = createLock(o.dir);
-  const gitlabAt = (base) => createGitLab({ base, http: createDirectHttp({ base, fetch: o.fetch }), jiraBase: null });
+  async function tokenFor(base) {
+    const kept = keptToken(await o.shell.secret().catch(() => void 0));
+    return kept && kept.origin === originOf(base) ? kept.token : null;
+  }
+  const gitlabAt = (base, token2 = () => tokenFor(base)) => createGitLab({ base, http: createDirectHttp({ base, fetch: o.fetch, token: token2 }), jiraBase: null });
   const deps = { chrome: platform, host: "vscode", now, gitlab: (settings) => gitlabAt(settings.base ?? "") };
   const timers = [];
   let searchedAt = 0;
@@ -3919,12 +3959,43 @@ function createHost(o) {
     if (!force && Date.now() - searchedAt < SEARCH_AGAIN_MS) return;
     searchedAt = Date.now();
     const found = candidates({ setting: null, env: o.env, gitConfigs: (await checkouts()).map((c) => c.config) });
+    let asksSignIn = null;
     for (const candidate of found) {
-      const me = await gitlabAt(candidate.base).me().catch(() => null);
-      if (me === null || isFailure(me)) continue;
+      const me = await gitlabAt(candidate.base).me().catch(() => void 0);
+      if (me === null) asksSignIn ??= candidate.base;
+      if (me === null || me === void 0 || isFailure(me)) continue;
       await handle(deps, { type: "setup:use", base: candidate.base });
       return;
     }
+    if (asksSignIn) await handle(deps, { type: "setup:use", base: asksSignIn });
+  }
+  async function token(action) {
+    if (action === "remove") {
+      return exclusive(async () => {
+        await o.shell.keepSecret(void 0);
+        const stored = await load(platform);
+        return handle(deps, { type: stored.settings.base && setupOf(stored) !== "ready" ? "setup:signin" : "refresh" });
+      });
+    }
+    const base = (await load(platform)).settings.base;
+    const origin = base ? originOf(base) : null;
+    if (!base || !origin) return exclusive(() => refused("Balto needs the GitLab address before a token."));
+    const typed = (await o.shell.askSecret(`A personal access token for ${hostOf(base)}, with the scope api. VS Code keeps it in its secret storage.`))?.trim();
+    if (!typed) return null;
+    return exclusive(() => keepToken(base, origin, typed));
+  }
+  async function keepToken(base, origin, typed) {
+    if ((await load(platform)).settings.base !== base) return refused("The GitLab address changed meanwhile. Try again.");
+    const me = await gitlabAt(base, async () => typed).me().catch(() => ({ kind: "gitlab_unavailable", detail: "" }));
+    if (me === null) return refused(`${hostOf(base)} did not accept this token. Check that it is active and has the scope api.`);
+    if (isFailure(me)) return refused(me.kind === "gitlab_unavailable" ? "GitLab cannot be reached at this address." : me.detail);
+    await o.shell.keepSecret(JSON.stringify({ origin, token: typed }));
+    const stored = await load(platform);
+    return handle(deps, { type: setupOf(stored) === "ready" ? "refresh" : "setup:signin" });
+  }
+  async function withToken(answer) {
+    const tokenSet = answer.snapshot.base ? await tokenFor(answer.snapshot.base) !== null : false;
+    return { ...answer, snapshot: { ...answer.snapshot, tokenSet } };
   }
   async function branchMr(stored, views) {
     const base = stored.settings.base;
@@ -3969,7 +4040,7 @@ function createHost(o) {
   }
   const refused = async (error) => ({ ok: false, error, snapshot: await snapshotOf(deps) });
   async function call(message) {
-    if (message.type === "settings" && "token" in message) return refused("Balto in VS Code keeps no token: this workspace reaches GitLab without one.");
+    if (message.type === "settings" && "token" in message) return refused(`Balto in VS Code takes a token only from VS Code's own box: use "Use an access token\u2026".`);
     if (message.type === "setup:use") {
       const base = addressOf(message.base);
       if (!base) return refused("A GitLab address starts with https:// or http://.");
@@ -3980,6 +4051,7 @@ function createHost(o) {
     }
     const answer = await handle(deps, message);
     if (message.type !== "forget") return answer;
+    await o.shell.keepSecret(void 0);
     await findGitLab(true);
     return { ...answer, snapshot: await snapshotOf(deps) };
   }
@@ -3988,7 +4060,12 @@ function createHost(o) {
       case "call": {
         const answer = await exclusive(() => call(message.message));
         void redraw().catch(() => void 0);
-        return { kind: "answer", id: message.id, answer };
+        return { kind: "answer", id: message.id, answer: await withToken(answer) };
+      }
+      case "token": {
+        const answer = await token(message.action === "remove" ? "remove" : "set");
+        void redraw().catch(() => void 0);
+        return answer ? { kind: "answer", id: message.id, answer: await withToken(answer) } : { kind: "done", id: message.id, value: null };
       }
       case "open":
         if (/^https?:\/\//i.test(message.url)) await o.shell.openExternal(message.url);
@@ -4099,6 +4176,7 @@ ${o.styles.map((href) => `  <link rel="stylesheet" href="${attr(href)}">`).join(
 
 // extension-next/src/vscode/extension.ts
 var VIEW = "balto.view";
+var SECRET = "balto.gitlabToken";
 var BACKGROUND = {
   calm: void 0,
   soon: new vscode.ThemeColor("statusBarItem.warningBackground"),
@@ -4167,7 +4245,11 @@ function activate(context) {
     },
     post: (message) => views.forEach((webview) => void webview.postMessage(message)),
     copy: async (text3) => void await vscode.env.clipboard.writeText(text3),
-    confirm: async (question) => await vscode.window.showWarningMessage(question, { modal: true }, "Yes") === "Yes"
+    confirm: async (question) => await vscode.window.showWarningMessage(question, { modal: true }, "Yes") === "Yes",
+    // UC-36 A5, rule 20: the token is typed into VS Code's own box and kept in VS Code's secret storage, never in Balto's files.
+    askSecret: async (prompt) => vscode.window.showInputBox({ prompt, placeHolder: "glpat-\u2026", password: true, ignoreFocusOut: true }),
+    secret: async () => context.secrets.get(SECRET),
+    keepSecret: async (value) => void (value === void 0 ? await context.secrets.delete(SECRET) : await context.secrets.store(SECRET, value))
   };
   const config = () => vscode.workspace.getConfiguration("balto");
   const dataFolder = config().get("dataFolder")?.trim();

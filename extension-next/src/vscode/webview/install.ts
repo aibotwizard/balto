@@ -54,6 +54,7 @@ const host: ViewHost = {
     if (!(await ask<boolean>({ kind: 'copy', text }))) throw new Error('VS Code did not copy it.');
   },
   confirm: (question) => ask<boolean>({ kind: 'confirm', question }),
+  gitlabToken: (action) => ask<Answer | null>({ kind: 'token', action }),
 };
 
 setHost(host);

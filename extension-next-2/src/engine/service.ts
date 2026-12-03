@@ -12,7 +12,8 @@ import { forgetClaude } from './claude';
 import { boardOf, jiraBaseOf, myFileOf, valuesOf } from './board';
 import { treeOf, type TicketGroup } from './tree';
 import { queueOf, type Queue } from './queue';
-import { deliveryStatus, dispatch, testNotification, withdrawAll, type DeliveryStatus } from './dispatcher';
+import { commentCount, openComments } from './comments';
+import { COMMENTS, deliveryStatus, dispatch, testNotification, withdrawAll, type DeliveryStatus } from './dispatcher';
 import { isOffToday, mrKey } from './evaluate';
 import { homeLinks, type HomeLinks } from '../gitlab/links';
 import { allViews, DEFAULT_OWN, EMPTY_LOG, type Board, type Host, type IconOpens, type InboxGroup, type Log, type Mode, type MrView, type NotificationPrefs, type OwnAgreement, type Settings, type Stored, type Theme } from './model';
@@ -74,9 +75,12 @@ export type Snapshot = {
   myFile: MemberFile;
   people: PersonRow[];
   teamFile: TeamFile | null;
-  /** One group for each MR, newest first, with the MR as it stands now (UX section 12.13). */
+  /** One group for each MR, newest first, with the MR as it stands now (UX section 12.13). The groups of comments are among them, marked. */
   inbox: InboxGroup[];
+  /** Unread entries, not counting comments: the Inbox's dot and number. */
   unread: number;
+  /** UC-09 A6: the Inbox's "Comments" filter: the open comments on the member's MRs now, and whether an entry of them is unread. */
+  comments: { open: number; unread: boolean };
   notifications: { enabled: boolean; permission: 'granted' | 'denied'; prefs: NotificationPrefs; status: DeliveryStatus };
   /** The most pressing level of the MRs the member watches; the icon glows red at soon and late. */
   alert: Board['alert'];
@@ -115,7 +119,8 @@ export type Message =
   | { type: 'settings'; notifications?: boolean; token?: string | null; prefs?: Partial<NotificationPrefs>; theme?: Theme; own?: OwnAgreement | null; iconOpens?: IconOpens; jiraUrl?: string | null; claudeTab?: boolean }
   | { type: 'notify:test' }
   | { type: 'forget' }
-  | { type: 'inbox:read' }
+  /** Marks the Inbox read; with `comments`, only the entries under "Comments", and without it, every other one (UC-09 A6). */
+  | { type: 'inbox:read'; comments?: boolean }
   | { type: 'session'; minutes: number | null }
   | { type: 'focus'; key: string | null; sheet?: string | null }
   | { type: 'space:groups' }
@@ -130,6 +135,14 @@ export type Message =
 export type AgreementCheck = { refusal: Refusal | null; changes: string[] };
 
 export type Answer = { ok: true; snapshot: Snapshot; data?: unknown } | { ok: false; error: string; snapshot: Snapshot };
+
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 
 export function setupOf(stored: Stored): Setup {
   const { settings, cache } = stored;
@@ -218,8 +231,9 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
     myFile: myFileOf(s),
     people: people(s, board, now),
     teamFile: s.settings.mode === 'team' ? (s.cache.space?.team.value ?? null) : null,
-    inbox: inboxOf(s.log, board),
-    unread: s.log.inbox.filter((e) => !e.read).length,
+    inbox: inboxOf(s.log, board, openComments(board, s.cache.threads)),
+    unread: s.log.inbox.filter((e) => !e.read && e.kind !== COMMENTS).length,
+    comments: { open: commentCount(openComments(board, s.cache.threads)), unread: s.log.inbox.some((e) => !e.read && e.kind === COMMENTS) },
     notifications: { enabled: s.settings.notifications, permission, prefs: s.settings.prefs, status: deliveryStatus(s, now, permission, deps.host) },
     alert: board.alert,
     theme: s.settings.theme,
@@ -232,13 +246,18 @@ export async function snapshotOf(deps: Deps, stored?: Stored, spaces: SpaceRef[]
   };
 }
 
-/** The entries of the Inbox, one group for each MR, each with the MR as it stands now and nothing older (UX section 12.13). */
-export function inboxOf(log: Log, board: Board): InboxGroup[] {
+/**
+ * The entries of the Inbox, one group for each MR, each with the MR as it stands now and nothing older
+ * (UX section 12.13). The comments on an MR are a group of their own, with how many are open now
+ * (UC-09 A6): with none left open, nothing is left to do.
+ */
+export function inboxOf(log: Log, board: Board, open: Record<string, string[]> = {}): InboxGroup[] {
   const views = allViews(board);
   const groups = new Map<string, InboxGroup>();
   for (const entry of log.inbox) {
+    const comments = entry.kind === COMMENTS && entry.mr !== null;
     // The digest and the list before the weekend are about no single MR: each is its own group.
-    const id = entry.mr ?? entry.id;
+    const id = comments ? `${COMMENTS}|${entry.mr}` : (entry.mr ?? entry.id);
     const group = groups.get(id);
     if (group) {
       group.entries.push(entry);
@@ -246,8 +265,9 @@ export function inboxOf(log: Log, board: Board): InboxGroup[] {
       continue;
     }
     const view = entry.mr ? (views.find((v) => v.key === entry.mr) ?? null) : null;
-    const needsMe = view !== null && !view.dismissedAt && (view.onMe || (view.role === 'author' && view.state === 'needs_reviewer') || view.actions.includes('reassign'));
-    groups.set(id, { mr: entry.mr, entries: [entry], view, settled: entry.mr !== null && view === null, needsMe, unread: !entry.read });
+    const count = comments ? (open[entry.mr ?? '']?.length ?? 0) : null;
+    const needsMe = view !== null && !view.dismissedAt && (comments ? (count ?? 0) > 0 : view.onMe || (view.role === 'author' && view.state === 'needs_reviewer') || view.actions.includes('reassign'));
+    groups.set(id, { id, mr: entry.mr, comments: count, entries: [entry], view, settled: (entry.mr !== null && view === null) || count === 0, needsMe, unread: !entry.read });
   }
   return [...groups.values()];
 }
@@ -461,7 +481,9 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
       // UC-28 step 2: the popup asked Chrome during the member's click; here the address is kept.
       const base = message.base.replace(/\/+$/, '');
       const stored = await load(deps.chrome);
-      await save(deps.chrome, { settings: { ...stored.settings, base, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
+      // Rule 20: a token is for the GitLab it was given for. Another address, GitLab.com or the company's, never receives it.
+      const token = stored.settings.base && sameOrigin(stored.settings.base, base) ? stored.settings.token : null;
+      await save(deps.chrome, { settings: { ...stored.settings, base, token, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
       await registerContentScript(deps, base);
       return handle(deps, { type: 'setup:signin' });
     }
@@ -591,7 +613,8 @@ export async function handle(deps: Deps, message: Message): Promise<Answer> {
     }
     case 'inbox:read': {
       const stored = await load(deps.chrome);
-      await save(deps.chrome, { log: { ...stored.log, inbox: stored.log.inbox.map((e) => ({ ...e, read: true })) } });
+      const under = message.comments === true;
+      await save(deps.chrome, { log: { ...stored.log, inbox: stored.log.inbox.map((e) => ((e.kind === COMMENTS) === under ? { ...e, read: true } : e)) } });
       break;
     }
     case 'session': {

@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { scenario, BASE } from '../../test/scenario';
 import { modelFetch, vscodeHarness, workspaceFolder, type Sent } from '../../test/vscode_harness';
 import { dueOf } from './host';
+import type { ToView } from './protocol';
+
+type ToViewAnswer = Extract<ToView, { kind: 'answer' }>;
 
 // Monday 23 November 2026. Bern is UTC+1: 07:00Z is 08:00 in Bern, when the working day starts.
 const at = (time: string) => `2026-11-23T${time}:00.000Z`;
@@ -88,8 +91,8 @@ describe('UC-36: Balto in VS Code', () => {
     s.model.signedInAs = null;
     const { host, send } = started(vscodeHarness(s, { env: { GITLAB_URL: BASE } }));
     await host.start();
-    // The environment's address is only a candidate: with no user named there it is not used by itself.
-    expect((await send({ type: 'snapshot' })).snapshot).toMatchObject({ setup: 'address', me: null });
+    // The environment's address answers as a GitLab that asks for a sign-in (401): it is used, and nobody is guessed (A5 offers a token).
+    expect((await send({ type: 'snapshot' })).snapshot).toMatchObject({ setup: 'signin', base: BASE, me: null, waiting: [] });
     expect((await send({ type: 'setup:use', base: BASE })).snapshot).toMatchObject({ setup: 'signin', base: BASE, me: null, waiting: [] });
     s.model.signedInAs = s.people.teo.id;
     expect((await send({ type: 'setup:signin' })).snapshot).toMatchObject({ setup: 'team', me: { username: 'teo' } });
@@ -100,9 +103,96 @@ describe('UC-36: Balto in VS Code', () => {
     await host.start();
     await send({ type: 'setup:alone' });
     const answer = await send({ type: 'settings', token: 'glpat-not-kept' });
-    expect(answer).toMatchObject({ ok: false, error: 'Balto in VS Code keeps no token: this workspace reaches GitLab without one.' });
+    expect(answer).toMatchObject({ ok: false, error: 'Balto in VS Code takes a token only from VS Code\'s own box: use "Use an access token…".' });
     expect(answer.snapshot.tokenSet).toBe(false);
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) expect(readFileSync(join(dir, file), 'utf8'), file).not.toContain('glpat');
+  });
+
+  describe('UC-36 A5: GitLab.com, or a GitLab that asks for a sign-in', () => {
+    const TOKEN = 'glpat-teo-secret';
+    /** GitLab as GitLab.com is: every API request without the member's token answers 401. */
+    function signInGitLab(over: Parameters<typeof vscodeHarness>[1] = {}) {
+      const s = scenario(at('07:30'));
+      const { teo, sam } = s.people;
+      const mr = s.model.mr(s.api, 131, sam, { title: 'Retry failed webhooks', createdAt: at('07:00') });
+      s.model.requestReview(mr, sam, teo, at('07:20'));
+      const sent: Sent[] = [];
+      const model = modelFetch(s.model, BASE, sent);
+      const gated = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const token = (init.headers as Record<string, string> | undefined)?.['PRIVATE-TOKEN'];
+        if (String(input).startsWith(`${BASE}/api/`) && token !== TOKEN) {
+          sent.push({ method: init.method ?? 'GET', url: String(input), headers: {}, credentials: init.credentials });
+          return new Response(JSON.stringify({ message: '401 Unauthorized' }), { status: 401, headers: { 'content-type': 'application/json' } });
+        }
+        return model(input, init);
+      }) as typeof fetch;
+      const folder = workspaceFolder(`git@${new URL(BASE).host}:payments/api.git`);
+      const h = started(vscodeHarness(s, { folders: () => [folder], fetch: gated, ...over }));
+      return { ...h, sent, mr };
+    }
+    const token = (h: ReturnType<typeof signInGitLab>, action: 'set' | 'remove') => h.ask({ kind: 'token', action }) as Promise<ToViewAnswer>;
+
+    it('UC-36 A5: the remote asks for a sign-in: Setup asks for a token; the token typed in VS Code\'s own box is checked, kept in its secret storage for that address, and sent only there', async () => {
+      const h = signInGitLab();
+      await h.host.start();
+      // The remote's GitLab answered 401: it is used, and nobody is guessed.
+      expect((await h.send({ type: 'snapshot' })).snapshot).toMatchObject({ setup: 'signin', base: BASE, me: null, tokenSet: false });
+      h.shell.types = ` ${TOKEN} `;
+      const answer = await token(h, 'set');
+      expect(h.shell.asked).toEqual(['A personal access token for gitlab.company.test, with the scope api. VS Code keeps it in its secret storage.']);
+      expect(answer.answer).toMatchObject({ ok: true, snapshot: { setup: 'team', me: { username: 'teo' }, tokenSet: true } });
+      expect(JSON.parse(h.shell.secrets ?? '')).toEqual({ origin: BASE, token: TOKEN });
+      expect((await h.send({ type: 'setup:alone' })).snapshot.waiting.map((v) => v.key)).toEqual([KEY]);
+      // Sent as GitLab's own header, from the host, with no cookie; and never written to Balto's files.
+      const withToken = h.sent.filter((r) => r.headers['private-token']);
+      expect(withToken.length).toBeGreaterThan(2);
+      for (const request of withToken) {
+        expect(request.url.startsWith(`${BASE}/api/v4/`), request.url).toBe(true);
+        expect(request.credentials).toBe('omit');
+        expect(request.headers['private-token']).toBe(TOKEN);
+      }
+      for (const file of readdirSync(h.dir).filter((f) => f.endsWith('.json'))) expect(readFileSync(join(h.dir, file), 'utf8'), file).not.toContain(TOKEN);
+    });
+
+    it('UC-36 E2: a token GitLab refuses is not kept, and closing the box changes nothing', async () => {
+      const h = signInGitLab();
+      await h.host.start();
+      h.shell.types = 'glpat-wrong';
+      expect((await token(h, 'set')).answer).toMatchObject({ ok: false, error: 'gitlab.company.test did not accept this token. Check that it is active and has the scope api.', snapshot: { setup: 'signin', tokenSet: false } });
+      expect(h.shell.secrets).toBeUndefined();
+      h.shell.types = undefined;
+      expect(await h.ask({ kind: 'token', action: 'set' })).toMatchObject({ kind: 'done', value: null });
+      expect(h.shell.secrets).toBeUndefined();
+    });
+
+    it('rule 20: a token kept for one address is never sent to another, also when the setting names it', async () => {
+      const h = signInGitLab({ setting: () => setting });
+      let setting: string | null = null;
+      await h.host.start();
+      h.shell.types = TOKEN;
+      await token(h, 'set');
+      setting = 'https://elsewhere.test';
+      await h.host.settingChanged();
+      const snapshot = (await h.send({ type: 'snapshot' })).snapshot;
+      expect(snapshot).toMatchObject({ base: 'https://elsewhere.test', tokenSet: false });
+      const there = h.sent.filter((r) => r.url.startsWith('https://elsewhere.test'));
+      expect(there.length).toBeGreaterThan(0);
+      for (const request of there) expect(request.headers['private-token'], request.url).toBeUndefined();
+    });
+
+    it('UC-36 A5: "Remove" deletes the token and Setup asks again; "Forget everything" deletes it too', async () => {
+      const h = signInGitLab();
+      await h.host.start();
+      h.shell.types = TOKEN;
+      await token(h, 'set');
+      await h.send({ type: 'setup:alone' });
+      expect((await token(h, 'remove')).answer).toMatchObject({ snapshot: { setup: 'signin', tokenSet: false } });
+      expect(h.shell.secrets).toBeUndefined();
+      await token(h, 'set');
+      expect(h.shell.secrets).toBeDefined();
+      await h.send({ type: 'forget' });
+      expect(h.shell.secrets).toBeUndefined();
+    });
   });
 
   it('rule 1: the reviewer field is set in GitLab from VS Code, with no page in between', async () => {

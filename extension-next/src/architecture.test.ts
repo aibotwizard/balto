@@ -51,9 +51,17 @@ describe('Extension-next\'s structure (plan, section 1)', () => {
     expect(importers).toEqual(['vscode/extension.ts']);
   });
 
-  it('rule 20 in VS Code: the shell has no token and no header for one', () => {
-    for (const file of files.filter((f) => rel(f).startsWith('vscode/'))) expect(/PRIVATE-TOKEN|settings\.token|Authorization/.test(text(file)), rel(file)).toBe(false);
+  it('rule 20 in VS Code: the token header is put on a request in one place, kept by VS Code alone, and never reaches the view', () => {
+    const vscode = files.filter((f) => rel(f).startsWith('vscode/'));
+    // UC-36 A5: GitLab's PRIVATE-TOKEN header is added by the transport alone, which sends no cookie.
+    expect(vscode.filter((f) => /PRIVATE-TOKEN/.test(text(f))).map(rel)).toEqual(['vscode/http.ts']);
     expect(text(join(src, 'vscode/http.ts'))).toMatch(/credentials: 'omit'/);
+    for (const file of vscode) expect(/settings\.token|Authorization/.test(text(file)), rel(file)).toBe(false);
+    // VS Code's secret storage is reached from extension.ts alone, and read and written by the host alone.
+    expect(files.filter((f) => /\.secrets\b/.test(text(f))).map(rel)).toEqual(['vscode/extension.ts']);
+    expect(files.filter((f) => /\.(secret|keepSecret|askSecret)\(/.test(text(f))).map(rel)).toEqual(['vscode/host.ts']);
+    // The view asks for the box by an action and holds no token: its code reaches no secret and no header.
+    for (const file of files.filter((f) => rel(f).startsWith('vscode/webview/') || rel(f).startsWith('ui/'))) expect(/PRIVATE-TOKEN|\.secrets?\b|[sS]ecret\(/.test(text(file)), rel(file)).toBe(false);
   });
 
   it('UC-36: the VS Code manifest runs Balto in the workspace, asks for no fixed address, and its commands exist', () => {

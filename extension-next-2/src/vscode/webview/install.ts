@@ -57,6 +57,7 @@ const host: ViewHost = {
   // The Claude tab is Chrome's: in VS Code, Claude Code is beside Balto.
   claude: async () => ({ ok: false, error: 'not_connected' }),
   allowAddress: async () => false,
+  gitlabToken: (action) => ask<Answer | null>({ kind: 'token', action }),
 };
 
 setHost(host);

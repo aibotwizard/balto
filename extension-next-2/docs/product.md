@@ -2,18 +2,19 @@
 
 **Status:** built beside the server product, which is unchanged · 1 December 2026 · not yet tried on a real GitLab ([roadmap](roadmap.md))
 
-Balto makes sure every GitLab merge request (MR) always has one named person whose move it is. **Extension-next is Balto as an extension and nothing else:** one for Chrome and one for VS Code, built from one source. There is no Balto server, no web address, no database and no join link. The company's self-hosted GitLab is the only system it talks to.
+Balto makes sure every GitLab merge request (MR) always has one named person whose move it is. **Extension-next is Balto as an extension and nothing else:** one for Chrome and one for VS Code, built from one source. There is no Balto server, no web address, no database and no join link. GitLab is the only system it talks to: GitLab.com, or the company's self-hosted GitLab.
 
 Why Balto exists and who it is for is in the repository's [mission](../../docs/mission.md). This document says what is different here.
 
 ## 1. In one minute
 
-- **Install and go.** No server to run, no team to create, no link, no token. Balto recognises the member by their GitLab sign-in.
+- **Install and go.** No server to run, no team to create, no link. Balto recognises the member by their GitLab sign-in; in VS Code on GitLab.com, by their personal access token.
 - **It works alone.** Without a team it shows and reminds about the member's own MRs.
 - **A team is a GitLab project.** `balto-team` holds the working agreement and each member's hours and time off. Its members are the team; its Maintainers and Owners are the admins.
 - **GitLab's reviewer field is the only record of who reviews.** Balto suggests the next developer; a person sets them with one click.
 - **A decision is a row; everything else is a number.** Home shows the member's next decision, the others by ticket, and what is not their move as counts by stage.
-- **Also in VS Code,** for a workspace or dev container that reaches GitLab without a sign-in: no token, nothing to set up but the team.
+- **Also in VS Code,** for a workspace or dev container that reaches GitLab without a sign-in, with nothing to set up but the team; or, on GitLab.com and a GitLab that asks for a sign-in, with a personal access token that VS Code keeps in its secret storage (UC-36 A5).
+- **GitLab.com or the company's own GitLab.** Balto recognises GitLab by what its pages and API say, never by its address, so GitLab.com is a GitLab like any other. Every list Balto asks for is the member's own, so it reads no more on GitLab.com than on a small installation.
 - **A Claude tab** in Chrome, off until the member turns it on in Settings, sends prompts to the member's own Claude Code in their workspace, through Balto for VS Code.
 - **What is given up:** the phone, reminders while the host is closed, chat messages, and browsers other than Chrome and its relatives.
 

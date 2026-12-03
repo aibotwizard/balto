@@ -35,6 +35,12 @@ export type FakeShell = Shell & {
   copied: string[];
   /** What the member answers to a question. */
   says: boolean;
+  /** What the member types into VS Code's own box (UC-36 A5); undefined closes it. */
+  types: string | undefined;
+  /** What VS Code's secret storage keeps. */
+  secrets: string | undefined;
+  /** The prompts of VS Code's own box. */
+  asked: string[];
 };
 
 export function fakeShell(): FakeShell {
@@ -48,6 +54,9 @@ export function fakeShell(): FakeShell {
     posted: [],
     copied: [],
     says: true,
+    types: undefined,
+    secrets: undefined,
+    asked: [],
     toast: (urgent, text, buttons) => new Promise((press) => void shell.toasts.push({ urgent, text, buttons, press })),
     status: (item) => void (shell.statusNow = item),
     branchStatus: (item) => void (shell.branchNow = item),
@@ -57,6 +66,9 @@ export function fakeShell(): FakeShell {
     post: (message) => void shell.posted.push(message),
     copy: async (text) => void shell.copied.push(text),
     confirm: async () => shell.says,
+    askSecret: async (prompt) => (shell.asked.push(prompt), shell.types),
+    secret: async () => shell.secrets,
+    keepSecret: async (value) => void (shell.secrets = value),
   };
   return shell;
 }

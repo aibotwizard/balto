@@ -121,6 +121,10 @@ button.row:hover { background: color-mix(in srgb, var(--color-text) 3.5%, transp
 .head .name { font-weight: 650; letter-spacing: -.01em; }
 .head .team { color: var(--color-text-muted); font-weight: 600; }
 .head .grow { flex: 1; }
+/* X2: the side panel's actions, at the top of Settings; Chrome's own bar names Balto above the panel */
+.actionbar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
+.actionbar h3 { flex: 1; font: 600 .75rem/1rem var(--font); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.actionbar .icons { display: flex; gap: 2px; }
 .toast { position: sticky; bottom: var(--space-3); margin: var(--space-3) auto 0; width: fit-content; max-width: calc(100% - 24px); padding: 8px 14px; border-radius: var(--radius-full); background: var(--color-text); color: var(--color-bg); font: 600 .8125rem/1.125rem var(--font); box-shadow: var(--shadow-2); text-align: center; }
 .banner { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-fill); font-size: .8125rem; }
 .banner.going { background: var(--color-ok-bg); color: var(--color-ok-text); }
@@ -324,6 +328,8 @@ kbd { padding: 1px 6px; border: 1px solid var(--color-border); border-radius: 6p
 .inbox .row > .av { display: none; }
 .inboxhead { display: flex; align-items: center; gap: var(--space-3); }
 .toggle[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-primary-soft-text); }
+.inboxhead .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.toggle .tag { padding: 0 6px; }
 .earlier { margin-top: 2px; }
 .earlier .link { display: inline-flex; align-items: center; gap: 3px; text-decoration: none; }
 .evlist { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -411,8 +417,8 @@ kbd { padding: 1px 6px; border: 1px solid var(--color-border); border-radius: 6p
 .sp-nav button span { font-size: .6875rem; line-height: 1rem; }
 .fv-side a.nav-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius-control); font-weight: 600; color: var(--color-text-muted); text-decoration: none; margin-top: var(--space-2); }
 .fv-side a.nav-item:hover { color: var(--color-text); }
-.popup .head a.icon, .sidepanel .head a.icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; }
-.popup .head a.icon:hover, .sidepanel .head a.icon:hover { background: var(--color-fill); color: var(--color-text); }
+.popup .head a.icon, .actionbar a.icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; }
+.popup .head a.icon:hover, .actionbar a.icon:hover { background: var(--color-fill); color: var(--color-text); }
 
 /* Expanded, the full view: the pills, the next action and the row's buttons share a line */
 @media (min-width: 721px) {
@@ -430,31 +436,62 @@ kbd { padding: 1px 6px; border: 1px solid var(--color-border); border-radius: 6p
 .toggle { white-space: nowrap; }
 .tcard .rowfoot .link { white-space: nowrap; }
 
-/* The Claude tab (UC-37): prompts for Claude Code in the workspace, and its answers */
-.claude-head { display: flex; flex-direction: column; gap: var(--space-1); }
-.claude-tools { gap: var(--space-3); flex-wrap: wrap; }
-.claude-tools .link:disabled { opacity: .5; cursor: default; text-decoration: none; }
-/* the conversations (UC-37 A8): one above the other, the one that is shown marked, a wheel and "Working" where Claude works */
-.cl-sessions { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-1); padding: 3px; border-radius: var(--radius-control); background: var(--color-fill); }
-.cl-session { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
-.cl-session.on { background: var(--color-surface); box-shadow: var(--shadow-1); }
-.cl-tab { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); padding: 5px 8px; border: 0; border-radius: 8px; background: none; color: var(--color-text-muted); font: 600 .8125rem/1.25rem var(--font); text-align: left; cursor: pointer; }
-.cl-tab[aria-selected="true"] { color: var(--color-text); }
-.cl-tab:hover { color: var(--color-text); }
-.cl-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cl-mark { flex: none; }
-.cl-mark .ic-wheel { animation: balto-spin 1.1s linear infinite; }
-.cl-session .cl-close { width: 26px; height: 26px; }
-@media (prefers-reduced-motion: reduce) { .cl-mark .ic-wheel { animation: none; } }
-.claude-log { display: flex; flex-direction: column; gap: var(--space-3); min-height: 120px; }
-.cl-prompt { align-self: flex-end; max-width: 92%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); background: var(--color-fill); }
-.cl-prompt b { display: block; font: 650 .6875rem/1rem var(--font); color: var(--color-text-muted); }
+/* The Claude tab (UC-37), drawn as Claude Code draws its own panel: the conversation, then one box
+   with the prompt and a bar under it. Claude's coral marks the box in focus, Send, and "working". */
+.claude { --cc-accent: #D97757; --cc-accent-hover: #C6613F; --cc-on-accent: #FFFFFF; }
+.claude.connected { gap: var(--space-3); min-height: 100%; }
+/* the box sits at the foot of the view, as Claude Code's does; the conversation takes the room above it */
+.sp-scroll:has(> .claude.connected) { display: flex; flex-direction: column; }
+.sp-scroll > .claude.connected { flex: 1; }
+.claude.connected .claude-log { flex: 1; }
+.claude-log { display: flex; flex-direction: column; gap: 10px; min-height: 120px; font-size: .8125rem; line-height: 1.25rem; }
+.cl-prompt { padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-fill); }
 .cl-prompt p, .cl-text p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cl-text { display: flex; flex-direction: column; gap: var(--space-2); }
-.cl-text pre { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-fill); font: .75rem/1.125rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-x: auto; white-space: pre; }
-.cl-tool { padding-left: var(--space-3); border-left: 2px solid var(--color-border); overflow-wrap: anywhere; }
+.cl-text pre { margin: 0; padding: var(--space-2) var(--space-3); border-radius: 6px; background: var(--color-surface-sunken); border: 1px solid var(--color-border); font: .75rem/1.125rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-x: auto; white-space: pre; }
+/* a tool, as Claude Code shows it: a dot, its name, and what it was used on in monospace */
+.cl-tool { display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--color-text-muted); font-size: .75rem; }
+.cl-tool::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--color-ok-text); transform: translateY(-1px); }
+.cl-tool b { flex: none; color: var(--color-text); font-weight: 600; }
+.cl-tool code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: .6875rem/1rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .cl-denied { padding-left: var(--space-3); border-left: 2px solid var(--color-late-fill); overflow-wrap: anywhere; }
-.cl-working { color: var(--color-primary); font-weight: 600; }
-.claude-composer { display: flex; flex-direction: column; gap: var(--space-2); position: sticky; bottom: 0; padding: var(--space-2) 0; background: var(--color-bg); }
-.claude-prompt { width: 100%; resize: vertical; min-height: 4.5rem; font: inherit; }
+.cl-empty { padding: var(--space-6) var(--space-3); text-align: center; font-size: .8125rem; }
+.cl-working { color: var(--cc-accent); font-size: .8125rem; font-weight: 500; }
+.cl-star { display: inline-block; animation: cc-pulse 1.6s ease-in-out infinite; }
+@keyframes cc-pulse { 50% { opacity: .35; transform: rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) { .cl-star, .cc-switch.working .ic-wheel { animation: none; } }
+
+/* the box: the prompt above, the bar below, one border round both */
+.cc-composer { position: sticky; bottom: 0; display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); box-shadow: var(--shadow-1), 0 0 0 4px var(--color-bg); }
+.cc-composer:focus-within { border-color: var(--cc-accent); }
+.cc-notice { margin: 4px 4px 0; padding: 5px 8px; border-radius: 5px; background: var(--color-primary-soft); color: var(--color-primary-soft-text); font-size: .75rem; line-height: 1.125rem; }
+.cc-notice b { font-weight: 650; }
+.cc-input { display: block; width: 100%; min-height: 44px; max-height: 40vh; padding: 10px 12px 4px; border: 0; border-radius: 8px 8px 0 0; background: none; color: var(--color-text); font: .8125rem/1.25rem var(--font); resize: none; field-sizing: content; }
+.cc-input:focus { outline: none; }
+.cc-input::placeholder { color: var(--color-text-muted); opacity: .8; }
+.cc-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; padding: 6px 6px 6px 8px; }
+.cc-bar-start, .cc-bar-end { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cc-bar-start { flex: 1; }
+.cc-bar-end { flex: none; }
+/* the switcher: a pill as Claude Code's model pill, with the real select laid over it */
+.cc-chip { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 24px; min-width: 0; padding: 0 8px; border-radius: 6px; background: var(--color-fill); color: var(--color-text); font: 500 .75rem/1 var(--font); }
+.cc-chip:hover { background: var(--color-fill-hover); }
+.cc-chip:focus-within { box-shadow: 0 0 0 2px var(--cc-accent); }
+.cc-chip .ic { flex: none; color: var(--color-text-muted); }
+.cc-switch { flex: 0 1 auto; max-width: 55%; }
+.cc-switch.working .ic-wheel { color: var(--cc-accent); animation: balto-spin 1.1s linear infinite; }
+.cc-switch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-switch select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: .8125rem; }
+/* the project: muted, as Claude Code's "60m" beside the pill */
+.cc-project { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--color-text-muted); font: 500 .75rem/1 var(--font); white-space: nowrap; }
+.cc-project .ic { flex: none; }
+.cc-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cc-branch { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+.cc-icon { width: 28px; height: 28px; border-radius: 6px; }
+.cc-menu-at { position: relative; }
+.cc-menu-at .menu { right: 0; bottom: calc(100% + 6px); min-width: 188px; max-width: none; margin: 0; }
+.cc-send { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: var(--cc-accent); color: var(--cc-on-accent); cursor: pointer; }
+.cc-send:hover { background: var(--cc-accent-hover); }
+.cc-send:disabled { opacity: .5; cursor: default; }
+.cc-send.stop .ic { fill: currentColor; }
 .claude .steps { margin: var(--space-2) 0 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--space-1); }

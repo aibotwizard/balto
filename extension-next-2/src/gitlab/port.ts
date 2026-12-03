@@ -23,6 +23,12 @@ export type GitLabUser = { id: number; username: string; name: string; avatarUrl
 /** An open MR as GitLab's lists show it: enough to decide whether to read it again. */
 export type MrRef = { projectPath: string; iid: number; updatedAt: string };
 
+/**
+ * UC-24 A9: a thread of an MR that GitLab lets be resolved: its id, who started it, and whether it is
+ * resolved. Never its text, nor the line it is on (rule 2).
+ */
+export type CommentThread = { id: string; startedBy: string; resolved: boolean };
+
 /** A project tagged with the topic `balto-team` that the member belongs to (UC-28 step 4). */
 export type SpaceRef = { id: number; path: string; name: string; defaultBranch: string };
 
@@ -59,6 +65,8 @@ export interface GitLabPort {
   /** Open MRs of one project. */
   projectMergeRequests(projectPath: string): Promise<Result<MrRef[]>>;
   mergeRequest(projectPath: string, iid: number): Promise<Result<MrObservation>>;
+  /** UC-24 A9: the threads of an MR that can be resolved and that a person started, oldest first. */
+  discussions(projectPath: string, iid: number): Promise<Result<CommentThread[]>>;
   /** Whether the project is archived in GitLab, from the project's own record. Its MRs can be neither merged nor closed. */
   projectArchived(projectPath: string): Promise<Result<boolean>>;
   userId(username: string): Promise<Result<number>>;

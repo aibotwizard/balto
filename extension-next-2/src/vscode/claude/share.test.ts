@@ -45,7 +45,7 @@ describe('Sharing Claude Code with Chrome from VS Code (UC-37 step 1, A6)', () =
     expect(code).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${shell.forwarded[0]}#`));
     expect(shell.said.pop()).toMatch(/^The connection code is copied/);
     expect(shell.sharingNow?.tooltip).toMatch(/127\.0\.0\.1/);
-    expect(await clientOf(code).hello()).toEqual({ ok: true, value: { bridge: 'balto-claude', version: 2, workspace: basename(folder), sessions: [] } });
+    expect(await clientOf(code).hello()).toEqual({ ok: true, value: { bridge: 'balto-claude', version: 3, workspace: basename(folder), project: null, sessions: [], open: [] } });
   });
 
   it('UC-37 step 1: the code names the address on the member\'s computer, which VS Code may give another port', async () => {

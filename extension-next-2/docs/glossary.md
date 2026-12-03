@@ -15,7 +15,7 @@ Where a word is also in the server product's [core concepts](../../docs/use-case
 | **Member file** | `members/<username>.json`: one member's hours, time off, availability, commitments and "wrong person" entries. Written only by that member's own Balto |
 | **Alone** | Using Balto with no team space: "Only my merge requests" |
 | **Project** | A GitLab project. A **tracked project** is one the team listed in `team.json` |
-| **GitLab address** | Where the company's GitLab is installed: scheme, host, optional port and sub-path, no trailing slash. In code: `base` |
+| **GitLab address** | Where the team's GitLab is: GitLab.com or the company's own installation: scheme, host, optional port and sub-path, no trailing slash. In code: `base` |
 | **Host** | Where Balto runs: the Chrome extension or the VS Code extension. In code: `Snapshot.host` |
 | **Surface** | One place a member sees Balto: the toolbar icon, the popup, the side panel, the pill, a notification, the full view; in VS Code the status bar items, the quick pick, the view |
 
@@ -81,6 +81,8 @@ Where a word is also in the server product's [core concepts](../../docs/use-case
 | **Moment** | A point at which a member is to be told something: a review requested, the target missed, and so on. In code: a reminder `step` |
 | **Reminder** | A moment shown to the member as a notification |
 | **Inbox** | What was shown in the last 14 days, one entry per MR, with how each stands now |
+| **Open comment** | A thread on an open MR the member wrote, that GitLab lets be resolved, that someone else started, and that is not resolved. Balto counts them and keeps their ids, never their text (UC-09 A6). In code: a `KnownThread` that is not resolved |
+| **Comments** | The Inbox's filter that shows the entries about open comments, and nothing else. They are not in the Inbox by default |
 | **Digest** | One notification a day that counts the reviews waiting on the member |
 | **Daily cap** | The most reminders that are not urgent a member is shown in a day |
 | **Saved for your team** | Written to the team space |

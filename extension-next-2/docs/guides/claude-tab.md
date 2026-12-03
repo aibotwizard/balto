@@ -22,11 +22,11 @@ The next prompt continues the same conversation. You can close the side panel wh
 
 ### Several conversations
 
-**New conversation** adds one and shows it; the ones before it are kept, and Claude can work in several at the same time. The tab lists them above the one that is shown, each by the first line of its first prompt. **Where Claude is working now, the list says "Working"**, with a turning wheel, also for a conversation you are not looking at; those come first, then the most recently active. Click a conversation, or use the arrow keys, to show it. The close button on a line closes that conversation (Delete on the keyboard); if Claude is working in it, Balto asks first and stops the turn.
+**New conversation**, in the menu **…** at the end of the bar under the prompt, adds one and shows it; the ones before it are kept, and Claude can work in several at the same time. **The switcher**, the pill at the start of the bar, lists them, each by the first line of its first prompt; **where Claude is working now, it says "working"**, also for a conversation you are not looking at; those come first, then the most recently active. Choose one to show it. **Close conversation** in the menu closes the one that is shown; if Claude is working in it, Balto asks first and stops the turn. Beside the switcher, the bar names the project: the git repository and its branch.
 
 - At most eight conversations. Close one to start a ninth.
 - Each conversation is its own Claude Code session and, while Claude works in it, its own Claude Code process, on your account.
-- Only conversations started from this tab are listed. A Claude Code session you started in a terminal or in the Claude Code extension is not.
+- **Sessions you started elsewhere are listed too**, under their repository and branch: every Claude Code session open in a terminal or in the Claude Code extension on the machine where the workspace runs. Choose one to read what was said in it. What you send continues it **here, as a copy**: Claude Code copies the session into a new conversation of this tab, in that session's folder, and the session in the terminal or in VS Code is left as it is. Balto only reads Claude Code's files to list and show them.
 - Both sides must be up to date: an older Balto in VS Code is refused with "Balto in VS Code is older than this Balto and has to be updated." Build and install it again ([Install Balto in VS Code](install-vscode.md#6-update)), and reload Balto in Chrome.
 
 ## 3. Stop
@@ -34,7 +34,7 @@ The next prompt continues the same conversation. You can close the side panel wh
 | To | Do |
 |---|---|
 | End the turn that is running | **Stop** in the tab, for the conversation that is shown. The conversation can go on. |
-| Forget one conversation | The close button on its line. Claude Code keeps its own record. |
+| Forget one conversation | **Close conversation** in the menu **…**. Claude Code keeps its own record. |
 | See the conversation in VS Code | **Open in VS Code**: the one that is shown is opened in the Claude Code extension of that window. |
 | Forget the address and the code in the browser | **Disconnect** in the tab. Turning **Show the Claude tab** off in Settings does the same, and removes the tab. |
 | Close the port and forget the code in VS Code | Click **Claude for Chrome** in VS Code's status bar, or run **Balto: Stop Sharing Claude Code with Chrome**. Claude stops working in every conversation. "Forget everything in this VS Code" does the same. |
@@ -75,4 +75,4 @@ Tried on 1 December 2026, on a Mac, with VS Code 1.148 and Claude Code 2.1.330: 
 
 Several conversations at once were tried with a stand-in for Claude Code, in the tests. **Two real Claude Code processes working in one folder at the same time were not tried:** they can edit the same files.
 
-Not built: answering Claude's permission questions from Chrome; sending merge request data with a prompt; rendering Markdown (fenced code is shown as code, the rest is text); listing Claude Code sessions that were not started from this tab; remembering which conversation was shown when the panel closes; more than one VS Code window sharing at a time; the conversations after VS Code's window is loaded again (Claude Code still has each session: `claude --resume` in the terminal finds it).
+Not built: answering Claude's permission questions from Chrome; sending merge request data with a prompt; rendering Markdown (fenced code is shown as code, the rest is text); sending a prompt into a session open elsewhere itself (it goes to a copy); remembering which conversation was shown when the panel closes; more than one VS Code window sharing at a time; the conversations after VS Code's window is loaded again (Claude Code still has each session: `claude --resume` in the terminal finds it).

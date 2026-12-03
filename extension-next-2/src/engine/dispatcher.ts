@@ -8,6 +8,7 @@ import { BALTO_ZONE, createWorkingClock, type Instant } from '../core/clock';
 import { localDateOf, localToUtcMs, parseLocalTime } from '../core/clock/zone';
 import { dayAndTime, duration, firstName, timeOfDay } from '../words';
 import type { NotificationOptions } from './chrome';
+import { commentEvent, newComments, openComments } from './comments';
 import { hoursOfFile } from './evaluate';
 import { boardOf, myFileOf, valuesOf } from './board';
 import { DEFAULT_PREFS, type Board, type Host, type InboxEntry, type Log, type MrView, type NotificationPrefs, type Planned, type Stored } from './model';
@@ -129,6 +130,38 @@ function inboxed(log: Log, note: Note, now: Instant): Log {
   const entry: InboxEntry = { id: `${note.id}|${now}`, at: now, mr: note.mr, title: note.title, message: note.context, read: false, kind: note.kind, event: note.event, ...(note.mrTitle !== undefined ? { mrTitle: note.mrTitle } : {}) };
   const since = new Date(Date.parse(now) - INBOX_DAYS * 24 * 3600 * 1000).toISOString();
   return { ...log, inbox: [entry, ...log.inbox].filter((e) => e.at >= since).slice(0, 200) };
+}
+
+/** The kind of an Inbox entry about comments (UC-09 A6). It is never a notification on the desktop. */
+export const COMMENTS = 'comments';
+
+/**
+ * UC-09 A6: an Inbox entry for each of the member's MRs that has open comments the Inbox has not told
+ * yet, saying how many are new. Never on the desktop, and never counted against the daily cap. When
+ * every comment of an MR is resolved, or the MR leaves the member's lists, its comment entries are read.
+ */
+function commentsInboxed(stored: Stored, board: Board, log: Log, now: Instant): Log {
+  const open = openComments(board, stored.cache.threads);
+  let next: Log = { ...log, comments: { ...log.comments } };
+  for (const [key, fresh] of Object.entries(newComments(open, log.comments))) {
+    const view = findView(board, key);
+    if (!view) continue;
+    const event = commentEvent(fresh.length);
+    next = inboxed(next, { id: `${NOTE_PREFIX}${COMMENTS}|${key}`, mr: key, kind: COMMENTS, event, mrTitle: view.title, title: `${event}: ${view.title}`, context: meta(view), buttons: [], urgent: false }, now);
+  }
+  const quiet = new Set<string>();
+  for (const [key, ids] of Object.entries(open)) {
+    next.comments[key] = ids;
+    if (ids.length === 0) quiet.add(key);
+  }
+  // An MR no longer open is forgotten. One that is dismissed, or whose threads were not read yet, keeps what was told.
+  for (const key of Object.keys(next.comments)) {
+    if (stored.cache.mine.includes(key)) continue;
+    delete next.comments[key];
+    quiet.add(key);
+  }
+  if (quiet.size > 0) next = { ...next, inbox: next.inbox.map((e) => (e.kind === COMMENTS && e.mr && quiet.has(e.mr) && !e.read ? { ...e, read: true } : e)) };
+  return next;
 }
 
 /**
@@ -300,6 +333,9 @@ export async function dispatch(deps: Deps): Promise<void> {
     log = shownOrFailed(inboxed(log, note, now), failure, now);
     if (!p.urgent && !failure) count += 1;
   }
+
+  // UC-09 A6: comments on the member's MRs go to the Inbox only, at once: no desktop, no working hours, no cap.
+  log = commentsInboxed(stored, board, log, now);
 
   // E2.4: the digest, once a day at the set time, only when something waits.
   // Only about reviews that were already waiting at the digest's moment: one asked for later was told on its own.

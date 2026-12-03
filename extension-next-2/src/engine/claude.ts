@@ -4,7 +4,7 @@
 // it, and nothing of a conversation is kept in this browser: not its events, not the list of the
 // conversations, not which one is shown.
 import { createClient, type Client, type ClientError } from '../claude/client';
-import { codeOf, parseCode, type SessionInfo } from '../claude/protocol';
+import { codeOf, parseCode, type OpenSession, type Project, type SessionInfo } from '../claude/protocol';
 import type { ChromeApi } from './chrome';
 
 /**
@@ -18,8 +18,12 @@ export type ClaudeMessage =
   | { type: 'claude:connect'; code: string }
   /** Answer: Link. */
   | { type: 'claude:disconnect' }
-  /** UC-37 A8. Answer: `{ sessions }`, where Claude is working first. */
+  /** UC-37 A8. Answer: `{ sessions, open }`, where Claude is working first. */
   | { type: 'claude:sessions' }
+  /** UC-37 A11: what a session open elsewhere said lately. Answer: Transcript. */
+  | { type: 'claude:transcript'; session: string }
+  /** UC-37 A11: the prompt continues the session open elsewhere `from`, as a copy in a conversation of its own. Answer: Prompted. */
+  | { type: 'claude:copy'; from: string; text: string }
   /** Answer: Events, the list among them. */
   | { type: 'claude:events'; session: string; from: number; wait: boolean }
   /** `session: null`: there is no conversation yet, and this prompt starts one. Answer: Prompted. */
@@ -41,7 +45,7 @@ export type Prompted = { session: string; next: number; sessions: SessionInfo[] 
 /** The connection as the tab shows it. `lost`: there is one, and VS Code does not answer, refuses the code, or runs a Balto that has to be updated. */
 export type Link =
   | { state: 'none' }
-  | { state: 'connected'; address: string; workspace: string; sessions: SessionInfo[] }
+  | { state: 'connected'; address: string; workspace: string; project: Project | null; sessions: SessionInfo[]; open: OpenSession[] }
   | { state: 'lost'; reason: ClientError; address: string; workspace: string };
 
 /** `off`: the member has not turned the Claude tab on in Settings (UC-37 A10). */
@@ -91,7 +95,7 @@ export async function handleClaude(deps: ClaudeDeps, message: ClaudeMessage): Pr
     const hello = await createClient({ base: parsed.base, secret: parsed.secret, fetch: deps.fetch }).hello();
     if (!hello.ok) return hello;
     await chrome.storage.local.set({ claude: { base: parsed.base, secret: parsed.secret, workspace: hello.value.workspace } satisfies Kept });
-    return { ok: true, data: { state: 'connected', address: addressOf(parsed.base), workspace: hello.value.workspace, sessions: hello.value.sessions } satisfies Link };
+    return { ok: true, data: { state: 'connected', address: addressOf(parsed.base), workspace: hello.value.workspace, project: hello.value.project, sessions: hello.value.sessions, open: hello.value.open } satisfies Link };
   }
   if (message.type === 'claude:disconnect') {
     await forgetClaude(chrome);
@@ -103,12 +107,20 @@ export async function handleClaude(deps: ClaudeDeps, message: ClaudeMessage): Pr
     const hello = await createClient({ ...link, fetch: deps.fetch }).hello();
     const address = addressOf(link.base);
     if (!hello.ok) return { ok: true, data: { state: 'lost', reason: hello.error, address, workspace: link.workspace } satisfies Link };
-    return { ok: true, data: { state: 'connected', address, workspace: hello.value.workspace, sessions: hello.value.sessions } satisfies Link };
+    return { ok: true, data: { state: 'connected', address, workspace: hello.value.workspace, project: hello.value.project, sessions: hello.value.sessions, open: hello.value.open } satisfies Link };
   }
   if (!link) return { ok: false, error: 'not_connected' };
   const client: Client = createClient({ ...link, fetch: deps.fetch });
   if (message.type === 'claude:sessions') return answer(await client.sessions());
   if (message.type === 'claude:new') return answer<Added>(await client.fresh());
+  if (message.type === 'claude:copy') {
+    // UC-37 A11: a copy of the session is added, and takes the prompt. The session itself is left as it is.
+    if (typeof message.from !== 'string' || !message.from) return { ok: false, error: 'no_conversation' };
+    const added = await client.copy(message.from);
+    if (!added.ok) return added;
+    const taken = await client.prompt(added.value.session, String(message.text));
+    return taken.ok ? { ok: true, data: { session: added.value.session, ...taken.value } satisfies Prompted } : taken;
+  }
   if (message.type === 'claude:prompt' && message.session === null) {
     // No conversation yet: the prompt starts one (UC-37 step 3).
     const added = await client.fresh();
@@ -126,6 +138,8 @@ export async function handleClaude(deps: ClaudeDeps, message: ClaudeMessage): Pr
       const taken = await client.prompt(session, String(message.text));
       return taken.ok ? { ok: true, data: { session, ...taken.value } satisfies Prompted } : taken;
     }
+    case 'claude:transcript':
+      return answer(await client.transcript(session));
     case 'claude:stop':
       return answer(await client.stop(session));
     case 'claude:open':

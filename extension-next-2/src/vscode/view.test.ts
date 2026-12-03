@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The shared screens when their host is VS Code (vscode.md, sections 3 and 4): Setup is in the
-// view, Settings has no token, no theme and no popup, and no word names Chrome or a browser.
+// view, Settings has no token field, no theme and no popup, and no word names Chrome or a browser.
+// A token is typed into VS Code's own box, never into the view (UC-36 A5).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { scenario, BASE } from '../../test/scenario';
 import { vscodeHarness } from '../../test/vscode_harness';
@@ -67,10 +68,20 @@ describe('UC-36: Setup in the view', () => {
     const { snapshot } = await h.send({ type: 'setup:use', base: BASE });
     const { text, button, a } = render(snapshot);
     expect(text()).toContain('GitLab did not say who you are.');
-    expect(text()).toContain('it keeps no token');
     expect(text()).not.toContain('!131');
     button('Try again')?.click();
     expect(a.act).toHaveBeenCalledWith({ type: 'setup:signin' }, 'Asked GitLab again');
+  });
+
+  it('UC-36 A5: GitLab.com, or a GitLab that asks for a sign-in: the view offers an access token, typed in VS Code\'s own box and not in the view', async () => {
+    const h = await teo({});
+    h.s.model.signedInAs = null;
+    const { snapshot } = await h.send({ type: 'setup:use', base: BASE });
+    const { root, text, button, a } = render(snapshot);
+    expect(text()).toContain('GitLab.com, and a GitLab that asks for a sign-in, need a personal access token with the scope api');
+    expect(root.querySelector('input[type="password"], input[name="token"]')).toBeNull();
+    button('Use an access token…')?.click();
+    expect(a.gitlabToken).toHaveBeenCalledWith('set', 'The token is kept in VS Code');
   });
 });
 
@@ -86,17 +97,34 @@ describe('The same screens in VS Code (vscode.md, section 3)', () => {
     expect(root.querySelector('nav[aria-label="Balto"]')?.textContent).toBe('HomeOverviewInboxDaysMore');
   });
 
-  it('Settings: no token, no theme, no popup; the words are VS Code\'s', async () => {
+  it('Settings: no token field, no theme, no popup; the words are VS Code\'s', async () => {
     const snapshot = await ready();
     const { root, text, button, a } = render(snapshot, uiOf({ route: 'settings' }));
     const headings = Array.from(root.querySelectorAll('h3')).map((h3) => h3.textContent);
-    expect(headings).toEqual(['GitLab', 'Team space', 'Jira', 'Notifications in VS Code', 'Way of working', 'Data in this VS Code']);
+    // X2: the actions of the view are at the top, as in Chrome's side panel; VS Code's title bar has them too.
+    expect(headings).toEqual(['Actions', 'GitLab', 'Team space', 'Jira', 'Notifications in VS Code', 'Way of working', 'Data in this VS Code']);
+    expect(root.querySelector('.sidepanel > .head')).toBeNull();
     expect(text()).toContain('No sign-in needed');
     expect(text()).toContain('keeps no token and no password');
     expect(text()).toContain('Reminders reach you now');
     expect(root.querySelector('input[name="token"], input[name="theme"], input[name="iconOpens"], input[name="pref-sound"], input[name="pref-keep"]')).toBeNull();
     button('Forget everything in this VS Code')?.click();
     expect(a.forget).toHaveBeenCalledWith('Forget everything Balto keeps in this VS Code?', 'Balto forgot everything in this VS Code');
+    // UC-36 A5: a token can be given here too, in VS Code's own box.
+    button('Use an access token…')?.click();
+    expect(a.gitlabToken).toHaveBeenCalledWith('set', 'The token is kept in VS Code');
+  });
+
+  it('UC-36 A5: Settings with a token says where it is kept and offers to replace or remove it', async () => {
+    const snapshot = { ...(await ready()), tokenSet: true };
+    const { text, button, a } = render(snapshot, uiOf({ route: 'settings' }));
+    expect(text()).toContain('Access token');
+    expect(text()).toContain('with your access token, kept in VS Code\'s secret storage and sent only to gitlab.company.test');
+    expect(text()).not.toContain('No sign-in needed');
+    button('Remove the token')?.click();
+    expect(a.gitlabToken).toHaveBeenCalledWith('remove', 'The token is removed');
+    button('Use another token…')?.click();
+    expect(a.gitlabToken).toHaveBeenCalledWith('set', 'The token is kept in VS Code');
   });
 
   it('no screen names Chrome or a browser', async () => {

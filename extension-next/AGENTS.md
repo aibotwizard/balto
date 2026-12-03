@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `extension-next/`. People are welco
 
 ## What this package is
 
-Balto as an extension and nothing else: **one Chrome extension and one VS Code extension, built from one source, with the company's self-hosted GitLab as the only backend.** There is no Balto server here, no database and no account. Each host reads GitLab as its own member, derives whose move it is on every merge request (MR), and reminds that member.
+Balto as an extension and nothing else: **one Chrome extension and one VS Code extension, built from one source, with GitLab as the only backend: GitLab.com or the company's self-hosted GitLab.** There is no Balto server here, no database and no account. Each host reads GitLab as its own member, derives whose move it is on every merge request (MR), and reminds that member.
 
 - **It changes GitLab in two ways only, each after a click:** the reviewer field of an MR, and Balto's own files in the team space.
 - **The team's shared data is two kinds of file in one GitLab project,** the team space: `team.json` and `members/<username>.json`.
@@ -42,7 +42,7 @@ The full list, with the test that holds each, is [docs/rules.md](docs/rules.md).
 7. **Nothing changes in GitLab without a click.** No alarm, timer or background read may reach a writer.
 8. **Keep GitLab knowledge in `src/gitlab/`,** and never guess: a missing field is "reader out of date".
 9. **Never hard-code a GitLab or Jira address,** and never add a host to either manifest.
-10. **Never let a token reach a page or a log.** In VS Code there is no token: add no code that could send one.
+10. **Never let a token reach a page or a log.** In VS Code a token is typed only into VS Code's own box, kept only in VS Code's secret storage, put on a request only by `src/vscode/http.ts`, and sent only to the origin it was given for (UC-36 A5).
 11. **Never add a place a request can leave from, a listener, a process or a dependency** without a person's approval. `src/architecture.test.ts` lists every one on purpose.
 12. **Never assign a review to someone who is off,** and keep the reviewer pick deterministic.
 13. **Keep the service worker without memory:** every handler starts from storage.

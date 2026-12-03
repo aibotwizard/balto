@@ -3,7 +3,7 @@
 import type { MrObservation } from '../core/timeline';
 import { isFailure, type ReaderFailure } from './gitlab_reader';
 import { allowedRead, allowedWrite } from './guard';
-import { encodeProject, type GitLabHttp, type GitLabPort, type GitLabUser, type HttpAnswer, type MrRef, type ProjectMember, type Result, type SpaceRef, type WriteFailure } from './port';
+import { encodeProject, type CommentThread, type GitLabHttp, type GitLabPort, type GitLabUser, type HttpAnswer, type MrRef, type ProjectMember, type Result, type SpaceRef, type WriteFailure } from './port';
 import { createRestReader } from './rest_reader';
 
 export const SPACE_TOPIC = 'balto-team';
@@ -67,6 +67,34 @@ const spaceOf = (raw: unknown): SpaceRef | null => {
   if (id === null || path === null || name === null) return null;
   return { id, path, name, defaultBranch: str(raw.default_branch) ?? 'main' };
 };
+
+/**
+ * UC-24 A9: from GitLab's discussions of an MR, the threads that can be resolved and that a person
+ * started: the id, who started it, whether every note that can be resolved is. A system note and a
+ * plain comment cannot be resolved and are left out. The text of a note is never read (rule 2).
+ */
+function threadsOf(list: unknown[]): CommentThread[] {
+  return list.flatMap((raw): CommentThread[] => {
+    const id = isObject(raw) ? str(raw.id) : null;
+    const notes = isObject(raw) && Array.isArray(raw.notes) ? raw.notes : null;
+    if (id === null || notes === null || notes.length === 0) throw outOfDate('a discussion\'s id or its notes');
+    const first: unknown = notes[0];
+    if (!isObject(first) || typeof first.system !== 'boolean') throw outOfDate('whether a note is the system\'s');
+    if (first.system) return [];
+    const resolvable = notes.filter((note) => {
+      if (!isObject(note) || typeof note.resolvable !== 'boolean') throw outOfDate('whether a note can be resolved');
+      return note.resolvable;
+    }) as Json[];
+    if (resolvable.length === 0) return [];
+    const startedBy = isObject(first.author) ? str(first.author.username) : null;
+    if (startedBy === null) throw outOfDate('who started a thread');
+    const states = resolvable.map((note) => {
+      if (typeof note.resolved !== 'boolean') throw outOfDate('whether a thread is resolved');
+      return note.resolved;
+    });
+    return [{ id, startedBy, resolved: states.every(Boolean) }];
+  });
+}
 
 export function createGitLab(options: { base: string; http: GitLabHttp; jiraBase?: string | null }): GitLabPort {
   const { base, http } = options;
@@ -182,6 +210,8 @@ export function createGitLab(options: { base: string; http: GitLabHttp; jiraBase
     async mergeRequest(projectPath, iid): Promise<Result<MrObservation>> {
       return reader.readMergeRequest(projectPath, iid, 'background');
     },
+
+    discussions: (projectPath, iid) => attempt(async () => threadsOf(await getAll(`/api/v4/projects/${encodeProject(projectPath)}/merge_requests/${iid}/discussions`))),
 
     projectArchived: (projectPath) =>
       attempt(async () => {

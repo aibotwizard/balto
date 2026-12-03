@@ -52,6 +52,17 @@ describe('T0.22 AC1: detectInstallation', () => {
     expect(detectInstallation(page('gitlab-latest/mr-page.html'), new URL('https://code.internal/gitlab-org/gitlab-runner/-/merge_requests/7900'))?.base).toBe('https://code.internal');
   });
 
+  it('UC-01 E1: GitLab.com is a GitLab like any other: its own page states it, and the address is its own', () => {
+    // The fixtures were recorded from gitlab.com (test/fixtures/gitlab-latest/README.md).
+    expect(detectInstallation(page('gitlab-latest/mr-page.html'), new URL('https://gitlab.com/gitlab-org/gitlab-runner/-/merge_requests/7900'))).toEqual({
+      kind: 'gitlab',
+      base: 'https://gitlab.com',
+      version: null,
+      projectPath: 'gitlab-org/gitlab-runner',
+      pageType: 'projects:merge_requests:show',
+    });
+  });
+
   it('UC-01 E2: a browser page is not read', () => {
     expect(detectInstallation(page('gitlab-latest/mr-page.html'), new URL('chrome://extensions/'))).toBeNull();
   });

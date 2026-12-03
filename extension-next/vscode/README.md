@@ -2,7 +2,7 @@
 
 Balto makes sure every merge request has one named person whose move it is. This is the same Balto as the Chrome extension, in VS Code: the same screens and rules, in VS Code's look.
 
-- **No server, no sign-in, no token.** Balto calls your team's GitLab from the workspace. It expects the workspace, for example a dev container, to reach GitLab without a sign-in.
+- **No server and no account.** Balto calls GitLab from the workspace: GitLab.com, or your team's own. A workspace that reaches GitLab without a sign-in, for example a dev container, needs nothing more. GitLab.com, and a GitLab that asks for a sign-in, need a personal access token.
 - **The Balto view** in the side bar: your next decision, every open merge request by stage, the Overview, the Inbox, your days.
 - **The status bar:** how many reviews wait on you, and whose move it is on the merge request of the branch you have checked out.
 - **Notifications** within your working hours, with the same buttons as in Chrome.
@@ -11,9 +11,10 @@ Balto reads titles, people and states. It never reads code, diffs, comments or d
 
 ## Before you start
 
-Balto needs a workspace that reaches GitLab without a sign-in. In the workspace's terminal, `curl -s https://your-gitlab.example/api/v4/user` must print your own user. Balto does not run in Restricted Mode: trust the workspace.
+Balto does not run in Restricted Mode: trust the workspace. Then click Balto's icon in the activity bar.
 
-Then click Balto's icon in the activity bar and choose your team, or "Only my merge requests". Nothing else is asked.
+- **A GitLab the workspace reaches without a sign-in.** In the workspace's terminal, `curl -s https://your-gitlab.example/api/v4/user` prints your own user. Choose your team, or "Only my merge requests". Nothing else is asked.
+- **GitLab.com, or a GitLab that asks for a sign-in.** Balto finds the address in the git remote, or you type it, and says that GitLab did not say who you are. Create a personal access token with the scope `api` (on GitLab.com: Preferences, Access tokens), click "Use an access token…" and paste it into VS Code's own box. VS Code keeps it in its secret storage, never in Balto's files; Balto sends it only to the address it was given for, and never shows it in its view. "Remove the token" in Balto's Settings deletes it, and so does "Forget everything".
 
 ## Settings
 

@@ -8,6 +8,8 @@ import type { FileStore } from '../file_store';
 import type { Shell } from '../shell';
 import { createBridge } from './bridge';
 import { createSessions, type Run } from './conversation';
+import { createElsewhere, type ElsewhereFiles } from './elsewhere';
+import type { Project } from '../../claude/protocol';
 import { createPairing } from './pairing';
 import type { Listening, listen } from './server';
 
@@ -24,6 +26,10 @@ export type ShareOptions = {
   newId(): string;
   /** The port the bridge takes when it is free. */
   port?: number;
+  /** UC-37 A11: Claude Code's own files, only read. Without them, no session open elsewhere is listed. */
+  claudeFiles?: ElsewhereFiles;
+  /** UC-37 A11: the project of a folder. */
+  projectOf?(folder: string): Promise<Project | null>;
 };
 
 /** Not a registered port, and unlikely to be taken in a dev container. */
@@ -31,8 +37,18 @@ export const PORT = 47616;
 
 export function createShare(o: ShareOptions) {
   const pairing = createPairing({ store: o.store, random: o.random });
-  const sessions = createSessions({ run: o.run, cwd: () => o.folders()[0] ?? '', newId: o.newId });
-  const handle = createBridge({ sessions, allowed: pairing.allowed, workspace: () => basename(o.folders()[0] ?? ''), openInClaude: (session) => o.shell.openInClaude(session) });
+  const workspace = (): string => o.folders()[0] ?? '';
+  const projectOf = o.projectOf;
+  const sessions = createSessions({ run: o.run, cwd: workspace, newId: o.newId, ...(projectOf ? { projectOf } : {}) });
+  const elsewhere = o.claudeFiles && projectOf ? createElsewhere({ files: o.claudeFiles, projectOf, ours: sessions.claudeSessions, workspace }) : undefined;
+  const handle = createBridge({
+    sessions,
+    allowed: pairing.allowed,
+    workspace: () => basename(workspace()),
+    openInClaude: (session) => o.shell.openInClaude(session),
+    ...(elsewhere ? { elsewhere } : {}),
+    ...(projectOf ? { project: () => projectOf(workspace()) } : {}),
+  });
   let server: Listening | null = null;
   /** While the member connects, the port and the code are being set: what is kept is not compared yet. */
   let connecting = false;

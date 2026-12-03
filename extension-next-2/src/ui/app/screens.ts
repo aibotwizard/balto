@@ -11,7 +11,7 @@ import { agreementScreen } from './agreement';
 import { claudeScreen } from './claude';
 import { home, keysHelp, myMrsLink, undoLine } from './home';
 import { inbox } from './inbox';
-import { setupScreen } from './setup';
+import { setupScreen, TOKEN_KEPT } from './setup';
 import { availabilityWords, sheetView } from './sheets';
 import { treeScreen } from './tree';
 import type { AppActions, Route, UiState } from './types';
@@ -202,6 +202,42 @@ function notificationsPanel(s: Snapshot, a: AppActions): HTMLElement {
   );
 }
 
+/** Settings, GitLab, in VS Code: no sign-in, or the access token VS Code keeps (UC-36 A5). The token is never in the view. */
+function vscodeGitLab(s: Snapshot, a: AppActions): HTMLElement {
+  const host = hostOf(s.base);
+  const version = s.gitlabVersion ? ` GitLab ${s.gitlabVersion}.` : '';
+  return h(
+    'div',
+    { class: 'panel', 'aria-label': 'GitLab' },
+    h('h3', {}, 'GitLab'),
+    h('p', {}, `${host} · you are @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, s.tokenSet ? 'Access token' : 'No sign-in needed')),
+    s.tokenSet
+      ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto calls GitLab from this workspace with your access token, kept in VS Code's secret storage and sent only to ${host}. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`)
+      : h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto calls GitLab from this workspace and keeps no token and no password. GitLab.com, and a GitLab that asks for a sign-in, need an access token. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`),
+    h(
+      'div',
+      { class: 'btnrow', style: 'margin-top:10px' },
+      h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'token-set', onclick: () => a.gitlabToken('set', TOKEN_KEPT) }, s.tokenSet ? 'Use another token…' : 'Use an access token…'),
+      s.tokenSet ? h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'token-remove', onclick: () => a.gitlabToken('remove', 'The token is removed') }, 'Remove the token') : null,
+    ),
+  );
+}
+
+/**
+ * X2: the side panel draws no bar of its own, since Chrome's side panel (and VS Code's title bar)
+ * already names Balto above it. What that bar held is here, at the top of Settings. The full view
+ * has neither: its sidebar holds "My MRs in GitLab", and it is the full view.
+ */
+function actionBar(s: Snapshot, ui: UiState, a: AppActions): HTMLElement | null {
+  if (ui.view === 'full') return null;
+  return h(
+    'div',
+    { class: 'actionbar', role: 'group', 'aria-label': 'Actions' },
+    h('h3', {}, 'Actions'),
+    h('div', { class: 'icons' }, myMrsLink(s, a.openUrl), iconButton('expand', 'Open the full view', { 'data-fid': 'full', onclick: () => a.openFull('home') })),
+  );
+}
+
 function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const team = s.mode === 'team';
   const vscode = inVsCode(s);
@@ -210,9 +246,10 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
     'div',
     { class: 'stack' },
     h('h2', {}, 'Settings'),
+    actionBar(s, ui, a),
     h('p', { class: 'muted' }, `${place[0]?.toUpperCase()}${place.slice(1)}`),
     vscode
-      ? h('div', { class: 'panel', 'aria-label': 'GitLab' }, h('h3', {}, 'GitLab'), h('p', {}, `${hostOf(s.base)} · you are @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, 'No sign-in needed')), h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto calls GitLab from this workspace and keeps no token and no password. To use another address, set balto.gitlabUrl in VS Code's settings. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ''}`))
+      ? vscodeGitLab(s, a)
       : h('div', { class: 'panel' }, h('h3', {}, 'GitLab'), h('p', {}, `${hostOf(s.base)} · signed in as @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, 'Allowed')), h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto uses your GitLab sign-in${s.tokenSet ? ' and the access token you gave' : ''}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ''}`)),
     h(
       'div',
@@ -248,7 +285,7 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
         h('button', { class: 'item', onclick: () => a.go('agreement') }, h('span', { class: 'grow' }, h('b', {}, team ? 'Working agreement' : 'My way of working'), h('span', { class: 'small muted' }, team ? `Version ${s.teamFile?.agreement.version ?? '?'} · response target ${duration((s.teamFile?.agreement.responseTargetHours ?? 4) * 60)}` : `Response target ${duration(s.own.responseTargetHours * 60)} · at most ${s.own.reminderCapPerDay} reminders a day`)), '›'),
       ),
     ),
-    // In VS Code the view follows VS Code's colour theme, and Balto keeps no token.
+    // In VS Code the view follows VS Code's colour theme, and a token is given in VS Code's own box, not in a field here (UC-36 A5).
     vscode ? null : h('div', { class: 'panel', 'aria-label': 'Appearance' }, h('h3', {}, 'Appearance'), h('div', { class: 'radio themes' }, ...THEMES.map(([value, label]) => h('label', {}, h('input', { type: 'radio', name: 'theme', value, checked: s.theme === value, onchange: () => a.act({ type: 'settings', theme: value }, savedHere(s)) }), h('span', {}, label))))),
     vscode ? null : h(
       'div',
@@ -265,7 +302,7 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'claudeTab', checked: s.claudeTab, 'data-fid': 'claude-tab', onchange: (e: Event) => a.act({ type: 'settings', claudeTab: (e.target as HTMLInputElement).checked }, savedHere(s)) }), h('b', {}, 'Show the Claude tab')),
       h('p', { class: 'small muted', style: 'margin-top:6px' }, 'The Claude tab sends prompts to Claude Code in your workspace in VS Code and shows its answers. While it is off, Balto asks nothing of this computer, and the connection to VS Code is forgotten.'),
     ),
-    h('div', { class: 'panel', 'aria-label': 'Data' }, h('h3', {}, `Data in ${place}`), h('p', { class: 'small muted' }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab.${vscode ? ' In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays.' : ''}`), h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'forget', onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
+    h('div', { class: 'panel', 'aria-label': 'Data' }, h('h3', {}, `Data in ${place}`), h('p', { class: 'small muted' }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your GitLab.${vscode ? ' In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays.' : ''}`), h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'forget', onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
     ui.error ? h('p', { class: 'error', role: 'alert' }, ui.error) : null,
   );
 }
@@ -381,7 +418,6 @@ export function renderApp(root: HTMLElement, s: Snapshot | null, ui: UiState, a:
     h(
       'div',
       { class: 'sidepanel balto' },
-      h('div', { class: 'head' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', { class: 'name' }, s.space?.name ?? 'Balto'), h('span', { class: 'grow' }), ready ? myMrsLink(s, a.openUrl) : null, iconButton('expand', 'Open the full view', { 'data-fid': 'full', onclick: () => a.openFull(ui.route) })),
       h('main', { class: 'sp-scroll', 'data-scroll': 'main' }, back, content, undo, toast),
       sheet,
       ready ? h('nav', { class: 'sp-nav', 'aria-label': 'Balto' }, ...bottom.map(([route, name, label]) => h('button', { 'aria-current': ui.route === route || (route === 'more' && UNDER_MORE.includes(ui.route)) ? 'page' : null, 'data-fid': `nav-${route}`, onclick: () => a.go(route) }, icon(name, { size: 18 }), h('span', {}, label), route === 'inbox' && s.unread > 0 ? h('i', { class: 'dot', role: 'img', 'aria-label': 'unread' }) : null))) : null,

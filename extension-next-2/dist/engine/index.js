@@ -400,6 +400,28 @@
     if (id === null || path === null || name === null) return null;
     return { id, path, name, defaultBranch: str(raw.default_branch) ?? "main" };
   };
+  function threadsOf(list) {
+    return list.flatMap((raw) => {
+      const id = isObject2(raw) ? str(raw.id) : null;
+      const notes = isObject2(raw) && Array.isArray(raw.notes) ? raw.notes : null;
+      if (id === null || notes === null || notes.length === 0) throw outOfDate("a discussion's id or its notes");
+      const first = notes[0];
+      if (!isObject2(first) || typeof first.system !== "boolean") throw outOfDate("whether a note is the system's");
+      if (first.system) return [];
+      const resolvable = notes.filter((note) => {
+        if (!isObject2(note) || typeof note.resolvable !== "boolean") throw outOfDate("whether a note can be resolved");
+        return note.resolvable;
+      });
+      if (resolvable.length === 0) return [];
+      const startedBy = isObject2(first.author) ? str(first.author.username) : null;
+      if (startedBy === null) throw outOfDate("who started a thread");
+      const states = resolvable.map((note) => {
+        if (typeof note.resolved !== "boolean") throw outOfDate("whether a thread is resolved");
+        return note.resolved;
+      });
+      return [{ id, startedBy, resolved: states.every(Boolean) }];
+    });
+  }
   function createGitLab(options) {
     const { base, http } = options;
     const guardedGet = async (path) => {
@@ -499,6 +521,7 @@
       async mergeRequest(projectPath2, iid) {
         return reader.readMergeRequest(projectPath2, iid, "background");
       },
+      discussions: (projectPath2, iid) => attempt(async () => threadsOf(await getAll(`/api/v4/projects/${encodeProject(projectPath2)}/merge_requests/${iid}/discussions`))),
       projectArchived: (projectPath2) => attempt(async () => {
         const answer2 = await getJson(`/api/v4/projects/${encodeProject(projectPath2)}`);
         const archived = isObject2(answer2?.body) ? answer2.body.archived : void 0;
@@ -1298,8 +1321,8 @@
   var DEFAULT_PREFS = { reviews: true, myMrs: true, digest: true, weekend: true, sound: true, keep: false };
   var DEFAULT_OWN = { responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, digestTime: "09:00", preWeekendTime: "15:00", urgentLabel: "urgent" };
   var NO_SETTINGS = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: "system", own: null, iconOpens: "panel", jiraUrl: null, claudeTab: false };
-  var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {} };
-  var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null };
+  var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {}, threads: {} };
+  var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null, comments: {} };
   var allViews = (b) => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team, ...b.snoozed, ...b.dismissed];
 
   // extension-next-2/src/engine/agreement.ts
@@ -2530,6 +2553,28 @@
     return stored.settings.jiraUrl ?? (stored.settings.mode === "team" ? stored.cache.space?.team.value?.jiraUrl ?? null : null);
   }
 
+  // extension-next-2/src/engine/comments.ts
+  function othersThreads(threads, me) {
+    return threads.filter((t) => t.startedBy !== me).map(({ id, resolved }) => ({ id, resolved }));
+  }
+  function openComments(board, threads) {
+    const open = {};
+    for (const view of board.mine) {
+      const known = threads[view.key];
+      if (view.role !== "author" || !known) continue;
+      open[view.key] = known.threads.filter((t) => !t.resolved).map((t) => t.id);
+    }
+    return open;
+  }
+  function newComments(open, told) {
+    return Object.fromEntries(Object.entries(open).flatMap(([key, ids]) => {
+      const fresh = ids.filter((id) => !(told[key] ?? []).includes(id));
+      return fresh.length > 0 ? [[key, fresh]] : [];
+    }));
+  }
+  var commentCount = (open) => Object.values(open).reduce((n, ids) => n + ids.length, 0);
+  var commentEvent = (fresh) => fresh === 1 ? "1 new unresolved comment" : `${fresh} new unresolved comments`;
+
   // extension-next-2/src/engine/store.ts
   var KEYS = ["settings", "cache", "log", "local"];
   async function load(chrome2) {
@@ -2609,8 +2654,27 @@
     return {
       ...cache,
       mrs: Object.fromEntries(Object.entries(cache.mrs).filter(([k]) => keep.has(k))),
-      firstSeen: Object.fromEntries(Object.entries(cache.firstSeen).filter(([k]) => keep.has(k)))
+      firstSeen: Object.fromEntries(Object.entries(cache.firstSeen).filter(([k]) => keep.has(k))),
+      threads: Object.fromEntries(Object.entries(cache.threads).filter(([k]) => cache.mine.includes(k)))
     };
+  }
+  async function readThreads(gitlab, cache, me) {
+    const threads = { ...cache.threads };
+    let failure = null;
+    for (const key of cache.mine) {
+      const observation = cache.mrs[key]?.observation;
+      if (!observation || observation.state !== "opened" || observation.author.username !== me) continue;
+      if (threads[key]?.updatedAt === observation.gitlabUpdatedAt) continue;
+      const answer2 = await gitlab.discussions(observation.projectPath, observation.iid);
+      if (isFailure(answer2)) {
+        delete threads[key];
+        if (answer2.kind !== "not_visible") failure = answer2;
+        if (answer2.kind === "gitlab_unavailable" || answer2.kind === "not_signed_in") break;
+        continue;
+      }
+      threads[key] = { updatedAt: observation.gitlabUpdatedAt, threads: othersThreads(answer2, me) };
+    }
+    return { threads, failure };
   }
   async function syncMine(deps2, options = {}) {
     const stored = await load(deps2.chrome);
@@ -2637,7 +2701,9 @@
     const open = refs.filter((r) => !isArchived(projects.archived, r.projectPath) && !projects.unknown.has(r.projectPath));
     const read = await readChanged(gitlab, { ...cache, archived: projects.archived }, open, now);
     cache = { ...read.cache, mine: open.map((r) => mrKey(r.projectPath, r.iid)) };
-    cache = prune2({ ...cache, watchingSince: cache.watchingSince ?? now, readAt: now, failure: read.failure ?? projects.failure, unreachableSince: read.failure?.kind === "gitlab_unavailable" ? cache.unreachableSince ?? now : null, gitlabVersion: await gitlab.version() ?? cache.gitlabVersion });
+    const comments = read.failure?.kind === "gitlab_unavailable" || read.failure?.kind === "not_signed_in" ? { threads: cache.threads, failure: null } : await readThreads(gitlab, cache, me.username);
+    const failure = read.failure ?? comments.failure ?? projects.failure;
+    cache = prune2({ ...cache, threads: comments.threads, watchingSince: cache.watchingSince ?? now, readAt: now, failure, unreachableSince: failure?.kind === "gitlab_unavailable" ? cache.unreachableSince ?? now : null, gitlabVersion: await gitlab.version() ?? cache.gitlabVersion });
     await save(deps2.chrome, { cache });
   }
   async function syncTeam(deps2, options = {}) {
@@ -2790,6 +2856,29 @@
     const since = new Date(Date.parse(now) - INBOX_DAYS * 24 * 3600 * 1e3).toISOString();
     return { ...log, inbox: [entry, ...log.inbox].filter((e) => e.at >= since).slice(0, 200) };
   }
+  var COMMENTS = "comments";
+  function commentsInboxed(stored, board, log, now) {
+    const open = openComments(board, stored.cache.threads);
+    let next = { ...log, comments: { ...log.comments } };
+    for (const [key, fresh] of Object.entries(newComments(open, log.comments))) {
+      const view = findView(board, key);
+      if (!view) continue;
+      const event = commentEvent(fresh.length);
+      next = inboxed(next, { id: `${NOTE_PREFIX}${COMMENTS}|${key}`, mr: key, kind: COMMENTS, event, mrTitle: view.title, title: `${event}: ${view.title}`, context: meta(view), buttons: [], urgent: false }, now);
+    }
+    const quiet = /* @__PURE__ */ new Set();
+    for (const [key, ids] of Object.entries(open)) {
+      next.comments[key] = ids;
+      if (ids.length === 0) quiet.add(key);
+    }
+    for (const key of Object.keys(next.comments)) {
+      if (stored.cache.mine.includes(key)) continue;
+      delete next.comments[key];
+      quiet.add(key);
+    }
+    if (quiet.size > 0) next = { ...next, inbox: next.inbox.map((e) => e.kind === COMMENTS && e.mr && quiet.has(e.mr) && !e.read ? { ...e, read: true } : e) };
+    return next;
+  }
   async function show(deps2, note, prefs = DEFAULT_PREFS) {
     const options = {
       type: "basic",
@@ -2916,6 +3005,7 @@
       log = shownOrFailed(inboxed(log, note, now), failure, now);
       if (!p.urgent && !failure) count += 1;
     }
+    log = commentsInboxed(stored, board, log, now);
     const digestAt = momentToday(now, values.digestTime);
     const waitedBefore = board.waiting.filter((v) => (stored.cache.firstSeen[v.key] ?? now) < digestAt);
     if (working && !inSession && log.digestDay !== today && now >= digestAt && waitedBefore.length > 0) {
@@ -3000,7 +3090,7 @@
 
   // extension-next-2/src/claude/protocol.ts
   var BRIDGE = "balto-claude";
-  var BRIDGE_VERSION = 2;
+  var BRIDGE_MIN = 2;
   var SECRET = /^[A-Za-z0-9_-]{1,200}$/;
   var LOOPBACK = /* @__PURE__ */ new Set(["127.0.0.1", "localhost"]);
   var codeOf = (address, secret) => `${address.replace(/\/+$/, "")}#${secret}`;
@@ -3045,13 +3135,27 @@
       return answer2.ok ? { ok: true, value: null } : answer2;
     };
     const NOT_BRIDGE = { ok: false, error: "not_bridge" };
+    const projectOf = (value) => {
+      const p = typeof value === "object" && value !== null ? value : {};
+      return typeof p.name === "string" && p.name ? { name: p.name, branch: typeof p.branch === "string" && p.branch ? p.branch : null } : null;
+    };
+    const openOf = (value) => {
+      if (!Array.isArray(value)) return [];
+      const list = [];
+      for (const item of value) {
+        const s2 = typeof item === "object" && item !== null ? item : {};
+        if (typeof s2.id !== "string" || !s2.id || typeof s2.title !== "string" || typeof s2.running !== "boolean" || typeof s2.lastAt !== "string") continue;
+        list.push({ id: s2.id, title: s2.title, project: projectOf(s2.project), where: s2.where === "vscode" || s2.where === "terminal" ? s2.where : "other", running: s2.running, lastAt: s2.lastAt });
+      }
+      return list;
+    };
     const listOf = (value) => {
       if (!Array.isArray(value)) return null;
       const list = [];
       for (const item of value) {
         const s2 = typeof item === "object" && item !== null ? item : {};
         if (typeof s2.id !== "string" || typeof s2.title !== "string" || typeof s2.running !== "boolean" || typeof s2.next !== "number" || typeof s2.startedAt !== "string" || typeof s2.lastAt !== "string") return null;
-        list.push({ id: s2.id, title: s2.title, running: s2.running, next: s2.next, startedAt: s2.startedAt, lastAt: s2.lastAt });
+        list.push({ id: s2.id, title: s2.title, running: s2.running, next: s2.next, startedAt: s2.startedAt, lastAt: s2.lastAt, project: projectOf(s2.project) });
       }
       return list;
     };
@@ -3060,6 +3164,10 @@
       const sessions = listOf(answer2.value.sessions);
       return sessions ? { ok: true, value: { sessions } } : NOT_BRIDGE;
     };
+    const withLists = (answer2) => {
+      const list = withList(answer2);
+      return list.ok && answer2.ok ? { ok: true, value: { sessions: list.value.sessions, open: openOf(answer2.value.open) } } : list.ok ? NOT_BRIDGE : list;
+    };
     const named = (session) => `session=${encodeURIComponent(session)}`;
     return {
       async hello() {
@@ -3067,12 +3175,12 @@
         if (!answer2.ok) return answer2;
         const v = answer2.value;
         if (v.bridge !== BRIDGE || typeof v.version !== "number" || typeof v.workspace !== "string") return NOT_BRIDGE;
-        if (v.version < BRIDGE_VERSION) return { ok: false, error: "bridge_old" };
+        if (v.version < BRIDGE_MIN) return { ok: false, error: "bridge_old" };
         const sessions = listOf(v.sessions);
-        return sessions ? { ok: true, value: { bridge: BRIDGE, version: v.version, workspace: v.workspace, sessions } } : NOT_BRIDGE;
+        return sessions ? { ok: true, value: { bridge: BRIDGE, version: v.version, workspace: v.workspace, project: projectOf(v.project), sessions, open: openOf(v.open) } } : NOT_BRIDGE;
       },
-      /** UC-37 A8: the conversations that were started from Balto, where Claude is working first. */
-      sessions: async () => withList(await ask("GET", "/v1/sessions")),
+      /** UC-37 A8: the conversations that were started from Balto, where Claude is working first; and the sessions open elsewhere (UC-37 A11). */
+      sessions: async () => withLists(await ask("GET", "/v1/sessions")),
       /** The events of one conversation from `from` on, with the list. With `wait`, the bridge holds the answer until there is something new, there or in the list. */
       async events(session, from, wait) {
         const answer2 = await ask("GET", `/v1/events?${named(session)}&from=${from}${wait ? "&wait=1" : ""}`, void 0, wait ? WAITING_MS : QUICK_MS);
@@ -3080,7 +3188,23 @@
         const v = answer2.value;
         const sessions = listOf(v.sessions);
         if (!Array.isArray(v.events) || typeof v.first !== "number" || typeof v.next !== "number" || !sessions) return NOT_BRIDGE;
-        return { ok: true, value: { events: v.events, first: v.first, next: v.next, running: v.running === true, sessions } };
+        return { ok: true, value: { events: v.events, first: v.first, next: v.next, running: v.running === true, sessions, open: openOf(v.open) } };
+      },
+      /** UC-37 A11: what a session open elsewhere said lately, read whole. */
+      async transcript(session) {
+        const answer2 = await ask("GET", `/v1/transcript?${named(session)}`);
+        if (!answer2.ok) return answer2;
+        const v = answer2.value;
+        const sessions = listOf(v.sessions);
+        if (!Array.isArray(v.events) || !sessions) return NOT_BRIDGE;
+        return { ok: true, value: { events: v.events, running: v.running === true, sessions, open: openOf(v.open) } };
+      },
+      /** UC-37 A11: one more conversation, which continues the session open elsewhere as a copy. Its id, and the list with it. */
+      async copy(from) {
+        const answer2 = await ask("POST", "/v1/copy", { from });
+        const list = withList(answer2);
+        if (!answer2.ok || !list.ok) return list.ok ? NOT_BRIDGE : list;
+        return typeof answer2.value.session === "string" ? { ok: true, value: { session: answer2.value.session, sessions: list.value.sessions } } : NOT_BRIDGE;
       },
       async prompt(session, text2) {
         const answer2 = await ask("POST", "/v1/prompt", { session, text: text2 });
@@ -3129,7 +3253,7 @@
       const hello = await createClient({ base: parsed.base, secret: parsed.secret, fetch: deps2.fetch }).hello();
       if (!hello.ok) return hello;
       await chrome2.storage.local.set({ claude: { base: parsed.base, secret: parsed.secret, workspace: hello.value.workspace } });
-      return { ok: true, data: { state: "connected", address: addressOf(parsed.base), workspace: hello.value.workspace, sessions: hello.value.sessions } };
+      return { ok: true, data: { state: "connected", address: addressOf(parsed.base), workspace: hello.value.workspace, project: hello.value.project, sessions: hello.value.sessions, open: hello.value.open } };
     }
     if (message.type === "claude:disconnect") {
       await forgetClaude(chrome2);
@@ -3141,12 +3265,19 @@
       const hello = await createClient({ ...link, fetch: deps2.fetch }).hello();
       const address = addressOf(link.base);
       if (!hello.ok) return { ok: true, data: { state: "lost", reason: hello.error, address, workspace: link.workspace } };
-      return { ok: true, data: { state: "connected", address, workspace: hello.value.workspace, sessions: hello.value.sessions } };
+      return { ok: true, data: { state: "connected", address, workspace: hello.value.workspace, project: hello.value.project, sessions: hello.value.sessions, open: hello.value.open } };
     }
     if (!link) return { ok: false, error: "not_connected" };
     const client = createClient({ ...link, fetch: deps2.fetch });
     if (message.type === "claude:sessions") return answer(await client.sessions());
     if (message.type === "claude:new") return answer(await client.fresh());
+    if (message.type === "claude:copy") {
+      if (typeof message.from !== "string" || !message.from) return { ok: false, error: "no_conversation" };
+      const added = await client.copy(message.from);
+      if (!added.ok) return added;
+      const taken = await client.prompt(added.value.session, String(message.text));
+      return taken.ok ? { ok: true, data: { session: added.value.session, ...taken.value } } : taken;
+    }
     if (message.type === "claude:prompt" && message.session === null) {
       const added = await client.fresh();
       if (!added.ok) return added;
@@ -3162,6 +3293,8 @@
         const taken = await client.prompt(session, String(message.text));
         return taken.ok ? { ok: true, data: { session, ...taken.value } } : taken;
       }
+      case "claude:transcript":
+        return answer(await client.transcript(session));
       case "claude:stop":
         return answer(await client.stop(session));
       case "claude:open":
@@ -3242,6 +3375,13 @@ ${up.view.targetBranch}`);
   }
 
   // extension-next-2/src/engine/service.ts
+  function sameOrigin(a, b) {
+    try {
+      return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase();
+    } catch {
+      return false;
+    }
+  }
   function setupOf(stored) {
     const { settings, cache } = stored;
     if (!settings.base) return "address";
@@ -3322,8 +3462,9 @@ ${up.view.targetBranch}`);
       myFile: myFileOf(s2),
       people: people(s2, board, now),
       teamFile: s2.settings.mode === "team" ? s2.cache.space?.team.value ?? null : null,
-      inbox: inboxOf(s2.log, board),
-      unread: s2.log.inbox.filter((e) => !e.read).length,
+      inbox: inboxOf(s2.log, board, openComments(board, s2.cache.threads)),
+      unread: s2.log.inbox.filter((e) => !e.read && e.kind !== COMMENTS).length,
+      comments: { open: commentCount(openComments(board, s2.cache.threads)), unread: s2.log.inbox.some((e) => !e.read && e.kind === COMMENTS) },
       notifications: { enabled: s2.settings.notifications, permission, prefs: s2.settings.prefs, status: deliveryStatus(s2, now, permission, deps2.host) },
       alert: board.alert,
       theme: s2.settings.theme,
@@ -3335,11 +3476,12 @@ ${up.view.targetBranch}`);
       commitChoices: s2.settings.me ? commitChoices(now, myFileOf(s2), s2.cache.space?.team.value?.holidays ?? []) : []
     };
   }
-  function inboxOf(log, board) {
+  function inboxOf(log, board, open = {}) {
     const views = allViews(board);
     const groups = /* @__PURE__ */ new Map();
     for (const entry of log.inbox) {
-      const id = entry.mr ?? entry.id;
+      const comments = entry.kind === COMMENTS && entry.mr !== null;
+      const id = comments ? `${COMMENTS}|${entry.mr}` : entry.mr ?? entry.id;
       const group = groups.get(id);
       if (group) {
         group.entries.push(entry);
@@ -3347,8 +3489,9 @@ ${up.view.targetBranch}`);
         continue;
       }
       const view = entry.mr ? views.find((v) => v.key === entry.mr) ?? null : null;
-      const needsMe = view !== null && !view.dismissedAt && (view.onMe || view.role === "author" && view.state === "needs_reviewer" || view.actions.includes("reassign"));
-      groups.set(id, { mr: entry.mr, entries: [entry], view, settled: entry.mr !== null && view === null, needsMe, unread: !entry.read });
+      const count = comments ? open[entry.mr ?? ""]?.length ?? 0 : null;
+      const needsMe = view !== null && !view.dismissedAt && (comments ? (count ?? 0) > 0 : view.onMe || view.role === "author" && view.state === "needs_reviewer" || view.actions.includes("reassign"));
+      groups.set(id, { id, mr: entry.mr, comments: count, entries: [entry], view, settled: entry.mr !== null && view === null || count === 0, needsMe, unread: !entry.read });
     }
     return [...groups.values()];
   }
@@ -3521,7 +3664,8 @@ ${up.view.targetBranch}`);
       case "setup:use": {
         const base = message.base.replace(/\/+$/, "");
         const stored = await load(deps2.chrome);
-        await save(deps2.chrome, { settings: { ...stored.settings, base, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
+        const token = stored.settings.base && sameOrigin(stored.settings.base, base) ? stored.settings.token : null;
+        await save(deps2.chrome, { settings: { ...stored.settings, base, token, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
         await registerContentScript(deps2, base);
         return handle(deps2, { type: "setup:signin" });
       }
@@ -3641,7 +3785,8 @@ ${up.view.targetBranch}`);
       }
       case "inbox:read": {
         const stored = await load(deps2.chrome);
-        await save(deps2.chrome, { log: { ...stored.log, inbox: stored.log.inbox.map((e) => ({ ...e, read: true })) } });
+        const under = message.comments === true;
+        await save(deps2.chrome, { log: { ...stored.log, inbox: stored.log.inbox.map((e) => e.kind === COMMENTS === under ? { ...e, read: true } : e) } });
         break;
       }
       case "session": {

@@ -317,6 +317,37 @@ test('X4 Inbox and the Overview: entries with pills and fast actions; MRs as a t
   await page.close();
 });
 
+test('UC-09 A6: a comment on my MR is under the Inbox\'s filter "Comments", with its icon and number, and not shown by default', async () => {
+  const ana = model.users.find((u) => u.username === 'ana')!;
+  const mine = model.mrs.find((m) => m.iid === 140)!;
+  model.thread(mine, ana, 'SECRET why a new table?', ago(0));
+  const page = await sidePanel('#inbox');
+  await send(page, { type: 'refresh' });
+  await page.reload();
+  await page.getByRole('button', { name: 'Inbox' }).click();
+  const filter = page.getByRole('button', { name: /^Comments, 1 unresolved/ });
+  await expect(filter).toHaveAttribute('aria-pressed', 'false');
+  await expect(filter.locator('svg')).toHaveCount(1);
+  await expect(filter.locator('.tag')).toHaveText('1');
+  await expect(filter.locator('.dot')).toBeVisible();
+  // Not in the Inbox by default.
+  await expect(page.getByRole('list', { name: 'Inbox' }).getByRole('listitem').filter({ hasText: '!140' })).toHaveCount(0);
+  await filter.click();
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  const entry = page.getByRole('list', { name: 'Comments' }).getByRole('listitem');
+  await expect(entry).toHaveCount(1);
+  await expect(entry.locator('.evline b')).toHaveText('1 new unresolved comment');
+  await expect(entry.locator('.evline .tag')).toHaveText('1 unresolved');
+  await expect(entry.getByRole('link', { name: /!140 Idempotency keys/ })).toBeVisible();
+  await page.screenshot({ path: join(here, 'screenshots', 'side-panel-inbox-comments.png') });
+  // Never a notification on the desktop, and no text of it anywhere Balto keeps things.
+  expect(Object.keys(await worker.evaluate(() => chrome.notifications.getAll())).some((id) => id.includes('comments'))).toBe(false);
+  expect(JSON.stringify(await worker.evaluate(() => chrome.storage.local.get(null)))).not.toContain('SECRET');
+  // Read once seen: the dot goes.
+  await expect(page.getByRole('button', { name: /^Comments, 1 unresolved$/ }).locator('.dot')).toHaveCount(0);
+  await page.close();
+});
+
 test('rule 1: nothing Balto sent to GitLab approves, merges, comments or closes', async () => {
   const writes = model.log.filter((r) => r.method !== 'GET');
   expect(writes.length).toBeGreaterThan(0);

@@ -1,0 +1,18 @@
+[
+ {"id": "6a9c1750b37d513a43987b574953fceb50b03ce7", "individual_note": true, "notes": [
+  {"id": 1, "type": null, "body": "marked this merge request as **ready**", "attachment": null, "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz", "state": "active"}, "created_at": "2026-11-22T07:16:00.000Z", "updated_at": "2026-11-22T07:16:00.000Z", "system": true, "noteable_id": 7900, "noteable_type": "MergeRequest", "noteable_iid": 7900, "resolvable": false}
+ ]},
+ {"id": "87805b7c09016a7058e91bdbe7b29d1f284a39e6", "individual_note": false, "notes": [
+  {"id": 3, "type": "DiffNote", "body": "SECRET review comment text that must never leave the browser", "attachment": null, "author": {"id": 21826781, "username": "GitLabDuo", "name": "GitLab Duo", "state": "active"}, "created_at": "2026-11-22T07:30:00.000Z", "updated_at": "2026-11-22T07:30:00.000Z", "system": false, "noteable_id": 7900, "noteable_type": "MergeRequest", "noteable_iid": 7900, "resolvable": true, "resolved": false, "resolved_by": null, "resolved_at": null, "position": {"base_sha": "a1", "start_sha": "b2", "head_sha": "c3", "old_path": "secret/path.go", "new_path": "secret/path.go", "position_type": "text", "old_line": null, "new_line": 12}},
+  {"id": 8, "type": "DiffNote", "body": "SECRET reply that must never leave the browser", "attachment": null, "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz", "state": "active"}, "created_at": "2026-11-22T07:45:00.000Z", "updated_at": "2026-11-22T07:45:00.000Z", "system": false, "noteable_id": 7900, "noteable_type": "MergeRequest", "noteable_iid": 7900, "resolvable": true, "resolved": false, "resolved_by": null, "resolved_at": null}
+ ]},
+ {"id": "a2d9e4a5f0b3c1d7e8f9a0b1c2d3e4f5a6b7c8d9", "individual_note": false, "notes": [
+  {"id": 9, "type": "DiscussionNote", "body": "SECRET question on the overview", "attachment": null, "author": {"id": 21826781, "username": "GitLabDuo", "name": "GitLab Duo", "state": "active"}, "created_at": "2026-11-22T07:50:00.000Z", "updated_at": "2026-11-22T08:00:00.000Z", "system": false, "noteable_id": 7900, "noteable_type": "MergeRequest", "noteable_iid": 7900, "resolvable": true, "resolved": true, "resolved_by": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz"}, "resolved_at": "2026-11-22T08:00:00.000Z"}
+ ]},
+ {"id": "b3e0f5b6a1c4d2e8f9a0b1c2d3e4f5a6b7c8d9e0", "individual_note": true, "notes": [
+  {"id": 10, "type": null, "body": "SECRET plain comment, which GitLab does not let be resolved", "attachment": null, "author": {"id": 21826781, "username": "GitLabDuo", "name": "GitLab Duo", "state": "active"}, "created_at": "2026-11-22T07:55:00.000Z", "updated_at": "2026-11-22T07:55:00.000Z", "system": false, "noteable_id": 7900, "noteable_type": "MergeRequest", "noteable_iid": 7900, "resolvable": false}
+ ]},
+ {"id": "c4f1a6c7b2d5e3f9a0b1c2d3e4f5a6b7c8d9e0f1", "individual_note": false, "notes": [
+  {"id": 11, "type": "DiscussionNote", "body": "SECRET thread the author started", "attachment": null, "author": {"id": 44233975, "username": "abdulmoizx97", "name": "Abdul Moiz", "state": "active"}, "created_at": "2026-11-22T08:05:00.000Z", "updated_at": "2026-11-22T08:05:00.000Z", "system": false, "noteable_id": 7900, "noteable_type": "MergeRequest", "noteable_iid": 7900, "resolvable": true, "resolved": false, "resolved_by": null, "resolved_at": null}
+ ]}
+]

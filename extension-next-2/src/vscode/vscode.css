@@ -64,8 +64,7 @@
 [data-host="vscode"] input[type="checkbox"], [data-host="vscode"] input[type="radio"] { accent-color: var(--vscode-button-background, var(--b-accent)); }
 [data-host="vscode"] code { font-family: var(--mono); }
 
-/* ---- the view in the side bar: VS Code's title bar carries the name and the actions */
-[data-host="vscode"] .sidepanel > .head { display: none; }
+/* ---- the view in the side bar: VS Code's title bar carries the name and the actions; the view draws no bar of its own */
 [data-host="vscode"] .sp-scroll { padding: 10px 12px 12px; }
 /* Home, Overview, Inbox, Days and More are tabs at the top, as VS Code's panels have them. Words
    alone where the side bar is narrow (it starts at about 300 px); with their icons where there is room. */

@@ -56,26 +56,26 @@ async function setUp() {
 describe('The bridge to Claude Code in VS Code (UC-37)', () => {
   it('UC-37 step 2: with the code, the bridge says what it is, which workspace it serves and which conversations it keeps', async () => {
     const { ask, fresh } = await setUp();
-    expect(await ask('GET', '/v1/hello')).toEqual({ status: 200, body: { bridge: 'balto-claude', version: 2, workspace: 'app', sessions: [] } });
+    expect(await ask('GET', '/v1/hello')).toEqual({ status: 200, body: { bridge: 'balto-claude', version: 3, workspace: 'app', project: null, sessions: [], open: [] } });
     const session = await fresh();
-    expect((await ask('GET', '/v1/hello')).body).toEqual({ bridge: 'balto-claude', version: 2, workspace: 'app', sessions: [{ id: session, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:01.000Z' }] });
+    expect((await ask('GET', '/v1/hello')).body).toEqual({ bridge: 'balto-claude', version: 3, workspace: 'app', project: null, open: [], sessions: [{ id: session, title: '', running: false, next: 0, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:01.000Z', project: null }] });
   });
 
   it('UC-37 steps 3 and 4: a prompt is taken at once, and its events are read afterwards', async () => {
     const { ask, fresh, runs, finish } = await setUp();
     const session = await fresh();
-    const working = { id: session, title: 'Hello', running: true, next: 1, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:02.000Z' };
+    const working = { id: session, title: 'Hello', running: true, next: 1, startedAt: '2026-12-01T09:00:01.000Z', lastAt: '2026-12-01T09:00:02.000Z', project: null };
     expect(await ask('POST', '/v1/prompt', { json: { session, text: 'Hello' } })).toEqual({ status: 202, body: { ok: true, next: 1, sessions: [working] } });
     expect(runs.map((r) => r.prompt)).toEqual(['Hello']);
     expect((await ask('GET', '/v1/hello')).body).toMatchObject({ sessions: [{ running: true, next: 1 }] });
     await finish();
-    const done = { ...working, running: false, next: 3, lastAt: '2026-12-01T09:00:04.000Z' };
+    const done = { ...working, running: false, next: 3, lastAt: '2026-12-01T09:00:04.000Z', project: null };
     expect(await ask('GET', `/v1/events?session=${session}&from=0&wait=1`)).toEqual({
       status: 200,
-      body: { events: [{ n: 0, kind: 'prompt', text: 'Hello' }, { n: 1, kind: 'text', text: 'You said: Hello' }, { n: 2, kind: 'done', outcome: 'ok', error: null }], first: 0, next: 3, running: false, sessions: [done] },
+      body: { events: [{ n: 0, kind: 'prompt', text: 'Hello' }, { n: 1, kind: 'text', text: 'You said: Hello' }, { n: 2, kind: 'done', outcome: 'ok', error: null }], first: 0, next: 3, running: false, sessions: [done], open: [] },
     });
     // Nothing new: the reader is held for the wait, then answered with nothing.
-    expect(await ask('GET', `/v1/events?session=${session}&from=3&wait=1`)).toEqual({ status: 200, body: { events: [], first: 0, next: 3, running: false, sessions: [done] } });
+    expect(await ask('GET', `/v1/events?session=${session}&from=3&wait=1`)).toEqual({ status: 200, body: { events: [], first: 0, next: 3, running: false, sessions: [done], open: [] } });
   });
 
   it('UC-37 E3: without the code, with a wrong one and with a replaced one the answer is the same, and nothing runs', async () => {
@@ -180,7 +180,7 @@ describe('The bridge to Claude Code in VS Code (UC-37)', () => {
 
   it('UC-37 A8: the bridge lists its conversations and says where Claude is working; a prompt, the events, Stop and "Open in VS Code" each go to the one they name', async () => {
     const { ask, fresh, runs, opened, finish } = await setUp();
-    expect(await ask('GET', '/v1/sessions')).toEqual({ status: 200, body: { sessions: [] } });
+    expect(await ask('GET', '/v1/sessions')).toEqual({ status: 200, body: { sessions: [], open: [] } });
     const one = await fresh();
     const two = await fresh();
     await ask('POST', '/v1/prompt', { json: { session: one, text: 'Fix the build\nIt fails on main.' } });
@@ -265,4 +265,38 @@ describe('The bridge to Claude Code in VS Code (UC-37)', () => {
     expect((await ask('POST', '/v1/new')).status).toBe(200);
     expect(await ask('POST', '/v1/new')).toEqual({ status: 409, body: { error: 'too_many' } });
   });
+
+  it('UC-37 A11: the bridge lists the sessions open elsewhere and the workspace\'s project, reads one that is listed, and continues it only as a copy', async () => {
+    const { pairing, secret } = await setUp();
+    const open = { id: 'open-1', title: 'Fix the build', project: { name: 'payments-api', branch: 'main' }, where: 'terminal' as const, running: true, lastAt: '2026-12-03T09:00:00.000Z' };
+    const copies: unknown[] = [];
+    const sessions = createSessions({ cwd: () => '/w/app', newId: () => 'copy-1', run: () => ({ done: new Promise(() => undefined), stop: () => undefined }) });
+    const bridge = createBridge({
+      sessions: { ...sessions, add: (from) => (copies.push(from), sessions.add(from)) },
+      allowed: pairing.allowed,
+      workspace: () => 'app',
+      openInClaude: async () => true,
+      project: async () => ({ name: 'app', branch: 'feature/x' }),
+      elsewhere: {
+        list: async () => [open],
+        find: async (id) => (id === 'open-1' ? { id, cwd: '/w/other', title: 'Fix the build' } : null),
+        transcript: async (id) => (id === 'open-1' ? { events: [{ n: 0, kind: 'prompt', text: 'Fix the build' }], running: true } : null),
+      },
+    });
+    const ask = (method: string, target: string, json?: unknown) => {
+      const [path = '', search = ''] = target.split('?');
+      return bridge({ method, path, query: Object.fromEntries(new URLSearchParams(search)), headers: { host: '127.0.0.1:47616', origin: 'chrome-extension://abc', authorization: `Bearer ${secret}` }, body: json === undefined ? '' : JSON.stringify(json) });
+    };
+    expect((await ask('GET', '/v1/hello')).body).toMatchObject({ version: 3, project: { name: 'app', branch: 'feature/x' }, open: [open] });
+    expect((await ask('GET', '/v1/sessions')).body).toEqual({ sessions: [], open: [open] });
+    expect(await ask('GET', '/v1/transcript?session=open-1')).toEqual({ status: 200, body: { events: [{ n: 0, kind: 'prompt', text: 'Fix the build' }], running: true, sessions: [], open: [open] } });
+    // What is not listed now is not read, and is not copied.
+    expect(await ask('GET', '/v1/transcript?session=other')).toEqual({ status: 404, body: { error: 'no_conversation' } });
+    expect(await ask('POST', '/v1/copy', { from: 'other' })).toEqual({ status: 404, body: { error: 'no_conversation' } });
+    expect(copies).toEqual([]);
+    const copied = await ask('POST', '/v1/copy', { from: 'open-1' });
+    expect(copied).toMatchObject({ status: 200, body: { ok: true, session: 'copy-1', sessions: [{ id: 'copy-1', title: 'Fix the build' }] } });
+    expect(copies).toEqual([{ id: 'open-1', cwd: '/w/other', title: 'Fix the build' }]);
+  });
 });
+

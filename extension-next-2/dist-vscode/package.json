@@ -1,7 +1,7 @@
 {
   "name": "balto",
   "displayName": "Balto",
-  "description": "Whose move is it on your merge requests? Reads your team's own GitLab from the workspace and reminds you within your working hours. No server, no token.",
+  "description": "Whose move is it on your merge requests? Reads your GitLab, GitLab.com or your team's own, from the workspace and reminds you within your working hours. No server.",
   "version": "0.2.0",
   "publisher": "balto",
   "private": true,
@@ -54,7 +54,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "The address of your team's GitLab, for example `https://code.your-company.example`. Leave it empty and Balto looks in the environment (`BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL`) and then in the git remotes of the workspace. Balto calls GitLab from the workspace with no sign-in and keeps no token."
+          "markdownDescription": "The address of your team's GitLab, for example `https://code.your-company.example`. Leave it empty and Balto looks in the environment (`BALTO_GITLAB_URL`, `GITLAB_URL`, `GITLAB_HOST`, `CI_SERVER_URL`) and then in the git remotes of the workspace. Balto calls GitLab from the workspace. On GitLab.com, or a GitLab that asks for a sign-in, give it an access token in Balto's Settings: VS Code keeps it in its secret storage, and Balto sends it only to the address it was given for."
         },
         "balto.dataFolder": {
           "type": "string",

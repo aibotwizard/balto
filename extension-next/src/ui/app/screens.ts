@@ -10,7 +10,7 @@ import { icon, type IconName } from '../icons';
 import { agreementScreen } from './agreement';
 import { home, keysHelp, myMrsLink, undoLine } from './home';
 import { inbox } from './inbox';
-import { setupScreen } from './setup';
+import { setupScreen, TOKEN_KEPT } from './setup';
 import { availabilityWords, sheetView } from './sheets';
 import { treeScreen } from './tree';
 import type { AppActions, Route, UiState } from './types';
@@ -196,6 +196,27 @@ function notificationsPanel(s: Snapshot, a: AppActions): HTMLElement {
   );
 }
 
+/** Settings, GitLab, in VS Code: no sign-in, or the access token VS Code keeps (UC-36 A5). The token is never in the view. */
+function vscodeGitLab(s: Snapshot, a: AppActions): HTMLElement {
+  const host = hostOf(s.base);
+  const version = s.gitlabVersion ? ` GitLab ${s.gitlabVersion}.` : '';
+  return h(
+    'div',
+    { class: 'panel', 'aria-label': 'GitLab' },
+    h('h3', {}, 'GitLab'),
+    h('p', {}, `${host} · you are @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, s.tokenSet ? 'Access token' : 'No sign-in needed')),
+    s.tokenSet
+      ? h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto calls GitLab from this workspace with your access token, kept in VS Code's secret storage and sent only to ${host}. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`)
+      : h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto calls GitLab from this workspace and keeps no token and no password. GitLab.com, and a GitLab that asks for a sign-in, need an access token. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`),
+    h(
+      'div',
+      { class: 'btnrow', style: 'margin-top:10px' },
+      h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'token-set', onclick: () => a.gitlabToken('set', TOKEN_KEPT) }, s.tokenSet ? 'Use another token…' : 'Use an access token…'),
+      s.tokenSet ? h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'token-remove', onclick: () => a.gitlabToken('remove', 'The token is removed') }, 'Remove the token') : null,
+    ),
+  );
+}
+
 function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
   const team = s.mode === 'team';
   const vscode = inVsCode(s);
@@ -206,7 +227,7 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
     h('h2', {}, 'Settings'),
     h('p', { class: 'muted' }, `${place[0]?.toUpperCase()}${place.slice(1)}`),
     vscode
-      ? h('div', { class: 'panel', 'aria-label': 'GitLab' }, h('h3', {}, 'GitLab'), h('p', {}, `${hostOf(s.base)} · you are @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, 'No sign-in needed')), h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto calls GitLab from this workspace and keeps no token and no password. To use another address, set balto.gitlabUrl in VS Code's settings. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ''}`))
+      ? vscodeGitLab(s, a)
       : h('div', { class: 'panel' }, h('h3', {}, 'GitLab'), h('p', {}, `${hostOf(s.base)} · signed in as @${s.me?.username ?? '?'} `, h('span', { class: 'tag' }, 'Allowed')), h('p', { class: 'small muted', style: 'margin-top:6px' }, `Balto uses your GitLab sign-in${s.tokenSet ? ' and the access token you gave' : ''}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ''}`)),
     h(
       'div',
@@ -242,7 +263,7 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
         h('button', { class: 'item', onclick: () => a.go('agreement') }, h('span', { class: 'grow' }, h('b', {}, team ? 'Working agreement' : 'My way of working'), h('span', { class: 'small muted' }, team ? `Version ${s.teamFile?.agreement.version ?? '?'} · response target ${duration((s.teamFile?.agreement.responseTargetHours ?? 4) * 60)}` : `Response target ${duration(s.own.responseTargetHours * 60)} · at most ${s.own.reminderCapPerDay} reminders a day`)), '›'),
       ),
     ),
-    // In VS Code the view follows VS Code's colour theme, and Balto keeps no token.
+    // In VS Code the view follows VS Code's colour theme, and a token is given in VS Code's own box, not in a field here (UC-36 A5).
     vscode ? null : h('div', { class: 'panel', 'aria-label': 'Appearance' }, h('h3', {}, 'Appearance'), h('div', { class: 'radio themes' }, ...THEMES.map(([value, label]) => h('label', {}, h('input', { type: 'radio', name: 'theme', value, checked: s.theme === value, onchange: () => a.act({ type: 'settings', theme: value }, savedHere(s)) }), h('span', {}, label))))),
     vscode ? null : h(
       'div',
@@ -251,7 +272,7 @@ function settings(s: Snapshot, ui: UiState, a: AppActions): HTMLElement {
       h('p', { class: 'small muted' }, 'Only if your GitLab does not accept Balto with your sign-in. Create a personal access token with the scope api, and paste it here. It stays in this browser.'),
       h('div', { class: 'btnrow', style: 'margin-top:8px' }, h('input', { class: 'field', type: 'password', name: 'token', placeholder: s.tokenSet ? 'A token is set' : 'glpat-…', autocomplete: 'off', 'aria-label': 'GitLab access token' }), h('button', { class: 'btn', style: 'flex:none', onclick: (e: Event) => a.act({ type: 'settings', token: ((e.target as HTMLElement).parentElement?.querySelector('input') as HTMLInputElement).value }, savedHere(s)) }, 'Use this token'), s.tokenSet ? h('button', { class: 'btn', style: 'flex:none', onclick: () => a.act({ type: 'settings', token: null }, 'The token is removed') }, 'Remove') : null),
     ),
-    h('div', { class: 'panel', 'aria-label': 'Data' }, h('h3', {}, `Data in ${place}`), h('p', { class: 'small muted' }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab.${vscode ? ' In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays.' : ''}`), h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'forget', onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
+    h('div', { class: 'panel', 'aria-label': 'Data' }, h('h3', {}, `Data in ${place}`), h('p', { class: 'small muted' }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your GitLab.${vscode ? ' In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays.' : ''}`), h('div', { class: 'btnrow', style: 'margin-top:10px' }, h('button', { class: 'btn', style: 'flex:none', 'data-fid': 'forget', onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
     ui.error ? h('p', { class: 'error', role: 'alert' }, ui.error) : null,
   );
 }

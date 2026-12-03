@@ -24,7 +24,7 @@ flowchart TB
         files[("File store<br/>[Container: JSON files]<br/>One file per key, a lock folder")]
     end
 
-    subgraph gitlab["GitLab [External system, self-hosted]"]
+    subgraph gitlab["GitLab [External system, GitLab.com or self-hosted]"]
         api["REST interface<br/>/api/v4"]
         space[("Team space<br/>[A GitLab project, owned by the team]<br/>team.json, members/*.json")]
     end
@@ -47,7 +47,7 @@ flowchart TB
 
     sw -- "GET, with the member's session<br/>or an access token [HTTPS]" --> api
     cs -- "POST, PUT after a click,<br/>with the page's CSRF token [HTTPS, same origin]" --> api
-    host -- "GET; POST, PUT after a click.<br/>No cookie, no token [HTTPS]" --> api
+    host -- "GET; POST, PUT after a click.<br/>No cookie; the member's token only<br/>where GitLab asks for a sign-in [HTTPS]" --> api
     api --- space
 
     sw -- "chrome.notifications,<br/>badge and icon" --> os
@@ -199,7 +199,7 @@ So GitLab is read once, and a reminder is shown once, in the window that ran it.
 | **Built by** | `node extension-next/build.mjs` → `extension-next/dist/` | The same command → `extension-next/dist-vscode/` and `balto-vscode.vsix` |
 | **Installed by** | "Load unpacked" on `dist/`. A store listing or a forced install by policy is open (N6) | `code --install-extension balto-vscode.vsix`, where the workspace runs ([guide](../guides/install-vscode.md)) |
 | **Runs on** | The member's computer, in Chrome 120 or newer and its relatives (Edge, Brave, Arc) | The machine or dev container of the workspace, VS Code 1.90 or newer |
-| **Needs** | A sign-in to the team's GitLab in that browser | A workspace that reaches GitLab without a sign-in |
+| **Needs** | A sign-in to the team's GitLab in that browser (GitLab.com or the company's own) | A workspace that reaches GitLab without a sign-in, or a personal access token (GitLab.com, or a GitLab that asks for a sign-in), kept in VS Code's secret storage |
 | **Persists in** | The browser profile | The extension's folder; inside a dev container unless `balto.dataFolder` names a mounted folder |
 | **Updates** | Build and reload | Build and install again |
 | **To operate** | Nothing | Nothing |

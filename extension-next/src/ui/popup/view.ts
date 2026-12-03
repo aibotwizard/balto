@@ -64,7 +64,7 @@ function setupView(s: Snapshot, st: PopupState, a: PopupActions): HTMLElement {
         h('p', { class: 'small muted' }, 'Chrome will ask you to confirm.'),
       );
     } else {
-      append(body, step(1), h('h2', {}, 'Open your GitLab, then click the icon again.'), h('p', { class: 'muted' }, 'Balto works with your company\'s own GitLab. It reads only the address you allow.'));
+      append(body, step(1), h('h2', {}, 'Open your GitLab, then click the icon again.'), h('p', { class: 'muted' }, 'Balto works with GitLab.com and with your company\'s own GitLab. It reads only the address you allow.'));
     }
   } else if (s.setup === 'signin') {
     append(body, 

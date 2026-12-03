@@ -42,6 +42,8 @@ export type UiState = {
   undo: Undo | null;
   keysHelp: boolean;
   inboxOnlyMine: boolean;
+  /** UC-09 A6: the Inbox shows the comments on the member's MRs, and nothing else. Left out, it does not. */
+  inboxComments?: boolean;
   /** The Inbox group whose earlier entries are shown. */
   inboxEarlier: string | null;
   busy: string | null;
@@ -78,6 +80,8 @@ export type AppActions = RowActions & {
   handOffInstead(): void;
   keys(open: boolean): void;
   inboxOnlyMine(on: boolean): void;
+  /** UC-09 A6: the filter "Comments", on or off. */
+  inboxComments(on: boolean): void;
   inboxEarlier(id: string | null): void;
   openMr(view: MrView): void;
   openUrl(url: string): void;
@@ -85,6 +89,8 @@ export type AppActions = RowActions & {
   refresh(): void;
   /** Settings, "Forget everything": asked once more, then done. */
   forget(question: string, said: string): void;
+  /** UC-36 A5, VS Code: the host asks for a GitLab access token in its own box, or removes it. */
+  gitlabToken(action: 'set' | 'remove', said: string): void;
   loadGroups(form: 'space' | 'track'): void;
   pickGroup(form: 'space' | 'track', groupId: number): void;
   setSpaceForm(change: Partial<SpaceForm>): void;

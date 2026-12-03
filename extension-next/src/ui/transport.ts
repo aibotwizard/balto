@@ -26,6 +26,11 @@ export interface ViewHost {
   copy(text: string): Promise<void>;
   /** A question answered with yes or no before something that cannot be undone. */
   confirm(question: string): Promise<boolean>;
+  /**
+   * UC-36 A5, VS Code only: the host asks for a GitLab access token in its own box, or removes it.
+   * The view never holds the token. Null when the member closed the box. Chrome has none: its token is a field of Settings.
+   */
+  gitlabToken?(action: 'set' | 'remove'): Promise<Answer | null>;
 }
 
 /**
@@ -106,3 +111,4 @@ export const onActiveMr = (listener: () => void): void => host.onActiveMr(listen
 export const onGo = (listener: (route: string) => void): void => host.onGo(listener);
 export const copyText = (text: string): Promise<void> => host.copy(text);
 export const confirmIt = (question: string): Promise<boolean> => host.confirm(question);
+export const askGitLabToken = (action: 'set' | 'remove'): Promise<Answer | null> => (host.gitlabToken ? host.gitlabToken(action) : Promise.resolve(null));

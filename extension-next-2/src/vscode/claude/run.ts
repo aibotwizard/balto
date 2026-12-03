@@ -12,9 +12,11 @@ const NOT_FOUND = 'Claude Code was not found in this workspace. Install it where
 const NOT_PASSED_ON = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'];
 
 export function createRun(o: { /** Where Claude Code may be, the first that exists is used. */ candidates(): string[]; env: Record<string, string | undefined> }): Run {
-  return ({ prompt, session, resume, cwd, onLine }) => {
+  return ({ prompt, session, resume, copyOf, cwd, onLine }) => {
     const env = Object.fromEntries(Object.entries(o.env).filter(([name]) => !NOT_PASSED_ON.includes(name)));
-    const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', resume ? '--resume' : '--session-id', session];
+    // UC-37 A11: a copy of a session open elsewhere is a new session, under the conversation's own id; the one copied is left as it is.
+    const which = copyOf ? ['--resume', copyOf, '--fork-session', '--session-id', session] : [resume ? '--resume' : '--session-id', session];
+    const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...which];
     let stop: () => void = () => undefined;
     let stopped = false;
 

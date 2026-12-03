@@ -121,7 +121,11 @@
     search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5",
     undo: "M4 9h10a6 6 0 0 1 0 12h-4M4 9l4-4M4 9l4 4",
     wheel: "M12 3a9 9 0 1 0 9 9",
-    bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"
+    bell: "M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4",
+    plus: "M12 5v14M5 12h14",
+    stop: "M7 7h10v10H7z",
+    branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9",
+    send: "M12 19V5M5 12l7-7 7 7"
   };
   function icon(name, options = {}) {
     const size = options.size ?? 16;
@@ -441,6 +445,7 @@
   var confirmIt = (question) => host.confirm(question);
   var claude = (message) => host.claude(message);
   var allowAddress = (pattern) => host.allowAddress(pattern);
+  var askGitLabToken = (action) => host.gitlabToken ? host.gitlabToken(action) : Promise.resolve(null);
 
   // extension-next-2/src/ui/app/agreement.ts
   var EMPTY_AGREEMENT_FORM = { draft: null, base: null, touched: false, check: null, confirm: false, history: null };
@@ -673,6 +678,7 @@
 
   // extension-next-2/src/ui/app/claude.ts
   var EMPTY_CLAUDE = { link: null, selected: null, events: [], next: 0, draft: "", busy: false, error: null };
+  var CLAUDE_MENU = "claude-menu";
   var WORDS2 = {
     unreachable: "VS Code does not answer. Is the workspace open in VS Code, and is Claude Code still shared there? If VS Code gave the port another number, connect with a new code.",
     code_invalid: "VS Code refuses the code. A newer code replaced it, or the sharing was stopped there. Connect with a new code.",
@@ -692,22 +698,30 @@
     off: "The Claude tab is turned off. Turn it on in Settings."
   };
   var sessionsOf = (c) => c.link?.state === "connected" ? c.link.sessions : [];
+  var openOf = (c) => c.link?.state === "connected" ? c.link.open : [];
   var shownSession = (c) => sessionsOf(c).find((s) => s.id === c.selected) ?? null;
+  var shownOpen = (c) => openOf(c).find((s) => s.id === c.selected) ?? null;
   function selectSession(c, id) {
     return id === c.selected ? c : { ...c, selected: id, events: [], next: 0, error: null };
   }
-  function applySessions(c, sessions) {
+  function applySessions(c, sessions, open) {
     if (c.link?.state !== "connected") return c;
-    const held = { ...c, link: { ...c.link, sessions } };
-    return sessions.some((s) => s.id === c.selected) ? held : { ...held, selected: sessions[0]?.id ?? null, events: [], next: 0 };
+    const held = { ...c, link: { ...c.link, sessions, open: open ?? c.link.open } };
+    const there = sessions.some((s) => s.id === c.selected) || held.link.open.some((s) => s.id === c.selected);
+    return there ? held : { ...held, selected: sessions[0]?.id ?? null, events: [], next: 0 };
   }
   function applyEvents(c, session, e) {
-    const listed = applySessions(c, e.sessions);
+    const listed = applySessions(c, e.sessions, e.open);
     if (session !== c.selected || listed.selected !== session) return listed;
     if (e.next < c.next) return { ...listed, events: [], next: 0 };
     const held = c.events.filter((event) => event.n >= e.first);
     const last = held[held.length - 1]?.n ?? -1;
     return { ...listed, events: [...held, ...e.events.filter((event) => event.n > last)], next: e.next };
+  }
+  function applyTranscript(c, session, t) {
+    const listed = applySessions(c, t.sessions, t.open);
+    if (session !== c.selected || listed.selected !== session) return listed;
+    return { ...listed, events: t.events, next: t.events.length };
   }
   function words(text) {
     const block = h("div", { class: "cl-text" });
@@ -717,6 +731,7 @@
     });
     return block;
   }
+  var working = () => h("p", { class: "cl-working", role: "status" }, h("span", { class: "cl-star", "aria-hidden": "true" }, "\u273B"), " Claude is working\u2026");
   function log(c) {
     const root2 = h("div", { id: "claude-log", class: "claude-log", role: "log", "aria-label": "The conversation with Claude Code" });
     let text = "";
@@ -731,8 +746,8 @@
         continue;
       }
       flush();
-      if (event.kind === "prompt") append(root2, h("div", { class: "cl-prompt" }, h("b", {}, "You"), h("p", {}, event.text)));
-      else if (event.kind === "tool") append(root2, h("p", { class: "cl-tool small muted" }, [event.name, event.about].filter(Boolean).join(" ")));
+      if (event.kind === "prompt") append(root2, h("div", { class: "cl-prompt", "aria-label": "You" }, h("p", {}, event.text)));
+      else if (event.kind === "tool") append(root2, h("p", { class: "cl-tool" }, h("b", {}, event.name), event.about ? h("code", {}, event.about) : null));
       else if (event.kind === "denied") {
         denied = true;
         append(root2, h("p", { class: "cl-denied small" }, `Not allowed: ${[event.name, event.about].filter(Boolean).join(" ")}`));
@@ -741,79 +756,110 @@
     }
     flush();
     if (denied) append(root2, h("p", { class: "cl-hint small muted" }, "What Claude Code may do without asking is set in Claude Code's own settings in the workspace. Balto changes none of it."));
-    if (c.events.length === 0) append(root2, h("p", { class: "cl-empty muted" }, "Nothing yet. Ask Claude Code about the workspace, or ask it to do something there."));
-    if (shownSession(c)?.running) append(root2, h("p", { class: "cl-working small", role: "status" }, "Claude is working\u2026"));
+    const open = shownOpen(c);
+    if (c.events.length === 0) append(root2, h("p", { class: "cl-empty muted" }, open ? "Nothing to show of this session yet." : "Nothing yet. Ask Claude Code about the workspace, or ask it to do something there."));
+    if (shownSession(c)?.running || open?.running) append(root2, working());
     return root2;
   }
   var UNTITLED = "New conversation";
-  function workingMark() {
-    const mark = pill("primary", "wheel", "Working", "Claude is working in this conversation");
-    mark.classList.add("cl-mark");
-    return mark;
-  }
-  function sessionList(c, a) {
+  var WHERE = { vscode: "VS Code", terminal: "Terminal", other: "Claude Code" };
+  var projectWords = (p) => p.branch ? `${p.name} \u2387 ${p.branch}` : p.name;
+  var workingWord = (running) => running ? " \xB7 working" : "";
+  function switcher(c, a) {
     const sessions = sessionsOf(c);
-    if (sessions.length === 0) return null;
-    const last = sessions.length - 1;
-    const stop = sessions.some((s) => s.id === c.selected) ? c.selected : sessions[0]?.id;
-    const onKey = (at, id) => (e) => {
-      const key = e.key;
-      const to = key === "ArrowDown" || key === "ArrowRight" ? at === last ? 0 : at + 1 : key === "ArrowUp" || key === "ArrowLeft" ? at === 0 ? last : at - 1 : key === "Home" ? 0 : key === "End" ? last : -1;
-      if (to < 0 && key !== "Delete") return;
-      e.preventDefault();
-      if (key === "Delete") a.claudeClose(id);
-      else a.claudeSelect(sessions[to]?.id ?? id);
-    };
+    const open = openOf(c);
+    const shown = shownSession(c) ?? shownOpen(c);
+    const option = (id, label) => h("option", { value: id, selected: id === c.selected }, label);
+    const groups = [];
+    if (sessions.length > 0 || !shown) {
+      groups.push(
+        h(
+          "optgroup",
+          { label: "In Balto" },
+          ...sessions.map((s) => option(s.id, `${s.title || UNTITLED}${workingWord(s.running)}`)),
+          // With nothing shown, the prompt starts a conversation: the switcher says so.
+          shown ? null : option("", UNTITLED)
+        )
+      );
+    }
+    const byProject = /* @__PURE__ */ new Map();
+    for (const s of open) {
+      const key = s.project ? projectWords(s.project) : "Other folders";
+      byProject.set(key, [...byProject.get(key) ?? [], s]);
+    }
+    for (const [label, list2] of byProject) groups.push(h("optgroup", { label }, ...list2.map((s) => option(s.id, `${s.title || UNTITLED} \xB7 ${WHERE[s.where]}${workingWord(s.running)}`))));
+    const name = shown?.title || UNTITLED;
+    const running = shown?.running === true;
     return h(
-      "div",
-      { class: "cl-sessions", role: "tablist", "aria-label": "Conversations with Claude Code", "aria-orientation": "vertical" },
-      ...sessions.map((s, at) => {
-        const name = s.title || UNTITLED;
-        const shown = s.id === c.selected;
-        return h(
-          "div",
-          { class: `cl-session${shown ? " on" : ""}`, role: "presentation" },
-          h(
-            "button",
-            { type: "button", class: "cl-tab", role: "tab", "aria-selected": String(shown), "aria-controls": "claude-log", tabindex: s.id === stop ? 0 : -1, title: name, "data-fid": `claude-session-${s.id}`, "data-session": s.id, onclick: () => a.claudeSelect(s.id), onkeydown: onKey(at, s.id) },
-            h("span", { class: "cl-title" }, name),
-            s.running ? workingMark() : null
-          ),
-          iconButton("cross", `Close conversation: ${name}`, { class: "icon cl-close", "data-fid": `claude-close-${s.id}`, onclick: () => a.claudeClose(s.id) })
-        );
-      })
+      "label",
+      { class: `cc-chip cc-switch${running ? " working" : ""}`, title: `${name}${running ? ": Claude is working" : ""}. Switch to another conversation or session.` },
+      running ? icon("wheel", { size: 12 }) : icon("chat", { size: 12 }),
+      h("span", { class: "cc-switch-name" }, name),
+      icon("down", { size: 12 }),
+      h(
+        "select",
+        {
+          "aria-label": "Conversation",
+          "data-fid": "claude-switch",
+          onchange: (e) => {
+            const id = e.target.value;
+            if (id) a.claudeSelect(id);
+          }
+        },
+        ...groups
+      )
     );
   }
-  function head(c, a) {
+  function projectChip(c) {
     const link = c.link;
-    const root2 = h("div", { id: "claude-head", class: "claude-head" });
-    if (link?.state !== "connected") return root2;
+    if (link?.state !== "connected") return null;
+    const project = shownOpen(c)?.project ?? shownSession(c)?.project ?? link.project;
+    const name = project?.name ?? link.workspace;
+    if (!name) return null;
+    return h(
+      "span",
+      { class: "cc-project", "data-fid": "claude-project", title: project?.branch ? `Git repository ${name}, branch ${project.branch}` : `Folder ${name}` },
+      icon("folder", { size: 12 }),
+      h("span", { class: "cc-project-name" }, name),
+      project?.branch ? h("span", { class: "cc-branch" }, icon("branch", { size: 12 }), project.branch) : null
+    );
+  }
+  function menuItems(c, a) {
     const shown = shownSession(c);
-    return append(
-      root2,
-      h("p", {}, h("b", {}, `Claude Code in ${link.workspace || "your workspace"}`), " ", h("span", { class: "tag" }, "Connected")),
+    const items = [{ label: UNTITLED, run: () => a.claudeNew() }];
+    if (shown && shown.next > 0) items.push({ label: "Open in VS Code", run: () => a.claudeOpen() });
+    if (shown) items.push({ label: "Close conversation", run: () => a.claudeClose(shown.id) });
+    if (c.link?.state === "connected") items.push("sep", { label: "Disconnect", run: () => a.claudeDisconnect() });
+    return items;
+  }
+  function bar(c, ui2, a) {
+    const running = shownSession(c)?.running === true;
+    const menuOpen = ui2.menu === CLAUDE_MENU;
+    const link = c.link;
+    return h(
+      "div",
+      { id: "claude-bar", class: "cc-bar" },
+      h("div", { class: "cc-bar-start" }, switcher(c, a), projectChip(c)),
       h(
         "div",
-        { class: "btnrow claude-tools" },
-        h("button", { class: "link", "data-fid": "claude-new", title: "Starts another conversation. The ones in the list are kept, and Claude goes on working in them.", onclick: () => a.claudeNew() }, UNTITLED),
-        // Before the first prompt, Claude Code has no conversation to show.
-        h("button", { class: "link", disabled: !shown || shown.next === 0, "data-fid": "claude-open", title: "Shows this conversation in the Claude Code extension of that VS Code window", onclick: () => a.claudeOpen() }, "Open in VS Code"),
-        h("button", { class: "link", "data-fid": "claude-disconnect", title: `Forgets ${link.address} and the code in this browser`, onclick: () => a.claudeDisconnect() }, "Disconnect")
-      ),
-      sessionList(c, a)
+        { class: "cc-bar-end" },
+        h(
+          "div",
+          { class: "cc-menu-at" },
+          iconButton("more", "Conversation actions", { class: "icon cc-icon", "aria-haspopup": "menu", "aria-expanded": String(menuOpen), "data-fid": "claude-more", "data-menu-button": CLAUDE_MENU, title: link?.state === "connected" ? `Conversation actions. Connected to ${link.address}` : "Conversation actions", onclick: () => a.menu(menuOpen ? null : CLAUDE_MENU) }),
+          menuOpen ? menuView(CLAUDE_MENU, menuItems(c, a), { open: () => void 0, close: () => a.menu(null) }) : null
+        ),
+        running ? iconButton("stop", "Stop", { class: "cc-send stop", "data-fid": "claude-stop", title: "Stop. Claude goes on when this panel is closed, until you stop it.", onclick: () => a.claudeStop() }) : iconButton("send", "Send", { class: "cc-send", disabled: c.busy, "data-fid": "claude-send", title: "Send. Enter sends, Shift with Enter is a new line.", onclick: () => a.claudeSend() })
+      )
     );
   }
-  function actionsRow(c, a) {
-    const running = shownSession(c)?.running === true;
-    return h(
-      "div",
-      { id: "claude-actions", class: "btnrow" },
-      running ? h("button", { class: "btn", style: "flex:none", "data-fid": "claude-stop", onclick: () => a.claudeStop() }, "Stop") : h("button", { class: "btn primary", style: "flex:none", disabled: c.busy, "data-fid": "claude-send", onclick: () => a.claudeSend() }, "Send"),
-      h("span", { class: "small muted" }, running ? "Claude goes on when this panel is closed." : "Enter sends, Shift with Enter is a new line.")
-    );
+  function notice(c) {
+    const open = shownOpen(c);
+    if (!open) return null;
+    return h("p", { id: "claude-notice", class: "cc-notice" }, h("b", {}, `Open in ${WHERE[open.where]}`), " \xB7 what you send continues it here as a copy; the session there is left as it is.");
   }
   function claudeParts(_s, ui2, a) {
-    return { head: head(ui2.claude, a), log: log(ui2.claude), actions: actionsRow(ui2.claude, a) };
+    return { log: log(ui2.claude), bar: bar(ui2.claude, ui2, a), notice: notice(ui2.claude) ?? h("p", { id: "claude-notice", hidden: true }) };
   }
   function connectPanel(c, a) {
     const connect = (from) => {
@@ -838,26 +884,26 @@
   function claudeScreen(s, ui2, a) {
     const c = ui2.claude;
     const link = c.link;
-    const root2 = h("div", { class: "stack claude" }, h("h2", {}, "Claude"));
     const error = c.error ? h("p", { class: "error", role: "alert" }, WORDS2[c.error]) : null;
-    if (!link) return append(root2, h("div", { class: "skeleton" }));
-    if (link.state === "none") return append(root2, connectPanel(c, a), error);
+    if (!link) return h("div", { class: "stack claude" }, h("h2", {}, "Claude"), h("div", { class: "skeleton" }));
+    if (link.state === "none") return append(h("div", { class: "stack claude" }, h("h2", {}, "Claude")), connectPanel(c, a), error);
     if (link.state === "lost") {
       const said = link.reason === "unreachable" ? WORDS2.unreachable.replace("VS Code does not answer.", `VS Code does not answer at ${link.address}.`) : WORDS2[link.reason];
       return append(
-        root2,
+        h("div", { class: "stack claude" }, h("h2", {}, "Claude")),
         h("p", { class: "banner late", role: "alert" }, said),
         h("div", { class: "btnrow" }, h("button", { class: "btn primary", style: "flex:none", disabled: c.busy, "data-fid": "claude-retry", onclick: () => a.claudeRetry() }, "Try again"), h("button", { class: "btn", style: "flex:none", "data-fid": "claude-disconnect", onclick: () => a.claudeDisconnect() }, "Connect with a new code"))
       );
     }
     const parts = claudeParts(s, ui2, a);
+    const open = shownOpen(c);
     const field2 = h(
       "textarea",
       {
-        class: "field claude-prompt",
+        class: "cc-input",
         name: "prompt",
-        rows: 3,
-        placeholder: "Ask Claude Code\u2026",
+        rows: 2,
+        placeholder: open ? "Continue this session here\u2026" : "Ask Claude Code\u2026",
         "aria-label": "Prompt for Claude Code",
         "data-fid": "claude-prompt",
         oninput: (e) => a.claudeDraft(e.target.value),
@@ -870,7 +916,7 @@
       },
       c.draft
     );
-    return append(root2, parts.head, parts.log, h("div", { class: "claude-composer" }, field2, parts.actions), error);
+    return append(h("div", { class: "stack claude connected" }), parts.log, h("div", { class: "cc-composer" }, parts.notice, field2, parts.bar), error);
   }
 
   // extension-next-2/src/engine/queue.ts
@@ -944,7 +990,7 @@
     if (v.actions.includes("reassign")) return h("button", { class: `${cls} gitlab-mark`, "data-fid": `${id}:next`, disabled: ctx.busy, onclick: () => a.inSidePanel ? a.inSidePanel(v.key) : a.sheet(v.key, "reassign") }, next ? `Reassign to ${next}\u2026` : "Reassign\u2026");
     return null;
   }
-  function menuItems(v, ctx, a) {
+  function menuItems2(v, ctx, a) {
     const items = [{ heading: "In GitLab" }, { label: "Overview", href: v.links.overview }, { label: "Changes", href: v.links.changes }];
     if (v.links.pipeline) items.push({ label: "Pipeline", href: v.links.pipeline });
     if (v.links.ticket && v.ticket) items.push({ label: `${v.ticket} in Jira`, href: v.links.ticket });
@@ -1001,7 +1047,7 @@
     const pipeline = v.pipeline === "failed" && v.links.pipeline ? gitlabLink(v.links.pipeline, { class: "pillx late", title: "Pipeline failed: open it in GitLab", "data-fid": `${id}:pipe` }, a.open, icon("cross", { size: 12 }), "Pipeline") : v.pipeline === "success" ? h("span", { class: "pipe", title: "Pipeline passed" }, icon("check", { size: 12, label: "Pipeline passed" })) : null;
     const foot = options.pills ? [statePill(v), movePill(v, ctx.me), clockPill(v)] : [chip(v)];
     foot.push(agentTag(v), pipeline, v.urgent ? h("i", { class: "flag" }, "urgent") : null, v.returned ? h("i", { class: "flag back" }, "Back: asked again") : null, ctx.onTabKey === v.key ? h("i", { class: "flag" }, ctx.onTabWords ?? "open in this tab") : null);
-    const bar = h(
+    const bar2 = h(
       "span",
       { class: "rowbar" },
       nextAction(v, ctx, a, id),
@@ -1020,8 +1066,8 @@
         options.header ?? null,
         title,
         h("span", { class: "small muted" }, options.showHolder ? `${holderWords(v, ctx.me)} \xB7 ${v.projectPath}` : metaLine(v)),
-        h("div", { class: "rowline" }, h("span", { class: "rowfoot" }, ...foot), bar),
-        menuOpen ? menuView(id, menuItems(v, ctx, a), { open: a.open, close: () => a.menu(null) }) : null,
+        h("div", { class: "rowline" }, h("span", { class: "rowfoot" }, ...foot), bar2),
+        menuOpen ? menuView(id, menuItems2(v, ctx, a), { open: a.open, close: () => a.menu(null) }) : null,
         options.footer ?? null,
         open ? details(v, ctx, a, id) : null
       )
@@ -1249,12 +1295,14 @@
     author_idle: "clock",
     unmerged: "merge",
     digest: "list",
-    weekend: "calendar"
+    weekend: "calendar",
+    comments: "chat"
   };
   var sentence = (e) => e.event ?? e.title;
-  var groupId = (g) => g.mr ?? g.entries[0]?.id ?? "";
-  function eventLine(e, s, unread) {
-    return h("span", { class: "evline" }, h("span", { class: "evicon" }, icon(MOMENT[e.kind ?? ""] ?? "bell", { size: 14 })), h("b", { class: "grow" }, sentence(e)), h("span", { class: "small muted" }, ago(e.at, s.now)), unread ? h("i", { class: "dot", role: "img", "aria-label": "unread" }) : null);
+  var groupId = (g) => g.id;
+  var openTag = (n) => h("span", { class: `tag${n === 0 ? " no" : ""}` }, n === 0 ? "All resolved" : `${n} unresolved`);
+  function eventLine(e, s, unread, extra = null) {
+    return h("span", { class: "evline" }, h("span", { class: "evicon" }, icon(MOMENT[e.kind ?? ""] ?? "bell", { size: 14 })), h("b", { class: "grow" }, sentence(e)), extra, h("span", { class: "small muted" }, ago(e.at, s.now)), unread ? h("i", { class: "dot", role: "img", "aria-label": "unread" }) : null);
   }
   function earlier(g, s, ui2, a) {
     const rest = g.entries.slice(1);
@@ -1270,27 +1318,42 @@
   }
   function entry(g, s, ui2, a) {
     const first = g.entries[0];
-    const header = eventLine(first, s, g.unread);
+    const header = eventLine(first, s, g.unread, g.comments === null ? null : openTag(g.comments));
     if (g.view) {
-      return mrRow(g.view, rowContext(s, ui2), a, { list: "inbox", variant: "compact", pills: true, header, footer: earlier(g, s, ui2, a), dim: g.view.dismissedAt !== null });
+      return mrRow(g.view, rowContext(s, ui2), a, { list: g.comments === null ? "inbox" : "comments", variant: "compact", pills: true, header, footer: earlier(g, s, ui2, a), dim: g.view.dismissedAt !== null || g.settled });
     }
     const about = g.mr ? h("span", { class: "small muted" }, `${first.mrTitle ?? g.mr} \xB7 ${first.message} \xB7 no longer open`) : h("span", { class: "small muted" }, first.message);
     const queue = g.mr === null ? h("span", { class: "rowbar" }, h("button", { class: "btn sm", "data-fid": `inbox|${groupId(g)}:queue`, onclick: () => a.go("home") }, "Open the queue")) : null;
     return h("div", { class: `row ${g.settled ? "dimrow" : ""}`, role: "listitem" }, h("div", { class: "rowtext" }, header, about, queue, earlier(g, s, ui2, a)));
   }
+  function commentsFilter(s, ui2, a) {
+    const n = s.comments.open;
+    return h(
+      "button",
+      { class: "btn sm toggle", "aria-pressed": String(ui2.inboxComments === true), "aria-label": `Comments, ${n} unresolved${s.comments.unread ? ", new" : ""}`, "data-fid": "inbox-comments", onclick: () => a.inboxComments(ui2.inboxComments !== true) },
+      icon("chat", { size: 14 }),
+      "Comments",
+      h("span", { class: `tag${n === 0 ? " no" : ""}` }, String(n)),
+      s.comments.unread ? h("i", { class: "dot", role: "img", "aria-label": "unread" }) : null
+    );
+  }
   function inbox(s, ui2, a) {
     const root2 = h("div", { class: "stack" }, h("h2", {}, "Inbox"));
-    if (s.inbox.length === 0) return append(root2, h("p", { class: "banner" }, "Nothing was shown in the last 14 days."));
-    const groups = ui2.inboxOnlyMine ? s.inbox.filter((g) => g.needsMe) : s.inbox;
+    const comments = ui2.inboxComments === true;
+    const shown = s.inbox.filter((g) => g.comments !== null === comments);
+    const groups = ui2.inboxOnlyMine ? shown.filter((g) => g.needsMe) : shown;
+    const about = comments ? "Comments others started on your MRs that can be resolved, in the last 14 days. The number is how many are unresolved now; Balto keeps no text of them." : `What Balto showed you in the last 14 days, kept in ${here(s)}. Each entry shows the MR as it stands now.`;
+    const empty = comments ? "Nobody started a comment on your MRs in the last 14 days." : "Nothing was shown in the last 14 days.";
     append(
       root2,
-      h("div", { class: "inboxhead" }, h("p", { class: "small muted grow" }, `What Balto showed you in the last 14 days, kept in ${here(s)}. Each entry shows the MR as it stands now.`), h("button", { class: `btn sm toggle`, "aria-pressed": String(ui2.inboxOnlyMine), "data-fid": "only-mine", onclick: () => a.inboxOnlyMine(!ui2.inboxOnlyMine) }, "Only what needs me")),
-      groups.length > 0 ? h("div", { class: "card inbox", role: "list", "aria-label": "Inbox" }, ...groups.map((g) => entry(g, s, ui2, a))) : h("p", { class: "banner" }, "Nothing in the Inbox needs you now.")
+      h("div", { class: "inboxhead" }, h("p", { class: "small muted grow" }, about), h("span", { class: "filters" }, h("button", { class: `btn sm toggle`, "aria-pressed": String(ui2.inboxOnlyMine), "data-fid": "only-mine", onclick: () => a.inboxOnlyMine(!ui2.inboxOnlyMine) }, "Only what needs me"), commentsFilter(s, ui2, a))),
+      shown.length === 0 ? h("p", { class: "banner" }, empty) : groups.length > 0 ? h("div", { class: "card inbox", role: "list", "aria-label": comments ? "Comments" : "Inbox" }, ...groups.map((g) => entry(g, s, ui2, a))) : h("p", { class: "banner" }, "Nothing in the Inbox needs you now.")
     );
     return root2;
   }
 
   // extension-next-2/src/ui/app/setup.ts
+  var TOKEN_KEPT = "The token is kept in VS Code";
   function addressField(a, ui2, label) {
     const use = (from) => {
       const base = from.closest(".btnrow")?.querySelector("input")?.value.trim() ?? "";
@@ -1317,8 +1380,15 @@
       append(
         body,
         h("h2", {}, "GitLab did not say who you are."),
-        h("p", {}, `${hostOf(s.base)} named no user, so Balto cannot read your merge requests. Balto expects this workspace to reach GitLab without a sign-in; it keeps no token.`),
-        h("div", { class: "btnrow" }, h("button", { class: "btn primary", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "signin-retry", onclick: () => a.act({ type: "setup:signin" }, "Asked GitLab again") }, ui2.busy ?? "Try again")),
+        h("p", {}, `${hostOf(s.base)} named no user, so Balto cannot read your merge requests.`),
+        h("p", {}, "GitLab.com, and a GitLab that asks for a sign-in, need a personal access token with the scope api. You type it in VS Code's own box; VS Code keeps it in its secret storage, and Balto sends it only to this address."),
+        h(
+          "div",
+          { class: "btnrow" },
+          h("button", { class: "btn primary", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "signin-token", onclick: () => a.gitlabToken("set", TOKEN_KEPT) }, "Use an access token\u2026"),
+          h("button", { class: "btn", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "signin-retry", onclick: () => a.act({ type: "setup:signin" }, "Asked GitLab again") }, ui2.busy ?? "Try again")
+        ),
+        h("p", { class: "small muted", style: "margin-top:8px" }, 'A workspace that reaches GitLab without a sign-in needs no token: then "Try again".'),
         h("p", { class: "small muted", style: "margin-top:8px" }, "Is this the wrong address?"),
         addressField(a, ui2, "Use this address")
       );
@@ -1621,6 +1691,32 @@
       h("p", { class: "small muted", style: "margin-top:8px" }, vscode ? "Nothing appears after the test? VS Code's Do Not Disturb hides notifications: click the bell at the right end of the status bar." : "Nothing appears after the test? On a Mac: System Settings, Notifications, Google Chrome, allow notifications and choose Alerts to keep them on screen. On Windows: Settings, System, Notifications, Google Chrome. Focus or Do Not Disturb also hides them.")
     );
   }
+  function vscodeGitLab(s, a) {
+    const host2 = hostOf(s.base);
+    const version = s.gitlabVersion ? ` GitLab ${s.gitlabVersion}.` : "";
+    return h(
+      "div",
+      { class: "panel", "aria-label": "GitLab" },
+      h("h3", {}, "GitLab"),
+      h("p", {}, `${host2} \xB7 you are @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, s.tokenSet ? "Access token" : "No sign-in needed")),
+      s.tokenSet ? h("p", { class: "small muted", style: "margin-top:6px" }, `Balto calls GitLab from this workspace with your access token, kept in VS Code's secret storage and sent only to ${host2}. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`) : h("p", { class: "small muted", style: "margin-top:6px" }, `Balto calls GitLab from this workspace and keeps no token and no password. GitLab.com, and a GitLab that asks for a sign-in, need an access token. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`),
+      h(
+        "div",
+        { class: "btnrow", style: "margin-top:10px" },
+        h("button", { class: "btn", style: "flex:none", "data-fid": "token-set", onclick: () => a.gitlabToken("set", TOKEN_KEPT) }, s.tokenSet ? "Use another token\u2026" : "Use an access token\u2026"),
+        s.tokenSet ? h("button", { class: "btn", style: "flex:none", "data-fid": "token-remove", onclick: () => a.gitlabToken("remove", "The token is removed") }, "Remove the token") : null
+      )
+    );
+  }
+  function actionBar(s, ui2, a) {
+    if (ui2.view === "full") return null;
+    return h(
+      "div",
+      { class: "actionbar", role: "group", "aria-label": "Actions" },
+      h("h3", {}, "Actions"),
+      h("div", { class: "icons" }, myMrsLink(s, a.openUrl), iconButton("expand", "Open the full view", { "data-fid": "full", onclick: () => a.openFull("home") }))
+    );
+  }
   function settings(s, ui2, a) {
     const team2 = s.mode === "team";
     const vscode = inVsCode(s);
@@ -1629,8 +1725,9 @@
       "div",
       { class: "stack" },
       h("h2", {}, "Settings"),
+      actionBar(s, ui2, a),
       h("p", { class: "muted" }, `${place[0]?.toUpperCase()}${place.slice(1)}`),
-      vscode ? h("div", { class: "panel", "aria-label": "GitLab" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 you are @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "No sign-in needed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto calls GitLab from this workspace and keeps no token and no password. To use another address, set balto.gitlabUrl in VS Code's settings. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)) : h("div", { class: "panel" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 signed in as @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "Allowed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto uses your GitLab sign-in${s.tokenSet ? " and the access token you gave" : ""}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)),
+      vscode ? vscodeGitLab(s, a) : h("div", { class: "panel" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 signed in as @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "Allowed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto uses your GitLab sign-in${s.tokenSet ? " and the access token you gave" : ""}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)),
       h(
         "div",
         { class: "panel" },
@@ -1665,7 +1762,7 @@
           h("button", { class: "item", onclick: () => a.go("agreement") }, h("span", { class: "grow" }, h("b", {}, team2 ? "Working agreement" : "My way of working"), h("span", { class: "small muted" }, team2 ? `Version ${s.teamFile?.agreement.version ?? "?"} \xB7 response target ${duration((s.teamFile?.agreement.responseTargetHours ?? 4) * 60)}` : `Response target ${duration(s.own.responseTargetHours * 60)} \xB7 at most ${s.own.reminderCapPerDay} reminders a day`)), "\u203A")
         )
       ),
-      // In VS Code the view follows VS Code's colour theme, and Balto keeps no token.
+      // In VS Code the view follows VS Code's colour theme, and a token is given in VS Code's own box, not in a field here (UC-36 A5).
       vscode ? null : h("div", { class: "panel", "aria-label": "Appearance" }, h("h3", {}, "Appearance"), h("div", { class: "radio themes" }, ...THEMES.map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "theme", value, checked: s.theme === value, onchange: () => a.act({ type: "settings", theme: value }, savedHere(s)) }), h("span", {}, label))))),
       vscode ? null : h(
         "div",
@@ -1682,7 +1779,7 @@
         h("label", { class: "check" }, h("input", { type: "checkbox", name: "claudeTab", checked: s.claudeTab, "data-fid": "claude-tab", onchange: (e) => a.act({ type: "settings", claudeTab: e.target.checked }, savedHere(s)) }), h("b", {}, "Show the Claude tab")),
         h("p", { class: "small muted", style: "margin-top:6px" }, "The Claude tab sends prompts to Claude Code in your workspace in VS Code and shows its answers. While it is off, Balto asks nothing of this computer, and the connection to VS Code is forgotten.")
       ),
-      h("div", { class: "panel", "aria-label": "Data" }, h("h3", {}, `Data in ${place}`), h("p", { class: "small muted" }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab.${vscode ? " In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays." : ""}`), h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", "data-fid": "forget", onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
+      h("div", { class: "panel", "aria-label": "Data" }, h("h3", {}, `Data in ${place}`), h("p", { class: "small muted" }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your GitLab.${vscode ? " In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays." : ""}`), h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", "data-fid": "forget", onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
       ui2.error ? h("p", { class: "error", role: "alert" }, ui2.error) : null
     );
   }
@@ -1791,7 +1888,6 @@
       h(
         "div",
         { class: "sidepanel balto" },
-        h("div", { class: "head" }, h("span", { class: "mark", "aria-hidden": "true" }), h("span", { class: "name" }, s.space?.name ?? "Balto"), h("span", { class: "grow" }), ready ? myMrsLink(s, a.openUrl) : null, iconButton("expand", "Open the full view", { "data-fid": "full", onclick: () => a.openFull(ui2.route) })),
         h("main", { class: "sp-scroll", "data-scroll": "main" }, back, content, undo, toast),
         sheet,
         ready ? h("nav", { class: "sp-nav", "aria-label": "Balto" }, ...bottom.map(([route, name, label]) => h("button", { "aria-current": ui2.route === route || route === "more" && UNDER_MORE.includes(ui2.route) ? "page" : null, "data-fid": `nav-${route}`, onclick: () => a.go(route) }, icon(name, { size: 18 }), h("span", {}, label), route === "inbox" && s.unread > 0 ? h("i", { class: "dot", role: "img", "aria-label": "unread" }) : null))) : null
@@ -1824,6 +1920,7 @@
     undo: null,
     keysHelp: false,
     inboxOnlyMine: false,
+    inboxComments: false,
     inboxEarlier: null,
     busy: null,
     error: null,
@@ -1900,12 +1997,20 @@
     if (undo) undoTimer = setTimeout(() => (ui.undo = null, draw()), UNDO_MS);
   }
   async function call(message, toast) {
+    return through(() => send(message), toast);
+  }
+  async function through(asked, toast) {
     ui.busy = "Asking GitLab\u2026";
     ui.error = null;
     ui.menu = null;
     offerUndo(null);
     draw();
-    const answer = await send(message);
+    const answer = await asked();
+    if (!answer) {
+      ui.busy = null;
+      draw();
+      return null;
+    }
     snapshot = answer.snapshot;
     ui.busy = null;
     if (answer.ok) {
@@ -1928,27 +2033,25 @@
   };
   function drawClaude() {
     if (!snapshot || ui.route !== "claude") return;
-    const old = { head: document.getElementById("claude-head"), log: document.getElementById("claude-log"), actions: document.getElementById("claude-actions") };
-    if (!old.head || !old.log || !old.actions) return draw();
+    const old = { log: document.getElementById("claude-log"), bar: document.getElementById("claude-bar"), notice: document.getElementById("claude-notice") };
+    if (!old.log || !old.bar || !old.notice) return draw();
     const scroller = claudeScroller();
     const atEnd = scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80 : false;
     const active = document.activeElement;
-    const fid = active instanceof HTMLElement && (old.head.contains(active) || old.actions.contains(active)) ? active.dataset.fid ?? null : null;
+    const fid = active instanceof HTMLElement && old.bar.contains(active) ? active.dataset.fid ?? null : null;
     const parts = claudeParts(snapshot, ui, actions);
-    old.head.replaceWith(parts.head);
     old.log.replaceWith(parts.log);
-    old.actions.replaceWith(parts.actions);
-    if (fid) [parts.head, parts.actions].flatMap((part) => Array.from(part.querySelectorAll("[data-fid]"))).find((el) => el.dataset.fid === fid)?.focus({ preventScroll: true });
+    old.bar.replaceWith(parts.bar);
+    old.notice.replaceWith(parts.notice);
+    if (fid) Array.from(parts.bar.querySelectorAll("[data-fid]")).find((el) => el.dataset.fid === fid)?.focus({ preventScroll: true });
     if (atEnd) claudeToEnd();
   }
-  var claudeTab = (session) => Array.from(root.querySelectorAll('.claude [role="tab"]')).find((tab) => tab.dataset.session === session);
-  var inClaudeList = () => document.activeElement?.closest('.claude [role="tablist"]') != null;
   var claudeIsLost = (error) => error === "unreachable" || error === "code_invalid" || error === "bridge_old";
   async function claudeState() {
     const answer = await claude({ type: "claude:state" });
     const link = answer.ok ? answer.data : { state: "none" };
     ui.claude = { ...ui.claude, link, busy: false };
-    if (link.state === "connected") ui.claude = applySessions(ui.claude, link.sessions);
+    if (link.state === "connected") ui.claude = applySessions(ui.claude, link.sessions, link.open);
     draw();
   }
   var CLAUDE_LIST_EVERY_MS = 3e3;
@@ -1964,9 +2067,30 @@
           const answer2 = await claude({ type: "claude:sessions" });
           if (!current()) return;
           if (!answer2.ok) return void (failed = true);
-          ui.claude = applySessions(ui.claude, answer2.data.sessions);
-          if (ui.claude.selected !== null) drawClaude();
-          else await new Promise((resolve) => setTimeout(resolve, CLAUDE_LIST_EVERY_MS));
+          const lists = answer2.data;
+          ui.claude = applySessions(ui.claude, lists.sessions, lists.open);
+          drawClaude();
+          if (ui.claude.selected === null) await new Promise((resolve) => setTimeout(resolve, CLAUDE_LIST_EVERY_MS));
+          continue;
+        }
+        if (shownOpen(ui.claude)) {
+          const first = ui.claude.events.length === 0;
+          const answer2 = await claude({ type: "claude:transcript", session });
+          if (!current()) return;
+          if (!answer2.ok) {
+            if (answer2.error !== "no_conversation") return void (failed = true);
+            const lists = await claude({ type: "claude:sessions" });
+            if (!current()) return;
+            if (!lists.ok) return void (failed = true);
+            const both = lists.data;
+            ui.claude = applySessions(ui.claude, both.sessions, both.open.filter((s) => s.id !== session));
+            drawClaude();
+            continue;
+          }
+          ui.claude = applyTranscript(ui.claude, session, answer2.data);
+          drawClaude();
+          if (first && ui.claude.selected === session) claudeToEnd();
+          await new Promise((resolve) => setTimeout(resolve, CLAUDE_LIST_EVERY_MS));
           continue;
         }
         const from = ui.claude.next;
@@ -1976,7 +2100,8 @@
           const list2 = answer.error === "no_conversation" ? await claude({ type: "claude:sessions" }) : answer;
           if (!current()) return;
           if (!list2.ok) return void (failed = true);
-          ui.claude = applySessions(ui.claude, list2.data.sessions);
+          const lists = list2.data;
+          ui.claude = applySessions(ui.claude, lists.sessions, lists.open);
           if (ui.claude.selected === session) return void (failed = true);
           drawClaude();
           continue;
@@ -1998,7 +2123,14 @@
   var unreadKept = null;
   function keepUnread() {
     if (!snapshot || !unreadKept || ui.route !== "inbox") return;
-    for (const group of snapshot.inbox) if (unreadKept.has(group.mr ?? group.entries[0]?.id ?? "")) group.unread = true;
+    for (const group of snapshot.inbox) if (unreadKept.has(group.id)) group.unread = true;
+  }
+  function readInbox() {
+    if (!snapshot) return;
+    const comments = ui.inboxComments === true;
+    if (comments ? !snapshot.comments.unread : snapshot.unread === 0) return;
+    unreadKept = /* @__PURE__ */ new Set([...unreadKept ?? [], ...snapshot.inbox.filter((g) => g.unread && g.comments !== null === comments).map((g) => g.id)]);
+    void send({ type: "inbox:read", ...comments ? { comments: true } : {} }).then((a) => (snapshot = a.snapshot, keepUnread(), draw()));
   }
   var actions = {
     go(route) {
@@ -2011,10 +2143,7 @@
       unreadKept = null;
       if (ui.view === "full") routeChanged(route);
       if (route === "claude") void claudeLoad();
-      if (route === "inbox" && snapshot && snapshot.unread > 0) {
-        unreadKept = new Set(snapshot.inbox.filter((g) => g.unread).map((g) => g.mr ?? g.entries[0]?.id ?? ""));
-        void send({ type: "inbox:read" }).then((a) => (snapshot = a.snapshot, keepUnread(), draw()));
-      }
+      if (route === "inbox") readInbox();
       draw();
     },
     tab(tab) {
@@ -2119,6 +2248,12 @@
       ui.inboxOnlyMine = on;
       draw();
     },
+    inboxComments(on) {
+      ui.inboxComments = on;
+      ui.inboxEarlier = null;
+      if (ui.route === "inbox") readInbox();
+      draw();
+    },
     inboxEarlier(id) {
       ui.inboxEarlier = id;
       draw();
@@ -2162,6 +2297,7 @@
       void confirmIt(question).then((yes) => yes ? call({ type: "forget" }, said) : null);
     },
     act: (message, toast) => void call(message, toast),
+    gitlabToken: (action, said) => void through(() => askGitLabToken(action), said),
     async loadGroups(form) {
       const groups = await call({ type: "space:groups" }, null);
       if (form === "space") ui.space = { ...ui.space, groups: groups ?? [] };
@@ -2230,7 +2366,7 @@
       draw();
       const answer = await claude({ type: "claude:connect", code });
       const link = answer.ok ? answer.data : null;
-      ui.claude = link ? applySessions({ ...EMPTY_CLAUDE, link }, link.state === "connected" ? link.sessions : []) : { ...ui.claude, busy: false, error: answer.ok ? null : answer.error };
+      ui.claude = link ? link.state === "connected" ? applySessions({ ...EMPTY_CLAUDE, link }, link.sessions, link.open) : { ...EMPTY_CLAUDE, link } : { ...ui.claude, busy: false, error: answer.ok ? null : answer.error };
       draw();
       void claudeFollow();
     },
@@ -2250,9 +2386,10 @@
       const text = ui.claude.draft.trim();
       const shown = ui.claude.selected;
       if (!text || ui.claude.busy || ui.claude.link?.state !== "connected" || shownSession(ui.claude)?.running) return;
+      const elsewhere2 = shownOpen(ui.claude);
       ui.claude = { ...ui.claude, busy: true, error: null };
       drawClaude();
-      const answer = await claude({ type: "claude:prompt", session: shown, text });
+      const answer = await claude(elsewhere2 ? { type: "claude:copy", from: elsewhere2.id, text } : { type: "claude:prompt", session: shown, text });
       if (!answer.ok) {
         ui.claude = { ...ui.claude, busy: false, error: answer.error };
         if (claudeIsLost(answer.error)) return void claudeState();
@@ -2296,26 +2433,24 @@
     },
     claudeSelect(session) {
       if (session === ui.claude.selected) return;
-      const keys = inClaudeList();
       ui.claude = selectSession(ui.claude, session);
       draw();
-      if (keys) claudeTab(session)?.focus({ preventScroll: true });
       void claudeFollow();
     },
     async claudeClose(session) {
       const closing = sessionsOf(ui.claude).find((s) => s.id === session);
       if (!closing) return;
       if (closing.running && !await confirmIt("Close this conversation? Claude is working in it and will be stopped.")) return;
-      const keys = inClaudeList();
       const closed = await claude({ type: "claude:close", session });
       const answer = !closed.ok && closed.error === "no_conversation" ? await claude({ type: "claude:sessions" }) : closed;
       if (!answer.ok) {
         ui.claude = { ...ui.claude, error: answer.error };
         return claudeIsLost(answer.error) ? void claudeState() : draw();
       }
-      ui.claude = applySessions({ ...ui.claude, error: null }, answer.data.sessions);
+      const lists = answer.data;
+      ui.claude = applySessions({ ...ui.claude, error: null }, lists.sessions, lists.open);
       draw();
-      if (keys) (claudeTab(ui.claude.selected) ?? root.querySelector('[data-fid="claude-prompt"]'))?.focus({ preventScroll: true });
+      root.querySelector('[data-fid="claude-prompt"]')?.focus({ preventScroll: true });
       void claudeFollow();
     },
     async createSpace() {

@@ -125,7 +125,7 @@ flowchart TB
 | **Host** | `vscode/host.ts` | Builds the engine's `Deps`; runs the timers; answers the view's messages; handles notification clicks; finds the address; names the MR of the branch | Engine, GitLab port, `Shell`, the file store, the lock |
 | **Platform** | `vscode/platform.ts` | Implements `ChromeApi` over the shell and the file store: storage is files, a notification is a VS Code notification, the badge is the status bar; what only Chrome has does nothing | `Shell`, file store |
 | **File store and lock** | `vscode/file_store.ts`, `lock.ts` | One file per key, written whole and swapped in; a change notice; one handler at a time across windows | Node's file system |
-| **Direct HTTP** | `vscode/http.ts` | Implements `GitLabHttp` with no cookie and no token | `fetch` it is given |
+| **Direct HTTP** | `vscode/http.ts` | Implements `GitLabHttp` with no cookie; adds GitLab's `PRIVATE-TOKEN` header only when the host gives it a token for this origin (UC-36 A5) | `fetch` and the token getter it is given |
 | **Address and branch** | `vscode/detect.ts`, `branch.ts` | Where the GitLab address may be; the branch that is checked out | Node's file system, read only |
 | **Page** | `vscode/page.ts`, `protocol.ts` | The webview's markup and content security policy; the messages between view and host | — |
 | **View host** | `vscode/webview/install.ts`, `main.ts` | Implements `ViewHost` over `postMessage`, then starts the shared screens | `ui/transport.ts`, `ui/app/app.ts` |
@@ -138,10 +138,13 @@ The bridge is part of the VS Code extension host. It is apart from everything th
 |---|---|---|
 | **Share** | `vscode/claude/share.ts` | The two commands and the status bar item "Claude for Chrome". Starts listening on the member's command, and again when a window opens once sharing was set up. A second window leaves the port to the first. Ending the sharing stops every turn |
 | **Server** | `vscode/claude/server.ts` | The only file that listens: `127.0.0.1`, the kept port, else 47616, else a free one. A body is capped at 500 000 bytes |
-| **Bridge** | `vscode/claude/bridge.ts` | Three checks before anything is done, then the routes: `hello`, `sessions`, `events`, `prompt`, `stop`, `new`, `open`, `close` |
+| **Bridge** | `vscode/claude/bridge.ts` | Three checks before anything is done, then the routes: `hello`, `sessions`, `events`, `transcript`, `prompt`, `stop`, `new`, `copy`, `open`, `close` |
 | **Pairing** | `vscode/claude/pairing.ts` | Keeps the SHA-256 hash of the connection code and the port in `bridge.json`; compares in constant time |
 | **Conversations** | `vscode/claude/conversation.ts` | `createSessions`: up to eight conversations, listed with those where Claude is working first; add, close, stop all. `createConversation`: one conversation as numbered events in memory, the last 5000, with its Claude Code session, its title and one turn at a time. A reader is held up to 15 seconds and is woken when any conversation starts or ends a turn |
 | **Run** | `vscode/claude/run.ts` | The only file that starts a process: one `claude -p …` per turn, the prompt on its input; stop is an interrupt, then a kill after 4 seconds |
+| **Elsewhere** | `vscode/claude/elsewhere.ts` | UC-37 A11: the Claude Code sessions open on the machine, from Claude Code's file for each process that runs; their title from the end of their record; what one said lately, as events; where one works, for a copy |
+| **Project** | `vscode/claude/project.ts` | The git repository's name (its `origin`, else its folder) and the branch checked out, read from `.git`, also for a worktree; kept 5 seconds per folder |
+| **Claude files** | `vscode/claude/claude_files.ts` | Node's reading of Claude Code's folder and of git's files: list, a small file, the end of a big one. Writes nothing |
 | **Stream** | `vscode/claude/stream.ts` | Claude Code's `stream-json` lines as events: text, a tool with what it was used on, a refusal, the end. Drops thinking and tool results |
 
 The three checks, in order: the request's `Host` is this computer (`127.0.0.1`, `localhost` or `[::1]`); its `Origin` is absent or a Chrome extension's, and it is not a preflight; its `Authorization: Bearer` is the connection code. A request with no `Origin` passes the second check, so a local program that holds the code can use the bridge, as it could use Claude Code itself.
@@ -195,7 +198,7 @@ flowchart LR
 | 6 | The manifest asks for exactly six permissions, names no fixed host and no content script | `src/architecture.test.ts` "E1.1 AC2: …" |
 | 7 | The access token is in no file of `content/` or `ui/`, and in no built page bundle | `src/architecture.test.ts` "rule 20: the token never reaches a web page"; the build check in `build.mjs` |
 | 8 | Only `vscode/extension.ts` imports `vscode` | `src/architecture.test.ts` "UC-36: only extension.ts knows VS Code's API, …" |
-| 9 | The VS Code shell has no token and no header for one, and sends `credentials: 'omit'` | `src/architecture.test.ts` "rule 20 in VS Code: …"; the build check |
+| 9 | In VS Code the token header is added by `vscode/http.ts` alone, with `credentials: 'omit'`; the secret storage is reached by `extension.ts` alone and read by `host.ts` alone; the view's code reaches neither | `src/architecture.test.ts` "rule 20 in VS Code: …"; the build check (one `PRIVATE-TOKEN` in `extension.js`, none in `media/app.js`) |
 | 10 | No GitLab or Jira address is written in the code | `src/architecture.test.ts` "rule 21: …" |
 | 11 | A request leaves from eight call sites in six files and nowhere else; no socket, no beacon, no native messaging; `node:http` only in `vscode/claude/server.ts`, `node:child_process` only in `vscode/claude/run.ts` | `src/architecture.test.ts` "no server, in Chrome and in VS Code (UC-36): …" |
 | 12 | The bridge is exactly its named files; none imports the GitLab side and the GitLab side does not know it; it listens on `127.0.0.1` only; the code's header is read in one place; `run.ts` passes no flag that widens what Claude Code may do; the service worker takes Claude messages from Balto's own pages only | `src/architecture.test.ts` "UC-37: the bridge to Claude Code is apart from GitLab, …" |

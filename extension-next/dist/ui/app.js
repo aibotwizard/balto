@@ -420,6 +420,7 @@
   var onGo = (listener) => host.onGo(listener);
   var copyText = (text) => host.copy(text);
   var confirmIt = (question) => host.confirm(question);
+  var askGitLabToken = (action) => host.gitlabToken ? host.gitlabToken(action) : Promise.resolve(null);
 
   // extension-next/src/ui/app/agreement.ts
   var EMPTY_AGREEMENT_FORM = { draft: null, base: null, touched: false, check: null, confirm: false, history: null };
@@ -1068,6 +1069,7 @@
   }
 
   // extension-next/src/ui/app/setup.ts
+  var TOKEN_KEPT = "The token is kept in VS Code";
   function addressField(a, ui2, label) {
     const use = (from) => {
       const base = from.closest(".btnrow")?.querySelector("input")?.value.trim() ?? "";
@@ -1094,8 +1096,15 @@
       append(
         body,
         h("h2", {}, "GitLab did not say who you are."),
-        h("p", {}, `${hostOf(s.base)} named no user, so Balto cannot read your merge requests. Balto expects this workspace to reach GitLab without a sign-in; it keeps no token.`),
-        h("div", { class: "btnrow" }, h("button", { class: "btn primary", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "signin-retry", onclick: () => a.act({ type: "setup:signin" }, "Asked GitLab again") }, ui2.busy ?? "Try again")),
+        h("p", {}, `${hostOf(s.base)} named no user, so Balto cannot read your merge requests.`),
+        h("p", {}, "GitLab.com, and a GitLab that asks for a sign-in, need a personal access token with the scope api. You type it in VS Code's own box; VS Code keeps it in its secret storage, and Balto sends it only to this address."),
+        h(
+          "div",
+          { class: "btnrow" },
+          h("button", { class: "btn primary", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "signin-token", onclick: () => a.gitlabToken("set", TOKEN_KEPT) }, "Use an access token\u2026"),
+          h("button", { class: "btn", style: "flex:none", disabled: ui2.busy !== null, "data-fid": "signin-retry", onclick: () => a.act({ type: "setup:signin" }, "Asked GitLab again") }, ui2.busy ?? "Try again")
+        ),
+        h("p", { class: "small muted", style: "margin-top:8px" }, 'A workspace that reaches GitLab without a sign-in needs no token: then "Try again".'),
         h("p", { class: "small muted", style: "margin-top:8px" }, "Is this the wrong address?"),
         addressField(a, ui2, "Use this address")
       );
@@ -1395,6 +1404,23 @@
       h("p", { class: "small muted", style: "margin-top:8px" }, vscode ? "Nothing appears after the test? VS Code's Do Not Disturb hides notifications: click the bell at the right end of the status bar." : "Nothing appears after the test? On a Mac: System Settings, Notifications, Google Chrome, allow notifications and choose Alerts to keep them on screen. On Windows: Settings, System, Notifications, Google Chrome. Focus or Do Not Disturb also hides them.")
     );
   }
+  function vscodeGitLab(s, a) {
+    const host2 = hostOf(s.base);
+    const version = s.gitlabVersion ? ` GitLab ${s.gitlabVersion}.` : "";
+    return h(
+      "div",
+      { class: "panel", "aria-label": "GitLab" },
+      h("h3", {}, "GitLab"),
+      h("p", {}, `${host2} \xB7 you are @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, s.tokenSet ? "Access token" : "No sign-in needed")),
+      s.tokenSet ? h("p", { class: "small muted", style: "margin-top:6px" }, `Balto calls GitLab from this workspace with your access token, kept in VS Code's secret storage and sent only to ${host2}. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`) : h("p", { class: "small muted", style: "margin-top:6px" }, `Balto calls GitLab from this workspace and keeps no token and no password. GitLab.com, and a GitLab that asks for a sign-in, need an access token. To use another address, set balto.gitlabUrl in VS Code's settings.${version}`),
+      h(
+        "div",
+        { class: "btnrow", style: "margin-top:10px" },
+        h("button", { class: "btn", style: "flex:none", "data-fid": "token-set", onclick: () => a.gitlabToken("set", TOKEN_KEPT) }, s.tokenSet ? "Use another token\u2026" : "Use an access token\u2026"),
+        s.tokenSet ? h("button", { class: "btn", style: "flex:none", "data-fid": "token-remove", onclick: () => a.gitlabToken("remove", "The token is removed") }, "Remove the token") : null
+      )
+    );
+  }
   function settings(s, ui2, a) {
     const team2 = s.mode === "team";
     const vscode = inVsCode(s);
@@ -1404,7 +1430,7 @@
       { class: "stack" },
       h("h2", {}, "Settings"),
       h("p", { class: "muted" }, `${place[0]?.toUpperCase()}${place.slice(1)}`),
-      vscode ? h("div", { class: "panel", "aria-label": "GitLab" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 you are @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "No sign-in needed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto calls GitLab from this workspace and keeps no token and no password. To use another address, set balto.gitlabUrl in VS Code's settings. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)) : h("div", { class: "panel" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 signed in as @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "Allowed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto uses your GitLab sign-in${s.tokenSet ? " and the access token you gave" : ""}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)),
+      vscode ? vscodeGitLab(s, a) : h("div", { class: "panel" }, h("h3", {}, "GitLab"), h("p", {}, `${hostOf(s.base)} \xB7 signed in as @${s.me?.username ?? "?"} `, h("span", { class: "tag" }, "Allowed")), h("p", { class: "small muted", style: "margin-top:6px" }, `Balto uses your GitLab sign-in${s.tokenSet ? " and the access token you gave" : ""}. ${s.gitlabVersion ? `GitLab ${s.gitlabVersion}.` : ""}`)),
       h(
         "div",
         { class: "panel" },
@@ -1439,7 +1465,7 @@
           h("button", { class: "item", onclick: () => a.go("agreement") }, h("span", { class: "grow" }, h("b", {}, team2 ? "Working agreement" : "My way of working"), h("span", { class: "small muted" }, team2 ? `Version ${s.teamFile?.agreement.version ?? "?"} \xB7 response target ${duration((s.teamFile?.agreement.responseTargetHours ?? 4) * 60)}` : `Response target ${duration(s.own.responseTargetHours * 60)} \xB7 at most ${s.own.reminderCapPerDay} reminders a day`)), "\u203A")
         )
       ),
-      // In VS Code the view follows VS Code's colour theme, and Balto keeps no token.
+      // In VS Code the view follows VS Code's colour theme, and a token is given in VS Code's own box, not in a field here (UC-36 A5).
       vscode ? null : h("div", { class: "panel", "aria-label": "Appearance" }, h("h3", {}, "Appearance"), h("div", { class: "radio themes" }, ...THEMES.map(([value, label]) => h("label", {}, h("input", { type: "radio", name: "theme", value, checked: s.theme === value, onchange: () => a.act({ type: "settings", theme: value }, savedHere(s)) }), h("span", {}, label))))),
       vscode ? null : h(
         "div",
@@ -1448,7 +1474,7 @@
         h("p", { class: "small muted" }, "Only if your GitLab does not accept Balto with your sign-in. Create a personal access token with the scope api, and paste it here. It stays in this browser."),
         h("div", { class: "btnrow", style: "margin-top:8px" }, h("input", { class: "field", type: "password", name: "token", placeholder: s.tokenSet ? "A token is set" : "glpat-\u2026", autocomplete: "off", "aria-label": "GitLab access token" }), h("button", { class: "btn", style: "flex:none", onclick: (e) => a.act({ type: "settings", token: (e.target.parentElement?.querySelector("input")).value }, savedHere(s)) }, "Use this token"), s.tokenSet ? h("button", { class: "btn", style: "flex:none", onclick: () => a.act({ type: "settings", token: null }, "The token is removed") }, "Remove") : null)
       ),
-      h("div", { class: "panel", "aria-label": "Data" }, h("h3", {}, `Data in ${place}`), h("p", { class: "small muted" }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your company's GitLab.${vscode ? " In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays." : ""}`), h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", "data-fid": "forget", onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
+      h("div", { class: "panel", "aria-label": "Data" }, h("h3", {}, `Data in ${place}`), h("p", { class: "small muted" }, `A cache of merge request titles, people and states you can already see in GitLab. Nothing leaves your GitLab.${vscode ? " In a dev container it is kept inside the container: rebuilding the container forgets it, unless balto.dataFolder names a folder that stays." : ""}`), h("div", { class: "btnrow", style: "margin-top:10px" }, h("button", { class: "btn", style: "flex:none", "data-fid": "forget", onclick: () => a.forget(`Forget everything Balto keeps in ${place}?`, `Balto forgot everything in ${place}`) }, `Forget everything in ${place}`))),
       ui2.error ? h("p", { class: "error", role: "alert" }, ui2.error) : null
     );
   }
@@ -1652,12 +1678,20 @@
     if (undo) undoTimer = setTimeout(() => (ui.undo = null, draw()), UNDO_MS);
   }
   async function call(message, toast) {
+    return through(() => send(message), toast);
+  }
+  async function through(asked, toast) {
     ui.busy = "Asking GitLab\u2026";
     ui.error = null;
     ui.menu = null;
     offerUndo(null);
     draw();
-    const answer = await send(message);
+    const answer = await asked();
+    if (!answer) {
+      ui.busy = null;
+      draw();
+      return null;
+    }
     snapshot = answer.snapshot;
     ui.busy = null;
     if (answer.ok) {
@@ -1839,6 +1873,7 @@
       void confirmIt(question).then((yes) => yes ? call({ type: "forget" }, said) : null);
     },
     act: (message, toast) => void call(message, toast),
+    gitlabToken: (action, said) => void through(() => askGitLabToken(action), said),
     async loadGroups(form) {
       const groups = await call({ type: "space:groups" }, null);
       if (form === "space") ui.space = { ...ui.space, groups: groups ?? [] };

@@ -56,7 +56,7 @@ State by criterion: [use cases](use-cases.md), and `node extension-next/scripts/
 | N9 | What happens to the server and the web app? | Keep both until N1 | Open |
 | N10 | Is UC-36 accepted as written? | Yes, after reading it | Open |
 | N11 | May Balto for VS Code use an address it found, without asking? | Yes, when GitLab named a user there | Built so |
-| N12 | Is "the workspace reaches GitLab without a sign-in" the only way in for VS Code? | Yes | Built so |
+| N12 | Is "the workspace reaches GitLab without a sign-in" the only way in for VS Code? | No: GitLab.com needs a token | Decided on 3 December 2026: a personal access token, typed in VS Code's own box, kept in its secret storage and sent only to its origin (UC-36 A5). Built |
 | N13 | Where is Balto's data kept in a dev container? | VS Code's folder by default; a mounted volume named in `balto.dataFolder` for teams that rebuild often | Built so |
 | N14 | How is the VS Code extension given to the team? | The `.vsix` from this repository until N1 and N6 | Open |
 | N15 | Are reminders inside the VS Code window enough? | Accept it; VS Code offers an extension nothing else | Open |
@@ -79,7 +79,7 @@ Each is settled by trying it on the team's real GitLab, with `extension-next/dis
 | S5 | Ten browsers reading the same projects may reach GitLab's rate limits | Longer intervals; no detail read for an MR that did not change. The budget has not been measured |
 | S6 | Re-requesting a review may have no REST request in the team's GitLab version | "Hand back" stays a line of text |
 | S7 | The reader breaks when GitLab is upgraded | "Reader out of date" is shown, nothing is guessed |
-| S8 | The workspace does not in fact reach GitLab without a sign-in | The view says "GitLab did not say who you are." |
+| S8 | The workspace does not in fact reach GitLab without a sign-in | The view says "GitLab did not say who you are." and offers an access token (UC-36 A5) |
 | S9 | GitLab accepts reads from the workspace but refuses writes | Reading and reminding work; a click that writes shows GitLab's refusal |
 | S10 | The folder of Balto's files is on a file system where a folder lock or change notices do not work | Two windows may read GitLab twice |
 | S11 | A found address is a GitLab, but not the team's | The member sets `balto.gitlabUrl` |

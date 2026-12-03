@@ -93,9 +93,17 @@ export type Cache = {
   teamWatchingSince: Instant | null;
   /** Whether each project is archived in GitLab, from its own record, and when that was read (UC-30 E1). */
   archived: Record<string, { archived: boolean; readAt: Instant }>;
+  /**
+   * UC-24 A9: for each of the member's own open MRs, the threads others started that can be resolved,
+   * as their ids and whether each is resolved, and the MR's `updated_at` when they were read. No text.
+   */
+  threads: Record<string, { updatedAt: string; threads: KnownThread[] }>;
 };
 
-export const EMPTY_CACHE: Cache = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {} };
+/** A thread someone else started on the member's MR, as Balto keeps it: its id and whether it is resolved (rule 2). */
+export type KnownThread = { id: string; resolved: boolean };
+
+export const EMPTY_CACHE: Cache = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {}, threads: {} };
 
 /**
  * One reminder as the Inbox keeps it. `kind` is the reminder's step, `event` its sentence without the
@@ -105,7 +113,11 @@ export type InboxEntry = { id: string; at: Instant; mr: string | null; title: st
 
 /** The entries about one MR, newest first, with the MR as it stands now (UX section 12.13). */
 export type InboxGroup = {
+  /** The group's own id: the MR's key, `comments|<key>` for its comments (UC-09 A6), or the entry's id for the digest. */
+  id: string;
   mr: string | null;
+  /** UC-09 A6: a group of comments shows under "Comments" only, with the open comments of its MR now; null for every other group. */
+  comments: number | null;
   entries: InboxEntry[];
   /** The MR now; null when it is merged, closed or no longer shown to the member. */
   view: MrView | null;
@@ -145,9 +157,11 @@ export type Log = {
   session: { until: Instant } | null;
   /** The last notification Chrome refused to show, for Settings. */
   lastFailure: { at: Instant; detail: string } | null;
+  /** UC-09 A6: for each of the member's MRs, the ids of the open comments the Inbox already told. No text. */
+  comments: Record<string, string[]>;
 };
 
-export const EMPTY_LOG: Log = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null };
+export const EMPTY_LOG: Log = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null, comments: {} };
 
 export type Stored = { settings: Settings; cache: Cache; log: Log; local: MemberFile | null };
 

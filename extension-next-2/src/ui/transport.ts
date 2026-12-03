@@ -31,6 +31,11 @@ export interface ViewHost {
   claude(message: ClaudeMessage): Promise<ClaudeAnswer>;
   /** Asks the browser to allow an address. To be called during the member's click, before anything is awaited. */
   allowAddress(pattern: string): Promise<boolean>;
+  /**
+   * UC-36 A5, VS Code only: the host asks for a GitLab access token in its own box, or removes it.
+   * The view never holds the token. Null when the member closed the box. Chrome has none: its token is a field of Settings.
+   */
+  gitlabToken?(action: 'set' | 'remove'): Promise<Answer | null>;
 }
 
 /**
@@ -115,3 +120,4 @@ export const copyText = (text: string): Promise<void> => host.copy(text);
 export const confirmIt = (question: string): Promise<boolean> => host.confirm(question);
 export const claude = (message: ClaudeMessage): Promise<ClaudeAnswer> => host.claude(message);
 export const allowAddress = (pattern: string): Promise<boolean> => host.allowAddress(pattern);
+export const askGitLabToken = (action: 'set' | 'remove'): Promise<Answer | null> => (host.gitlabToken ? host.gitlabToken(action) : Promise.resolve(null));

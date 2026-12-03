@@ -35,9 +35,113 @@ __export(extension_exports, {
 });
 module.exports = __toCommonJS(extension_exports);
 var import_node_crypto2 = require("node:crypto");
-var import_node_os = require("node:os");
-var import_node_path5 = require("node:path");
+var import_node_os2 = require("node:os");
+var import_node_path8 = require("node:path");
 var vscode = __toESM(require("vscode"), 1);
+
+// extension-next-2/src/vscode/claude/claude_files.ts
+var import_promises = require("node:fs/promises");
+var import_node_os = require("node:os");
+var import_node_path = require("node:path");
+var readText = async (path) => {
+  try {
+    const found = await (0, import_promises.stat)(path);
+    if (!found.isFile() || found.size > 1e6) return null;
+    return await (0, import_promises.readFile)(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+function claudeFiles(env2) {
+  return {
+    root: env2.CLAUDE_CONFIG_DIR || (0, import_node_path.join)((0, import_node_os.homedir)(), ".claude"),
+    list: async (folder) => (0, import_promises.readdir)(folder).catch(() => []),
+    read: readText,
+    async tail(path, bytes) {
+      try {
+        const found = await (0, import_promises.stat)(path);
+        if (!found.isFile()) return null;
+        const stamp = `${found.size}:${found.mtimeMs}`;
+        if (bytes <= 0) return { text: "", whole: found.size === 0, stamp };
+        const start = Math.max(0, found.size - bytes);
+        const file = await (0, import_promises.open)(path, "r");
+        try {
+          const buffer = Buffer.alloc(found.size - start);
+          await file.read(buffer, 0, buffer.length, start);
+          return { text: buffer.toString("utf8"), whole: start === 0, stamp };
+        } finally {
+          await file.close();
+        }
+      } catch {
+        return null;
+      }
+    },
+    alive(pid) {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (error) {
+        return error.code === "EPERM";
+      }
+    }
+  };
+}
+
+// extension-next-2/src/vscode/claude/project.ts
+var import_node_path2 = require("node:path");
+function repoName(url) {
+  const last = url.trim().replace(/\/+$/, "").replace(/\.git$/, "").split(/[/:]/).pop() ?? "";
+  return last || null;
+}
+function originOf(config) {
+  let inOrigin = false;
+  for (const raw of config.split("\n")) {
+    const line = raw.trim();
+    if (line.startsWith("[")) inOrigin = /^\[remote\s+"origin"\]$/.test(line);
+    else if (inOrigin) {
+      const url = /^url\s*=\s*(.+)$/.exec(line)?.[1];
+      if (url) return url.trim();
+    }
+  }
+  return null;
+}
+function branchOf(head) {
+  const text5 = head.trim();
+  const ref = /^ref:\s*refs\/heads\/(.+)$/.exec(text5)?.[1];
+  if (ref) return ref;
+  return /^[0-9a-f]{7,64}$/.test(text5) ? text5.slice(0, 7) : null;
+}
+async function projectOf(folder, read) {
+  if (!folder) return null;
+  for (let at = folder; ; at = (0, import_node_path2.dirname)(at)) {
+    const dotGit = (0, import_node_path2.join)(at, ".git");
+    let gitDir = await read((0, import_node_path2.join)(dotGit, "HEAD")) !== null ? dotGit : null;
+    if (!gitDir) {
+      const pointer = /^gitdir:\s*(.+)$/m.exec(await read(dotGit) ?? "")?.[1]?.trim();
+      if (pointer) gitDir = (0, import_node_path2.isAbsolute)(pointer) ? pointer : (0, import_node_path2.resolve)(at, pointer);
+    }
+    if (gitDir) {
+      const head = await read((0, import_node_path2.join)(gitDir, "HEAD"));
+      const common = (await read((0, import_node_path2.join)(gitDir, "commondir")))?.trim();
+      const commonDir = common ? (0, import_node_path2.isAbsolute)(common) ? common : (0, import_node_path2.resolve)(gitDir, common) : gitDir;
+      const origin = originOf(await read((0, import_node_path2.join)(commonDir, "config")) ?? "");
+      const name = origin && repoName(origin) || (0, import_node_path2.basename)(common ? (0, import_node_path2.dirname)(commonDir) : at);
+      return { name, branch: head === null ? null : branchOf(head) };
+    }
+    if ((0, import_node_path2.dirname)(at) === at) return { name: (0, import_node_path2.basename)(folder), branch: null };
+  }
+}
+function createProjects(o) {
+  const keepMs = o.keepMs ?? 5e3;
+  const kept = /* @__PURE__ */ new Map();
+  return (folder) => {
+    const hit = kept.get(folder);
+    if (hit && o.now() - hit.at < keepMs) return hit.project;
+    const project = projectOf(folder, o.read).catch(() => null);
+    kept.set(folder, { at: o.now(), project });
+    return project;
+  };
+}
 
 // extension-next-2/src/vscode/claude/run.ts
 var import_node_child_process = require("node:child_process");
@@ -45,12 +149,13 @@ var KILL_AFTER_MS = 4e3;
 var NOT_FOUND = "Claude Code was not found in this workspace. Install it where VS Code runs the workspace, or install the Claude Code extension there.";
 var NOT_PASSED_ON = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"];
 function createRun(o) {
-  return ({ prompt, session, resume, cwd, onLine }) => {
+  return ({ prompt, session, resume, copyOf, cwd, onLine }) => {
     const env2 = Object.fromEntries(Object.entries(o.env).filter(([name]) => !NOT_PASSED_ON.includes(name)));
-    const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", resume ? "--resume" : "--session-id", session];
+    const which = copyOf ? ["--resume", copyOf, "--fork-session", "--session-id", session] : [resume ? "--resume" : "--session-id", session];
+    const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...which];
     let stop = () => void 0;
     let stopped = false;
-    const attempt = (command) => new Promise((resolve2) => {
+    const attempt = (command) => new Promise((resolve3) => {
       const child = (0, import_node_child_process.spawn)(command, args, { cwd, env: env2, stdio: ["pipe", "pipe", "pipe"] });
       let out = "";
       let err = "";
@@ -62,7 +167,7 @@ function createRun(o) {
       if (stopped) stop();
       child.on("error", (error) => {
         clearTimeout(kill);
-        resolve2(error.code === "ENOENT" || error.code === "EACCES" ? "missing" : { code: null, error: `Claude Code could not be started: ${error.message}` });
+        resolve3(error.code === "ENOENT" || error.code === "EACCES" ? "missing" : { code: null, error: `Claude Code could not be started: ${error.message}` });
       });
       child.stdout.setEncoding("utf8").on("data", (chunk) => {
         out += chunk;
@@ -77,7 +182,7 @@ function createRun(o) {
         clearTimeout(kill);
         if (out.trim()) onLine(out);
         const last = err.split("\n").map((line) => line.trim()).filter(Boolean).pop() ?? null;
-        resolve2({ code, error: code === 0 ? null : last });
+        resolve3({ code, error: code === 0 ? null : last });
       });
     });
     const done = (async () => {
@@ -126,30 +231,30 @@ async function listen(o) {
       o.handle({ method: req.method ?? "GET", path: url.pathname, query: Object.fromEntries(url.searchParams), headers, body: Buffer.concat(chunks).toString("utf8") }).then(answer, () => answer({ status: 500, body: { error: "failed" } }));
     });
   });
-  const bind = (port) => new Promise((resolve2, reject) => {
+  const bind = (port) => new Promise((resolve3, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {
       server.off("error", reject);
-      resolve2();
+      resolve3();
     });
   });
   await bind(o.port).catch((error) => !o.strict && (error.code === "EADDRINUSE" || error.code === "EACCES") ? bind(0) : Promise.reject(error));
   const address = server.address();
   return {
     port: typeof address === "object" && address ? address.port : o.port,
-    close: () => new Promise((resolve2) => {
-      server.close(() => resolve2());
+    close: () => new Promise((resolve3) => {
+      server.close(() => resolve3());
       server.closeAllConnections();
     })
   };
 }
 
 // extension-next-2/src/vscode/claude/share.ts
-var import_node_path = require("node:path");
+var import_node_path4 = require("node:path");
 
 // extension-next-2/src/claude/protocol.ts
 var BRIDGE = "balto-claude";
-var BRIDGE_VERSION = 2;
+var BRIDGE_VERSION = 3;
 var SESSIONS_MAX = 8;
 var codeOf = (address, secret) => `${address.replace(/\/+$/, "")}#${secret}`;
 
@@ -172,6 +277,7 @@ function said(body) {
 function createBridge(o) {
   const waitMs = o.waitMs ?? WAIT_MS;
   const { sessions } = o;
+  const open2 = async () => o.elsewhere ? await o.elsewhere.list().catch(() => []) : [];
   return async (request) => {
     const origin = request.headers.origin;
     if (!isLoopback(request.headers.host) || origin !== void 0 && !origin.startsWith("chrome-extension://") || request.method === "OPTIONS") return refuse(403, "not_from_balto");
@@ -183,13 +289,26 @@ function createBridge(o) {
     const gone = () => refuse(404, "no_conversation");
     switch (route) {
       case "GET /v1/hello":
-        return { status: 200, body: { bridge: BRIDGE, version: BRIDGE_VERSION, workspace: o.workspace(), sessions: sessions.list() } };
+        return { status: 200, body: { bridge: BRIDGE, version: BRIDGE_VERSION, workspace: o.workspace(), project: await o.project?.().catch(() => null) ?? null, sessions: sessions.list(), open: await open2() } };
       case "GET /v1/sessions":
-        return { status: 200, body: { sessions: sessions.list() } };
+        return { status: 200, body: { sessions: sessions.list(), open: await open2() } };
       case "GET /v1/events": {
         const from = Number(request.query.from ?? 0);
         const events = await sessions.since(request.query.session ?? "", Number.isInteger(from) && from >= 0 ? from : 0, request.query.wait === "1" ? waitMs : 0);
-        return events ? { status: 200, body: events } : gone();
+        return events ? { status: 200, body: { ...events, open: await open2() } } : gone();
+      }
+      // UC-37 A11: what a session open elsewhere said lately. Only one that is listed now is read.
+      case "GET /v1/transcript": {
+        const read = o.elsewhere ? await o.elsewhere.transcript(request.query.session ?? "").catch(() => null) : null;
+        return read ? { status: 200, body: { ...read, sessions: sessions.list(), open: await open2() } } : gone();
+      }
+      // UC-37 A11: one more conversation, which continues a session open elsewhere as a copy. The session itself is left as it is.
+      case "POST /v1/copy": {
+        const from = o.elsewhere && typeof body.from === "string" ? await o.elsewhere.find(body.from).catch(() => null) : null;
+        if (!from) return gone();
+        const session = sessions.add(from);
+        if (session === null) return refuse(409, "too_many");
+        return { status: 200, body: { ok: true, session, sessions: sessions.list() } };
       }
       case "POST /v1/prompt": {
         const conversation = named();
@@ -291,7 +410,11 @@ function createConversation(o) {
   const id = o.newId();
   const startedAt = now();
   let lastAt = startedAt;
-  let title = "";
+  let title = o.copyOf?.title ?? "";
+  const cwdOf = () => o.copyOf?.cwd ?? o.cwd();
+  let project = null;
+  const readProject = () => void o.projectOf?.(cwdOf()).then((p) => void (project = p), () => void 0);
+  readProject();
   let events = [];
   let next = 0;
   let read = 0;
@@ -331,28 +454,31 @@ function createConversation(o) {
     id,
     state: () => ({ running: turn !== null, next, session }),
     /** The conversation as the list shows it (UC-37 A8). */
-    info: () => ({ id, title, running: turn !== null, next, startedAt, lastAt }),
-    prompt(text4) {
+    info: () => ({ id, title, running: turn !== null, next, startedAt, lastAt, project }),
+    prompt(text5) {
       if (turn) return "busy";
-      if (!text4.trim()) return "empty";
-      if (text4.length > PROMPT_MAX) return "too_long";
+      if (!text5.trim()) return "empty";
+      if (text5.length > PROMPT_MAX) return "too_long";
       session ??= asked ? o.newId() : id;
-      if (!asked) title = titleOf(text4);
+      if (!asked && !o.copyOf) title = titleOf(text5);
       asked = true;
-      const cwd = o.cwd();
+      const cwd = cwdOf();
+      readProject();
       const map = createMapper(cwd);
       const mine = { stop: () => void 0, stopping: false, ended: false };
       turn = mine;
-      add({ kind: "prompt", text: text4 });
+      add({ kind: "prompt", text: text5 });
       const end = (body) => {
         if (mine.ended) return;
         mine.ended = true;
         add(mine.stopping ? { kind: "done", outcome: "stopped", error: null } : body);
       };
       const started = o.run({
-        prompt: text4,
+        prompt: text5,
         session,
         resume: begun,
+        // Until Claude answered, the conversation is not in Claude Code yet: it is begun as a copy again.
+        ...o.copyOf && !begun ? { copyOf: o.copyOf.id } : {},
         cwd,
         onLine(line) {
           for (const body of map(line)) {
@@ -381,11 +507,11 @@ function createConversation(o) {
     /** The events from `n` on. With nothing new, it waits up to `waitMs` for the next one. */
     async since(n, waitMs) {
       if (next > n || waitMs <= 0 || firstKept() > n) return from(n);
-      await new Promise((resolve2) => {
-        const timer = setTimeout(resolve2, waitMs);
+      await new Promise((resolve3) => {
+        const timer = setTimeout(resolve3, waitMs);
         waiters.push(() => {
           clearTimeout(timer);
-          setTimeout(resolve2, settleMs);
+          setTimeout(resolve3, settleMs);
         });
       });
       return from(n);
@@ -401,10 +527,12 @@ function createSessions(o) {
   return {
     list,
     get,
-    /** UC-37 A4: one more conversation, with its id. Null when there are `max` already (UC-37 E6). */
-    add() {
+    /** The Claude Code sessions the conversations have, or are given: they are not listed as open elsewhere. */
+    claudeSessions: () => new Set(all.map((c) => c.state().session ?? c.id)),
+    /** UC-37 A4: one more conversation, with its id; with `copyOf`, one that continues a session open elsewhere (UC-37 A11). Null when there are `max` already (UC-37 E6). */
+    add(copyOf) {
       if (all.length >= max) return null;
-      const conversation = createConversation({ ...o, onTurn: changed });
+      const conversation = createConversation({ ...o, onTurn: changed, ...copyOf ? { copyOf } : {} });
       all.push(conversation);
       changed();
       return conversation.id;
@@ -429,6 +557,159 @@ function createSessions(o) {
       if (!conversation) return null;
       const events = await conversation.since(n, waitMs);
       return get(id) ? { ...events, sessions: list() } : null;
+    }
+  };
+}
+
+// extension-next-2/src/vscode/claude/elsewhere.ts
+var import_node_path3 = require("node:path");
+var isObject2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text2 = (value) => typeof value === "string" ? value : "";
+var SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+var TAIL_BYTES = 1e6;
+var TITLE_BYTES = 64e3;
+var SHOWN_MAX = 300;
+var TITLE_MAX2 = 60;
+function runningOf(raw) {
+  let o;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObject2(o) || typeof o.pid !== "number" || !SESSION_ID.test(text2(o.sessionId)) || !text2(o.cwd)) return null;
+  if (o.kind !== "interactive") return null;
+  const entry = text2(o.entrypoint);
+  const at = typeof o.updatedAt === "number" ? o.updatedAt : typeof o.startedAt === "number" ? o.startedAt : 0;
+  return {
+    pid: o.pid,
+    id: text2(o.sessionId),
+    cwd: text2(o.cwd),
+    name: text2(o.name),
+    named: text2(o.nameSource) !== "" && text2(o.nameSource) !== "derived",
+    where: entry === "claude-vscode" ? "vscode" : entry === "cli" ? "terminal" : "other",
+    busy: o.status === "busy",
+    at
+  };
+}
+var recordFolder = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, "-");
+var cut = (line) => line.length > TITLE_MAX2 ? `${line.slice(0, TITLE_MAX2 - 1)}\u2026` : line;
+var linesOf = (tail, whole) => {
+  const lines = tail.split("\n");
+  if (!whole) lines.shift();
+  return lines.filter((line) => line.trim());
+};
+function titleOf2(lines) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!line.includes('"ai-title"') && !line.includes('"summary"')) continue;
+    try {
+      const o = JSON.parse(line);
+      if (isObject2(o) && o.type === "ai-title" && text2(o.aiTitle).trim()) return cut(text2(o.aiTitle).trim());
+      if (isObject2(o) && o.type === "summary" && text2(o.summary).trim()) return cut(text2(o.summary).trim());
+    } catch {
+    }
+  }
+  return "";
+}
+var ADDED = /<([a-z]+[-_][\w-]*)(\s[^>]*)?>[\s\S]*?<\/\1>/g;
+var promptText = (content) => {
+  const parts = typeof content === "string" ? [content] : Array.isArray(content) ? content.filter(isObject2).filter((b) => b.type === "text").map((b) => text2(b.text)) : [];
+  return parts.map((part) => part.replace(ADDED, "").trim()).filter(Boolean).join("\n\n");
+};
+function eventsOf(lines, cwd, max = SHOWN_MAX) {
+  const out = [];
+  const add = (body) => {
+    const last = out[out.length - 1];
+    if (body.kind === "text" && last?.kind === "text") last.text += `
+
+${body.text}`;
+    else out.push({ n: out.length, ...body });
+  };
+  for (const line of lines) {
+    let o;
+    try {
+      o = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isObject2(o) || o.isSidechain === true || o.isMeta === true || o.isCompactSummary === true || !isObject2(o.message)) continue;
+    if (o.type === "user") {
+      const said2 = promptText(o.message.content);
+      if (said2) add({ kind: "prompt", text: said2 });
+    } else if (o.type === "assistant" && Array.isArray(o.message.content)) {
+      for (const block of o.message.content) {
+        if (!isObject2(block)) continue;
+        if (block.type === "text" && text2(block.text).trim()) add({ kind: "text", text: text2(block.text).trim() });
+        if (block.type === "tool_use") add({ kind: "tool", name: text2(block.name), about: aboutOf(block.input, cwd) });
+      }
+    }
+  }
+  const shown = out.slice(-max);
+  return shown.map((event, n) => ({ ...event, n }));
+}
+function createElsewhere(o) {
+  const { files } = o;
+  const sessions = (0, import_node_path3.join)(files.root, "sessions");
+  async function recordOf(running) {
+    const projects = (0, import_node_path3.join)(files.root, "projects");
+    const named = (0, import_node_path3.join)(projects, recordFolder(running.cwd), `${running.id}.jsonl`);
+    if (await files.tail(named, 0) !== null) return named;
+    for (const folder of await files.list(projects)) {
+      const path = (0, import_node_path3.join)(projects, folder, `${running.id}.jsonl`);
+      if (await files.tail(path, 0) !== null) return path;
+    }
+    return null;
+  }
+  const titles = /* @__PURE__ */ new Map();
+  async function titleFor(running) {
+    if (running.named && running.name) return cut(running.name);
+    const path = await recordOf(running);
+    const tail = path ? await files.tail(path, TITLE_BYTES) : null;
+    if (!path || !tail) return running.name;
+    const hit = titles.get(path);
+    if (hit?.stamp === tail.stamp) return hit.title || running.name;
+    const title = titleOf2(linesOf(tail.text, tail.whole));
+    titles.set(path, { stamp: tail.stamp, title });
+    return title || running.name;
+  }
+  async function runningNow() {
+    const found = /* @__PURE__ */ new Map();
+    const ours = o.ours();
+    for (const name of await files.list(sessions)) {
+      if (!/^\d+\.json$/.test(name)) continue;
+      const raw = await files.read((0, import_node_path3.join)(sessions, name));
+      const running = raw === null ? null : runningOf(raw);
+      if (!running || ours.has(running.id) || !files.alive(running.pid)) continue;
+      const before = found.get(running.id);
+      if (!before || before.at < running.at) found.set(running.id, running);
+    }
+    return [...found.values()];
+  }
+  return {
+    /** UC-37 A11: the sessions open elsewhere. Those of the workspace's folder first, then by project, each project's most recent first. */
+    async list() {
+      const workspace2 = o.workspace();
+      const all = await Promise.all(
+        (await runningNow()).map(async (r) => ({ r, open: { id: r.id, title: await titleFor(r), project: await o.projectOf(r.cwd), where: r.where, running: r.busy, lastAt: new Date(r.at).toISOString() } }))
+      );
+      const key = (s2) => `${s2.open.project?.name ?? ""}\0${s2.open.project?.branch ?? ""}`;
+      const newest = /* @__PURE__ */ new Map();
+      for (const s2 of all) newest.set(key(s2), Math.max(newest.get(key(s2)) ?? 0, s2.r.at));
+      return all.sort((a, b) => Number(b.r.cwd === workspace2) - Number(a.r.cwd === workspace2) || (newest.get(key(b)) ?? 0) - (newest.get(key(a)) ?? 0) || key(a).localeCompare(key(b)) || b.r.at - a.r.at).map((s2) => s2.open);
+    },
+    /** Where a session open now works, so a copy of it can work there too. Null when it is not open. */
+    async find(id) {
+      const running = (await runningNow()).find((r) => r.id === id);
+      return running ? { id, cwd: running.cwd, title: await titleFor(running) } : null;
+    },
+    /** What the session open elsewhere said lately, or null when it is not open. */
+    async transcript(id) {
+      const running = (await runningNow()).find((r) => r.id === id);
+      if (!running) return null;
+      const path = await recordOf(running);
+      const tail = path ? await files.tail(path, TAIL_BYTES) : null;
+      return { events: tail ? eventsOf(linesOf(tail.text, tail.whole), running.cwd) : [], running: running.busy };
     }
   };
 }
@@ -467,8 +748,18 @@ function createPairing(o) {
 var PORT = 47616;
 function createShare(o) {
   const pairing = createPairing({ store: o.store, random: o.random });
-  const sessions = createSessions({ run: o.run, cwd: () => o.folders()[0] ?? "", newId: o.newId });
-  const handle2 = createBridge({ sessions, allowed: pairing.allowed, workspace: () => (0, import_node_path.basename)(o.folders()[0] ?? ""), openInClaude: (session) => o.shell.openInClaude(session) });
+  const workspace2 = () => o.folders()[0] ?? "";
+  const projectOf2 = o.projectOf;
+  const sessions = createSessions({ run: o.run, cwd: workspace2, newId: o.newId, ...projectOf2 ? { projectOf: projectOf2 } : {} });
+  const elsewhere = o.claudeFiles && projectOf2 ? createElsewhere({ files: o.claudeFiles, projectOf: projectOf2, ours: sessions.claudeSessions, workspace: workspace2 }) : void 0;
+  const handle2 = createBridge({
+    sessions,
+    allowed: pairing.allowed,
+    workspace: () => (0, import_node_path4.basename)(workspace2()),
+    openInClaude: (session) => o.shell.openInClaude(session),
+    ...elsewhere ? { elsewhere } : {},
+    ...projectOf2 ? { project: () => projectOf2(workspace2()) } : {}
+  });
   let server = null;
   let connecting = false;
   async function shown(listening) {
@@ -477,11 +768,11 @@ function createShare(o) {
     return address;
   }
   async function close() {
-    const open = server;
+    const open2 = server;
     server = null;
     sessions.stopAll();
     o.shell.sharing(null);
-    await open?.close();
+    await open2?.close();
   }
   o.store.onChanged(() => {
     if (!server || connecting) return;
@@ -567,6 +858,15 @@ function dayAndTime(instant) {
   return `${day} ${timeOfDay(instant)}`;
 }
 var firstName = (name) => name.split(/\s+/)[0] ?? name;
+function hostOf(base) {
+  if (!base) return "";
+  try {
+    const url = new URL(base);
+    return `${url.host}${url.pathname.replace(/\/$/, "")}`;
+  } catch {
+    return base;
+  }
+}
 
 // extension-next-2/src/engine/badge.ts
 var COLOURS = { primary: "#2f5bd3", soon: "#b54708", late: "#b42318", neutral: "#6b7280" };
@@ -744,10 +1044,10 @@ var memberSchema = s.object({
   commitments: s.array(s.object({ project: projectPath, iid: s.number(1, 1e9), round: s.number(1, 1e3), by: s.instant(), made: s.instant() }), 200),
   declined: s.array(s.object({ project: projectPath, iid: s.number(1, 1e9), reason: s.literal("wrong_person"), at: s.instant() }), 200)
 });
-function parseFile(check, text4) {
+function parseFile(check, text5) {
   let json;
   try {
-    json = JSON.parse(text4);
+    json = JSON.parse(text5);
   } catch {
     return { ok: false, error: "not JSON" };
   }
@@ -806,7 +1106,7 @@ var TEAM_FILE = "team.json";
 var memberPath = (username) => `members/${username}.json`;
 var isAdmin = (member) => (member?.accessLevel ?? 0) >= ACCESS.maintainer;
 var isDeveloper = (member) => member.accessLevel >= ACCESS.developer;
-async function readFile(gitlab, project, path, ref, blobId, previous, parse) {
+async function readFile2(gitlab, project, path, ref, blobId, previous, parse) {
   if (previous && blobId !== null && previous.blobId === blobId) return previous;
   const file = await gitlab.file(project, path, ref);
   if (isFailure(file)) return file;
@@ -821,7 +1121,7 @@ async function readSpace(gitlab, ref, previous, now) {
   if (isFailure(memberTree)) return memberTree;
   if (isFailure(people2)) return people2;
   const teamBlob = rootTree?.find((e) => e.path === TEAM_FILE)?.blobId ?? null;
-  const team = teamBlob === null ? { value: null, error: "team.json is missing", blobId: null, lastCommitId: null } : await readFile(gitlab, ref.path, TEAM_FILE, ref.defaultBranch, teamBlob, same?.team, (t) => parseFile(teamSchema, t));
+  const team = teamBlob === null ? { value: null, error: "team.json is missing", blobId: null, lastCommitId: null } : await readFile2(gitlab, ref.path, TEAM_FILE, ref.defaultBranch, teamBlob, same?.team, (t) => parseFile(teamSchema, t));
   if (isFailure(team)) return team;
   const blobs = new Map((memberTree ?? []).map((e) => [e.path, e.blobId]));
   const members = [];
@@ -829,7 +1129,7 @@ async function readSpace(gitlab, ref, previous, now) {
     const path = memberPath(person.username);
     const blobId = blobs.get(path) ?? null;
     const before = same?.members.find((m) => m.username === person.username)?.file;
-    const file = blobId === null ? { value: null, error: null, blobId: null, lastCommitId: null } : await readFile(gitlab, ref.path, path, MEMBERS_BRANCH, blobId, before, (t) => parseFile(memberSchema, t));
+    const file = blobId === null ? { value: null, error: null, blobId: null, lastCommitId: null } : await readFile2(gitlab, ref.path, path, MEMBERS_BRANCH, blobId, before, (t) => parseFile(memberSchema, t));
     if (isFailure(file)) return file;
     members.push({ username: person.username, name: person.name, id: person.id, avatarUrl: person.avatarUrl, accessLevel: person.accessLevel, file });
   }
@@ -1173,17 +1473,17 @@ function nobodyEligible(values) {
   }
   return null;
 }
-var text2 = (value) => value === null || value === void 0 ? null : String(value);
+var text3 = (value) => value === null || value === void 0 ? null : String(value);
 function agreementChanges(before, after2) {
   const fields = ["responseTargetMinutes", "escalationBufferMinutes", "dailyReminderCap", "sparringTicketLimit", "sparringHintLines", "openReviewLimit", "authorOpenMrLimit", "digestTime", "preWeekendCheckTime"];
   const changes = [];
   for (const field of fields) {
-    if (before[field] !== after2[field]) changes.push({ field, projectId: null, from: text2(before[field]), to: text2(after2[field]) });
+    if (before[field] !== after2[field]) changes.push({ field, projectId: null, from: text3(before[field]), to: text3(after2[field]) });
   }
   const was = new Map(before.projectResponseTargets.map((t) => [t.projectId, t.responseTargetMinutes]));
   const is = new Map(after2.projectResponseTargets.map((t) => [t.projectId, t.responseTargetMinutes]));
   for (const projectId of [.../* @__PURE__ */ new Set([...was.keys(), ...is.keys()])].sort()) {
-    if (was.get(projectId) !== is.get(projectId)) changes.push({ field: "projectResponseTarget", projectId, from: text2(was.get(projectId)), to: text2(is.get(projectId)) });
+    if (was.get(projectId) !== is.get(projectId)) changes.push({ field: "projectResponseTarget", projectId, from: text3(was.get(projectId)), to: text3(is.get(projectId)) });
   }
   return changes;
 }
@@ -1203,8 +1503,8 @@ function responseTargetFor(values, projectId) {
 var DEFAULT_PREFS = { reviews: true, myMrs: true, digest: true, weekend: true, sound: true, keep: false };
 var DEFAULT_OWN = { responseTargetHours: 4, escalationBufferHours: 2, reminderCapPerDay: 3, digestTime: "09:00", preWeekendTime: "15:00", urgentLabel: "urgent" };
 var NO_SETTINGS = { base: null, token: null, me: null, mode: null, space: null, notifications: true, prefs: DEFAULT_PREFS, theme: "system", own: null, iconOpens: "panel", jiraUrl: null, claudeTab: false };
-var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {} };
-var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null };
+var EMPTY_CACHE = { mrs: {}, mine: [], team: [], firstSeen: {}, readAt: null, teamReadAt: null, failure: null, unreachableSince: null, gitlabVersion: null, space: null, spaceFailure: null, watchingSince: null, teamWatchingSince: null, archived: {}, threads: {} };
+var EMPTY_LOG = { done: {}, onScreen: {}, inbox: [], digestDay: null, weekendDay: null, snoozes: {}, dismissed: {}, returned: {}, session: null, lastFailure: null, comments: {} };
 var allViews = (b) => [...b.waiting, ...b.mine, ...b.needsReviewer, ...b.team, ...b.snoozed, ...b.dismissed];
 
 // extension-next-2/src/engine/agreement.ts
@@ -2010,10 +2310,10 @@ function buildTimeline(input) {
     starts.push(point.at);
     openKey = key;
   }
-  const open = intervals[intervals.length - 1];
+  const open2 = intervals[intervals.length - 1];
   const openStart = starts[starts.length - 1];
-  if (open && openStart !== void 0 && !Number.isNaN(now)) {
-    open.workingMinutes = minutes2(countedFor(open.holder), openStart, now);
+  if (open2 && openStart !== void 0 && !Number.isNaN(now)) {
+    open2.workingMinutes = minutes2(countedFor(open2.holder), openStart, now);
   }
   let firstResponseMinutes = null;
   const firstWait = intervals.findIndex((interval) => interval.state === "waiting_for_review");
@@ -2048,7 +2348,7 @@ function buildTimeline(input) {
 var KEY = /\b([A-Z][A-Z0-9_]{1,9}-[1-9]\d{0,6})\b/g;
 function jiraKeysOf(parts) {
   const keys = /* @__PURE__ */ new Set();
-  for (const text4 of [parts.title, parts.sourceBranch, parts.description ?? ""]) for (const m of text4.matchAll(KEY)) if (m[1]) keys.add(m[1]);
+  for (const text5 of [parts.title, parts.sourceBranch, parts.description ?? ""]) for (const m of text5.matchAll(KEY)) if (m[1]) keys.add(m[1]);
   return [...keys].slice(0, 20);
 }
 function ticketOfBranch(branch) {
@@ -2464,6 +2764,28 @@ function pillText(input) {
   return null;
 }
 
+// extension-next-2/src/engine/comments.ts
+function othersThreads(threads, me) {
+  return threads.filter((t) => t.startedBy !== me).map(({ id, resolved }) => ({ id, resolved }));
+}
+function openComments(board, threads) {
+  const open2 = {};
+  for (const view of board.mine) {
+    const known = threads[view.key];
+    if (view.role !== "author" || !known) continue;
+    open2[view.key] = known.threads.filter((t) => !t.resolved).map((t) => t.id);
+  }
+  return open2;
+}
+function newComments(open2, told) {
+  return Object.fromEntries(Object.entries(open2).flatMap(([key, ids]) => {
+    const fresh = ids.filter((id) => !(told[key] ?? []).includes(id));
+    return fresh.length > 0 ? [[key, fresh]] : [];
+  }));
+}
+var commentCount = (open2) => Object.values(open2).reduce((n, ids) => n + ids.length, 0);
+var commentEvent = (fresh) => fresh === 1 ? "1 new unresolved comment" : `${fresh} new unresolved comments`;
+
 // extension-next-2/src/engine/store.ts
 var KEYS = ["settings", "cache", "log", "local"];
 async function load(chrome) {
@@ -2543,8 +2865,27 @@ function prune2(cache) {
   return {
     ...cache,
     mrs: Object.fromEntries(Object.entries(cache.mrs).filter(([k]) => keep.has(k))),
-    firstSeen: Object.fromEntries(Object.entries(cache.firstSeen).filter(([k]) => keep.has(k)))
+    firstSeen: Object.fromEntries(Object.entries(cache.firstSeen).filter(([k]) => keep.has(k))),
+    threads: Object.fromEntries(Object.entries(cache.threads).filter(([k]) => cache.mine.includes(k)))
   };
+}
+async function readThreads(gitlab, cache, me) {
+  const threads = { ...cache.threads };
+  let failure = null;
+  for (const key of cache.mine) {
+    const observation = cache.mrs[key]?.observation;
+    if (!observation || observation.state !== "opened" || observation.author.username !== me) continue;
+    if (threads[key]?.updatedAt === observation.gitlabUpdatedAt) continue;
+    const answer = await gitlab.discussions(observation.projectPath, observation.iid);
+    if (isFailure(answer)) {
+      delete threads[key];
+      if (answer.kind !== "not_visible") failure = answer;
+      if (answer.kind === "gitlab_unavailable" || answer.kind === "not_signed_in") break;
+      continue;
+    }
+    threads[key] = { updatedAt: observation.gitlabUpdatedAt, threads: othersThreads(answer, me) };
+  }
+  return { threads, failure };
 }
 async function syncMine(deps, options = {}) {
   const stored = await load(deps.chrome);
@@ -2568,10 +2909,12 @@ async function syncMine(deps, options = {}) {
     return;
   }
   const projects = await archivedOf(gitlab, cache, refs.map((r) => r.projectPath), now, options.force ?? false);
-  const open = refs.filter((r) => !isArchived(projects.archived, r.projectPath) && !projects.unknown.has(r.projectPath));
-  const read = await readChanged(gitlab, { ...cache, archived: projects.archived }, open, now);
-  cache = { ...read.cache, mine: open.map((r) => mrKey(r.projectPath, r.iid)) };
-  cache = prune2({ ...cache, watchingSince: cache.watchingSince ?? now, readAt: now, failure: read.failure ?? projects.failure, unreachableSince: read.failure?.kind === "gitlab_unavailable" ? cache.unreachableSince ?? now : null, gitlabVersion: await gitlab.version() ?? cache.gitlabVersion });
+  const open2 = refs.filter((r) => !isArchived(projects.archived, r.projectPath) && !projects.unknown.has(r.projectPath));
+  const read = await readChanged(gitlab, { ...cache, archived: projects.archived }, open2, now);
+  cache = { ...read.cache, mine: open2.map((r) => mrKey(r.projectPath, r.iid)) };
+  const comments = read.failure?.kind === "gitlab_unavailable" || read.failure?.kind === "not_signed_in" ? { threads: cache.threads, failure: null } : await readThreads(gitlab, cache, me.username);
+  const failure = read.failure ?? comments.failure ?? projects.failure;
+  cache = prune2({ ...cache, threads: comments.threads, watchingSince: cache.watchingSince ?? now, readAt: now, failure, unreachableSince: failure?.kind === "gitlab_unavailable" ? cache.unreachableSince ?? now : null, gitlabVersion: await gitlab.version() ?? cache.gitlabVersion });
   await save(deps.chrome, { cache });
 }
 async function syncTeam(deps, options = {}) {
@@ -2639,7 +2982,7 @@ var INBOX_DAYS = 14;
 var meta = (v) => `!${v.iid} \xB7 ${firstName(v.author.name)} \xB7 ${v.projectPath}`;
 function momentOf(step, v) {
   const review = [{ label: "Review in GitLab", does: "review" }, { label: "Commit to a time", does: "commit" }];
-  const open = [{ label: "Open in GitLab", does: "open" }];
+  const open2 = [{ label: "Open in GitLab", does: "open" }];
   const holder = v.holders[0] ? firstName(v.holders[0].name) : "The reviewer";
   switch (step) {
     case "assigned":
@@ -2654,19 +2997,19 @@ function momentOf(step, v) {
     case "commitment_missed":
       return { event: `You said by ${v.commitment ? timeOfDay(v.commitment) : "now"}`, buttons: [{ label: "Review in GitLab", does: "review" }, { label: "Can't review", does: "cant_review" }] };
     case "needs_reviewer":
-      return v.suggestion ? { event: "No reviewer yet", tail: `${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: "set_reviewer" }, { label: "Choose", does: "choose" }] } : { event: "No reviewer yet", buttons: open };
+      return v.suggestion ? { event: "No reviewer yet", tail: `${firstName(v.suggestion.name)} is next.`, buttons: [{ label: `Set ${firstName(v.suggestion.name)} as reviewer`, does: "set_reviewer" }, { label: "Choose", does: "choose" }] } : { event: "No reviewer yet", buttons: open2 };
     case "reassign_offer":
-      return v.suggestion ? { event: `${holder} has not answered in ${duration(v.heldMinutes)}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: "reassign" }, { label: "Choose someone", does: "choose" }] } : { event: `${holder} has not answered yet`, buttons: open };
+      return v.suggestion ? { event: `${holder} has not answered in ${duration(v.heldMinutes)}`, buttons: [{ label: `Reassign to ${firstName(v.suggestion.name)}`, does: "reassign" }, { label: "Choose someone", does: "choose" }] } : { event: `${holder} has not answered yet`, buttons: open2 };
     case "changes_requested": {
       const asked = v.answeredBy[0];
-      return { event: `${asked ? firstName(asked.name) : "A reviewer"} asked for changes`, buttons: open };
+      return { event: `${asked ? firstName(asked.name) : "A reviewer"} asked for changes`, buttons: open2 };
     }
     case "approved":
-      return { event: "Approved", buttons: open };
+      return { event: "Approved", buttons: open2 };
     case "author_idle":
-      return { event: "Waiting on you for a working day", buttons: open };
+      return { event: "Waiting on you for a working day", buttons: open2 };
     case "unmerged":
-      return { event: "Approved a working day ago, not merged", buttons: open };
+      return { event: "Approved a working day ago, not merged", buttons: open2 };
     default:
       return null;
   }
@@ -2723,6 +3066,29 @@ function inboxed(log, note, now) {
   const entry = { id: `${note.id}|${now}`, at: now, mr: note.mr, title: note.title, message: note.context, read: false, kind: note.kind, event: note.event, ...note.mrTitle !== void 0 ? { mrTitle: note.mrTitle } : {} };
   const since = new Date(Date.parse(now) - INBOX_DAYS * 24 * 3600 * 1e3).toISOString();
   return { ...log, inbox: [entry, ...log.inbox].filter((e) => e.at >= since).slice(0, 200) };
+}
+var COMMENTS = "comments";
+function commentsInboxed(stored, board, log, now) {
+  const open2 = openComments(board, stored.cache.threads);
+  let next = { ...log, comments: { ...log.comments } };
+  for (const [key, fresh] of Object.entries(newComments(open2, log.comments))) {
+    const view = findView(board, key);
+    if (!view) continue;
+    const event = commentEvent(fresh.length);
+    next = inboxed(next, { id: `${NOTE_PREFIX}${COMMENTS}|${key}`, mr: key, kind: COMMENTS, event, mrTitle: view.title, title: `${event}: ${view.title}`, context: meta(view), buttons: [], urgent: false }, now);
+  }
+  const quiet = /* @__PURE__ */ new Set();
+  for (const [key, ids] of Object.entries(open2)) {
+    next.comments[key] = ids;
+    if (ids.length === 0) quiet.add(key);
+  }
+  for (const key of Object.keys(next.comments)) {
+    if (stored.cache.mine.includes(key)) continue;
+    delete next.comments[key];
+    quiet.add(key);
+  }
+  if (quiet.size > 0) next = { ...next, inbox: next.inbox.map((e) => e.kind === COMMENTS && e.mr && quiet.has(e.mr) && !e.read ? { ...e, read: true } : e) };
+  return next;
 }
 async function show(deps, note, prefs = DEFAULT_PREFS) {
   const options = {
@@ -2850,6 +3216,7 @@ async function dispatch(deps) {
     log = shownOrFailed(inboxed(log, note, now), failure, now);
     if (!p.urgent && !failure) count += 1;
   }
+  log = commentsInboxed(stored, board, log, now);
   const digestAt = momentToday(now, values.digestTime);
   const waitedBefore = board.waiting.filter((v) => (stored.cache.firstSeen[v.key] ?? now) < digestAt);
   if (working && !inSession && log.digestDay !== today && now >= digestAt && waitedBefore.length > 0) {
@@ -3006,6 +3373,13 @@ function queueOf(board) {
 }
 
 // extension-next-2/src/engine/service.ts
+function sameOrigin(a, b) {
+  try {
+    return new URL(a).origin.toLowerCase() === new URL(b).origin.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 function setupOf(stored) {
   const { settings, cache } = stored;
   if (!settings.base) return "address";
@@ -3016,8 +3390,8 @@ function setupOf(stored) {
 function authorLimitOf(stored, board) {
   const limit = valuesOf(stored).authorOpenMrLimit;
   if (limit === null || stored.settings.mode !== "team") return null;
-  const open = board.mine.filter((v) => v.role === "author" && !v.draft && (v.state === "waiting_for_review" || v.state === "needs_reviewer")).length;
-  return open > limit ? { open, limit } : null;
+  const open2 = board.mine.filter((v) => v.role === "author" && !v.draft && (v.state === "waiting_for_review" || v.state === "needs_reviewer")).length;
+  return open2 > limit ? { open: open2, limit } : null;
 }
 function checkVersion(current, input) {
   const refusal = checkAgreement(input);
@@ -3086,8 +3460,9 @@ async function snapshotOf(deps, stored, spaces = null) {
     myFile: myFileOf(s2),
     people: people(s2, board, now),
     teamFile: s2.settings.mode === "team" ? s2.cache.space?.team.value ?? null : null,
-    inbox: inboxOf(s2.log, board),
-    unread: s2.log.inbox.filter((e) => !e.read).length,
+    inbox: inboxOf(s2.log, board, openComments(board, s2.cache.threads)),
+    unread: s2.log.inbox.filter((e) => !e.read && e.kind !== COMMENTS).length,
+    comments: { open: commentCount(openComments(board, s2.cache.threads)), unread: s2.log.inbox.some((e) => !e.read && e.kind === COMMENTS) },
     notifications: { enabled: s2.settings.notifications, permission, prefs: s2.settings.prefs, status: deliveryStatus(s2, now, permission, deps.host) },
     alert: board.alert,
     theme: s2.settings.theme,
@@ -3099,11 +3474,12 @@ async function snapshotOf(deps, stored, spaces = null) {
     commitChoices: s2.settings.me ? commitChoices(now, myFileOf(s2), s2.cache.space?.team.value?.holidays ?? []) : []
   };
 }
-function inboxOf(log, board) {
+function inboxOf(log, board, open2 = {}) {
   const views = allViews(board);
   const groups = /* @__PURE__ */ new Map();
   for (const entry of log.inbox) {
-    const id = entry.mr ?? entry.id;
+    const comments = entry.kind === COMMENTS && entry.mr !== null;
+    const id = comments ? `${COMMENTS}|${entry.mr}` : entry.mr ?? entry.id;
     const group = groups.get(id);
     if (group) {
       group.entries.push(entry);
@@ -3111,8 +3487,9 @@ function inboxOf(log, board) {
       continue;
     }
     const view = entry.mr ? views.find((v) => v.key === entry.mr) ?? null : null;
-    const needsMe = view !== null && !view.dismissedAt && (view.onMe || view.role === "author" && view.state === "needs_reviewer" || view.actions.includes("reassign"));
-    groups.set(id, { mr: entry.mr, entries: [entry], view, settled: entry.mr !== null && view === null, needsMe, unread: !entry.read });
+    const count = comments ? open2[entry.mr ?? ""]?.length ?? 0 : null;
+    const needsMe = view !== null && !view.dismissedAt && (comments ? (count ?? 0) > 0 : view.onMe || view.role === "author" && view.state === "needs_reviewer" || view.actions.includes("reassign"));
+    groups.set(id, { id, mr: entry.mr, comments: count, entries: [entry], view, settled: entry.mr !== null && view === null || count === 0, needsMe, unread: !entry.read });
   }
   return [...groups.values()];
 }
@@ -3132,10 +3509,10 @@ async function settleHidden(deps) {
   const now = deps.now();
   const { log, cache } = stored;
   const board = boardOf(stored, now);
-  const open = (key) => cache.mrs[key]?.observation.state === "opened" && (cache.mine.includes(key) || cache.team.includes(key));
-  const dismissed = Object.fromEntries(Object.entries(log.dismissed).filter(([key]) => open(key) && !board.returnedKeys.includes(key)));
-  const returned = Object.fromEntries([...Object.entries(log.returned), ...board.returnedKeys.map((key) => [key, now])].filter(([key]) => open(key)));
-  const snoozes = Object.fromEntries(Object.entries(log.snoozes).filter(([key, until]) => until > now && open(key)));
+  const open2 = (key) => cache.mrs[key]?.observation.state === "opened" && (cache.mine.includes(key) || cache.team.includes(key));
+  const dismissed = Object.fromEntries(Object.entries(log.dismissed).filter(([key]) => open2(key) && !board.returnedKeys.includes(key)));
+  const returned = Object.fromEntries([...Object.entries(log.returned), ...board.returnedKeys.map((key) => [key, now])].filter(([key]) => open2(key)));
+  const snoozes = Object.fromEntries(Object.entries(log.snoozes).filter(([key, until]) => until > now && open2(key)));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (same(dismissed, log.dismissed) && same(returned, log.returned) && same(snoozes, log.snoozes)) return;
   await save(deps.chrome, { log: { ...log, dismissed, returned, snoozes } });
@@ -3285,7 +3662,8 @@ async function handle(deps, message) {
     case "setup:use": {
       const base = message.base.replace(/\/+$/, "");
       const stored = await load(deps.chrome);
-      await save(deps.chrome, { settings: { ...stored.settings, base, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
+      const token = stored.settings.base && sameOrigin(stored.settings.base, base) ? stored.settings.token : null;
+      await save(deps.chrome, { settings: { ...stored.settings, base, token, me: null, mode: null, space: null }, cache: { ...stored.cache, failure: null } });
       await registerContentScript(deps, base);
       return handle(deps, { type: "setup:signin" });
     }
@@ -3405,7 +3783,8 @@ async function handle(deps, message) {
     }
     case "inbox:read": {
       const stored = await load(deps.chrome);
-      await save(deps.chrome, { log: { ...stored.log, inbox: stored.log.inbox.map((e) => ({ ...e, read: true })) } });
+      const under = message.comments === true;
+      await save(deps.chrome, { log: { ...stored.log, inbox: stored.log.inbox.map((e) => e.kind === COMMENTS === under ? { ...e, read: true } : e) } });
       break;
     }
     case "session": {
@@ -3613,7 +3992,7 @@ function need(value, check, what) {
 var isString = (v) => typeof v === "string";
 var isNumber = (v) => typeof v === "number" && Number.isFinite(v);
 var isBoolean = (v) => typeof v === "boolean";
-var isObject2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObject3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var isArray = (v) => Array.isArray(v);
 var isTime = (v) => typeof v === "string" && !Number.isNaN(Date.parse(v));
 function createRestReader(options) {
@@ -3655,12 +4034,12 @@ function createRestReader(options) {
     const known = bots.get(id);
     if (known !== void 0) return known;
     const { body } = await fetchJson(`/api/v4/users/${id}`);
-    const bot = need(need(body, isObject2, "user").bot, isBoolean, "the user's bot flag");
+    const bot = need(need(body, isObject3, "user").bot, isBoolean, "the user's bot flag");
     bots.set(id, bot);
     return bot;
   }
   async function userRef(value) {
-    const user = need(value, isObject2, "a user");
+    const user = need(value, isObject3, "a user");
     return {
       username: need(user.username, isString, "a username"),
       name: need(user.name, isString, "a user's name"),
@@ -3672,7 +4051,7 @@ function createRestReader(options) {
     if (version !== void 0) return version;
     try {
       const { body } = await fetchJson("/api/v4/version");
-      version = isObject2(body) && isString(body.version) ? body.version : null;
+      version = isObject3(body) && isString(body.version) ? body.version : null;
     } catch {
       version = null;
     }
@@ -3681,7 +4060,7 @@ function createRestReader(options) {
   async function activityOf2(notes, mr) {
     const out = [];
     for (const raw of notes) {
-      const note = need(raw, isObject2, "a note");
+      const note = need(raw, isObject3, "a note");
       const at = need(note.created_at, isTime, "a note's time");
       const system = need(note.system, isBoolean, "whether a note is the system's");
       let kind = "commented";
@@ -3691,8 +4070,8 @@ function createRestReader(options) {
       }
       if (kind) out.push({ kind, actor: await userRef(note.author), at });
     }
-    if (isTime(mr.merged_at) && isObject2(mr.merge_user ?? mr.merged_by)) out.push({ kind: "merged", actor: await userRef(mr.merge_user ?? mr.merged_by), at: mr.merged_at });
-    if (isTime(mr.closed_at) && isObject2(mr.closed_by)) out.push({ kind: "closed", actor: await userRef(mr.closed_by), at: mr.closed_at });
+    if (isTime(mr.merged_at) && isObject3(mr.merge_user ?? mr.merged_by)) out.push({ kind: "merged", actor: await userRef(mr.merge_user ?? mr.merged_by), at: mr.merged_at });
+    if (isTime(mr.closed_at) && isObject3(mr.closed_by)) out.push({ kind: "closed", actor: await userRef(mr.closed_by), at: mr.closed_at });
     return out;
   }
   async function read(projectPath2, iid, trigger) {
@@ -3703,10 +4082,10 @@ function createRestReader(options) {
       fetchJson(`${path}/approvals`),
       fetchAll(`${path}/notes?sort=asc&order_by=created_at`)
     ]);
-    const mr = need(mrBody.body, isObject2, "the merge request");
+    const mr = need(mrBody.body, isObject3, "the merge request");
     const state = need(mr.state, isString, "the MR's state");
     const draft = isBoolean(mr.draft) ? mr.draft : need(mr.work_in_progress, isBoolean, "whether the MR is a draft");
-    const pipelineStatus = mr.head_pipeline === null || mr.head_pipeline === void 0 ? null : need(need(mr.head_pipeline, isObject2, "the pipeline").status, isString, "the pipeline's status");
+    const pipelineStatus = mr.head_pipeline === null || mr.head_pipeline === void 0 ? null : need(need(mr.head_pipeline, isObject3, "the pipeline").status, isString, "the pipeline's status");
     const pipeline = pipelineStatus === null ? "none" : PIPELINE[pipelineStatus];
     if (!pipeline) throw new OutOfDate(`the pipeline status "${pipelineStatus}"`);
     const title = need(mr.title, isString, "the title");
@@ -3715,16 +4094,16 @@ function createRestReader(options) {
     const jiraKeys = jiraKeysOf({ title, sourceBranch, description });
     const reviewers = [];
     for (const raw of need(reviewersBody.body, isArray, "the reviewers")) {
-      const entry = need(raw, isObject2, "a reviewer");
+      const entry = need(raw, isObject3, "a reviewer");
       const reviewState = REVIEW_STATE[need(entry.state, isString, "a review state")];
       if (!reviewState) throw new OutOfDate(`the review state "${String(entry.state)}"`);
       reviewers.push({ user: await userRef(entry.user), state: reviewState });
     }
-    const approvals = need(approvalsBody.body, isObject2, "the approvals");
+    const approvals = need(approvalsBody.body, isObject3, "the approvals");
     const approvedBy = [];
     const activity = await activityOf2(notes, mr);
     for (const raw of need(approvals.approved_by, isArray, "who approved")) {
-      const entry = need(raw, isObject2, "an approval");
+      const entry = need(raw, isObject3, "an approval");
       const user = await userRef(entry.user);
       approvedBy.push(user);
       if (isTime(entry.approved_at) && !activity.some((a) => a.kind === "approved" && a.actor.username === user.username)) {
@@ -3798,7 +4177,7 @@ function createRestReader(options) {
         const { body, next, total } = await fetchJson(`${project(projectPath2)}/merge_requests?${query}`);
         const iids = [];
         for (const raw of need(body, isArray, "the list of merged MRs")) {
-          const entry = need(raw, isObject2, "a merged MR");
+          const entry = need(raw, isObject3, "a merged MR");
           const iid = need(entry.iid, isNumber, "an MR's iid");
           if (entry.merged_at === null) continue;
           if (Date.parse(need(entry.merged_at, isTime, "when an MR was merged")) >= Date.parse(since)) iids.push(iid);
@@ -3819,7 +4198,7 @@ function createRestReader(options) {
       const result = { observations: [], complete: true, failures: [] };
       let done = 0;
       for (const raw of listed2) {
-        const entry = isObject2(raw) ? raw : {};
+        const entry = isObject3(raw) ? raw : {};
         const iid = isNumber(entry.iid) ? entry.iid : null;
         const updatedAt = isTime(entry.updated_at) ? entry.updated_at : null;
         if (iid === null || updatedAt === null) {
@@ -3846,7 +4225,7 @@ function createRestReader(options) {
 var SPACE_TOPIC = "balto-team";
 var PER_PAGE2 = 100;
 var MAX_PAGES2 = 20;
-var isObject3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObject4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var str = (v) => typeof v === "string" ? v : null;
 var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 var Failed2 = class extends Error {
@@ -3866,22 +4245,22 @@ function failureOfStatus(status) {
 async function messageOf(answer) {
   try {
     const body = await answer.json();
-    if (isObject3(body)) {
+    if (isObject4(body)) {
       const message = body.message ?? body.error;
       if (typeof message === "string") return message;
-      if (isObject3(message)) return Object.entries(message).map(([k, v]) => `${k} ${Array.isArray(v) ? v.join(", ") : String(v)}`).join("; ");
+      if (isObject4(message)) return Object.entries(message).map(([k, v]) => `${k} ${Array.isArray(v) ? v.join(", ") : String(v)}`).join("; ");
     }
   } catch {
   }
   return `GitLab answered ${answer.status}.`;
 }
-function decodeBase64(text4) {
-  const binary = atob(text4.replace(/\s/g, ""));
+function decodeBase64(text5) {
+  const binary = atob(text5.replace(/\s/g, ""));
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   return new TextDecoder().decode(bytes);
 }
 var userOf = (raw) => {
-  if (!isObject3(raw)) return null;
+  if (!isObject4(raw)) return null;
   const id = num(raw.id);
   const username = str(raw.username);
   const name = str(raw.name);
@@ -3889,13 +4268,35 @@ var userOf = (raw) => {
   return { id, username, name, avatarUrl: str(raw.avatar_url) };
 };
 var spaceOf = (raw) => {
-  if (!isObject3(raw)) return null;
+  if (!isObject4(raw)) return null;
   const id = num(raw.id);
   const path = str(raw.path_with_namespace);
   const name = str(raw.name);
   if (id === null || path === null || name === null) return null;
   return { id, path, name, defaultBranch: str(raw.default_branch) ?? "main" };
 };
+function threadsOf(list) {
+  return list.flatMap((raw) => {
+    const id = isObject4(raw) ? str(raw.id) : null;
+    const notes = isObject4(raw) && Array.isArray(raw.notes) ? raw.notes : null;
+    if (id === null || notes === null || notes.length === 0) throw outOfDate("a discussion's id or its notes");
+    const first = notes[0];
+    if (!isObject4(first) || typeof first.system !== "boolean") throw outOfDate("whether a note is the system's");
+    if (first.system) return [];
+    const resolvable = notes.filter((note) => {
+      if (!isObject4(note) || typeof note.resolvable !== "boolean") throw outOfDate("whether a note can be resolved");
+      return note.resolvable;
+    });
+    if (resolvable.length === 0) return [];
+    const startedBy = isObject4(first.author) ? str(first.author.username) : null;
+    if (startedBy === null) throw outOfDate("who started a thread");
+    const states = resolvable.map((note) => {
+      if (typeof note.resolved !== "boolean") throw outOfDate("whether a thread is resolved");
+      return note.resolved;
+    });
+    return [{ id, startedBy, resolved: states.every(Boolean) }];
+  });
+}
 function createGitLab(options) {
   const { base, http } = options;
   const guardedGet = async (path) => {
@@ -3942,10 +4343,10 @@ function createGitLab(options) {
     }
   }
   const refsOf = (list) => list.map((raw) => {
-    if (!isObject3(raw)) throw outOfDate("an MR in a list");
+    if (!isObject4(raw)) throw outOfDate("an MR in a list");
     const iid = num(raw.iid);
     const updatedAt = str(raw.updated_at);
-    const full = isObject3(raw.references) ? str(raw.references.full) : null;
+    const full = isObject4(raw.references) ? str(raw.references.full) : null;
     const projectPath2 = full ? full.replace(/![0-9]+$/, "") : null;
     if (iid === null || updatedAt === null || !projectPath2) throw outOfDate("an MR's project, iid or last update");
     return { projectPath: projectPath2, iid, updatedAt };
@@ -3957,7 +4358,7 @@ function createGitLab(options) {
     try {
       answer = await http.send(method, path, body);
     } catch (error) {
-      if (isObject3(error) && error.kind === "needs_gitlab_tab") return { kind: "needs_gitlab_tab", detail: "Open GitLab to do this." };
+      if (isObject4(error) && error.kind === "needs_gitlab_tab") return { kind: "needs_gitlab_tab", detail: "Open GitLab to do this." };
       return { kind: "gitlab_unavailable", detail: "GitLab could not be reached." };
     }
     if (answer.status === 401) return { kind: "not_signed_in", detail: "Not signed in to GitLab." };
@@ -3995,9 +4396,10 @@ function createGitLab(options) {
     async mergeRequest(projectPath2, iid) {
       return reader.readMergeRequest(projectPath2, iid, "background");
     },
+    discussions: (projectPath2, iid) => attempt(async () => threadsOf(await getAll(`/api/v4/projects/${encodeProject(projectPath2)}/merge_requests/${iid}/discussions`))),
     projectArchived: (projectPath2) => attempt(async () => {
       const answer = await getJson(`/api/v4/projects/${encodeProject(projectPath2)}`);
-      const archived = isObject3(answer?.body) ? answer.body.archived : void 0;
+      const archived = isObject4(answer?.body) ? answer.body.archived : void 0;
       if (typeof archived !== "boolean") throw outOfDate("whether the project is archived");
       return archived;
     }),
@@ -4021,9 +4423,9 @@ function createGitLab(options) {
       const list = await getAll(`/api/v4/projects/${encodeProject(projectPath2)}/members/all`);
       return list.flatMap((raw) => {
         const user = userOf(raw);
-        const level = isObject3(raw) ? num(raw.access_level) : null;
-        const state = isObject3(raw) ? str(raw.state) : null;
-        if (!user || level === null || state !== null && state !== "active" || isObject3(raw) && raw.bot === true) return [];
+        const level = isObject4(raw) ? num(raw.access_level) : null;
+        const state = isObject4(raw) ? str(raw.state) : null;
+        if (!user || level === null || state !== null && state !== "active" || isObject4(raw) && raw.bot === true) return [];
         return [{ ...user, accessLevel: level }];
       });
     }),
@@ -4031,7 +4433,7 @@ function createGitLab(options) {
       try {
         const answer = await getJson(`/api/v4/projects/${encodeProject(projectPath2)}/repository/files/${encodeURIComponent(path)}?ref=${encodeURIComponent(ref)}`);
         const body = answer?.body;
-        if (!isObject3(body)) throw outOfDate(`the file ${path}`);
+        if (!isObject4(body)) throw outOfDate(`the file ${path}`);
         const content = str(body.content);
         const blobId = str(body.blob_id);
         const lastCommitId = str(body.last_commit_id);
@@ -4045,7 +4447,7 @@ function createGitLab(options) {
     tree: (projectPath2, path, ref) => attempt(async () => {
       try {
         const list = await getAll(`/api/v4/projects/${encodeProject(projectPath2)}/repository/tree?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(ref)}`);
-        return list.flatMap((raw) => isObject3(raw) && raw.type === "blob" && str(raw.path) && str(raw.id) ? [{ path: raw.path, blobId: raw.id }] : []);
+        return list.flatMap((raw) => isObject4(raw) && raw.type === "blob" && str(raw.path) && str(raw.id) ? [{ path: raw.path, blobId: raw.id }] : []);
       } catch (error) {
         if (error instanceof Failed2 && error.failure.kind === "not_visible") return null;
         throw error;
@@ -4055,20 +4457,20 @@ function createGitLab(options) {
       const answer = await getJson(`/api/v4/projects/${encodeProject(projectPath2)}/repository/commits?ref_name=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&per_page=20`);
       if (!Array.isArray(answer?.body)) throw outOfDate(`the history of ${path}`);
       return answer.body.flatMap((raw) => {
-        const id = isObject3(raw) ? str(raw.id) : null;
-        const at = isObject3(raw) ? str(raw.committed_date) ?? str(raw.created_at) : null;
+        const id = isObject4(raw) ? str(raw.id) : null;
+        const at = isObject4(raw) ? str(raw.committed_date) ?? str(raw.created_at) : null;
         return id && at ? [{ id, at }] : [];
       });
     }),
     groups: () => attempt(async () => {
       const list = await getAll("/api/v4/groups?min_access_level=40&all_available=false");
-      return list.flatMap((raw) => isObject3(raw) && num(raw.id) !== null && str(raw.full_path) ? [{ id: raw.id, fullPath: raw.full_path, name: str(raw.name) ?? raw.full_path }] : []);
+      return list.flatMap((raw) => isObject4(raw) && num(raw.id) !== null && str(raw.full_path) ? [{ id: raw.id, fullPath: raw.full_path, name: str(raw.name) ?? raw.full_path }] : []);
     }),
     groupProjects: (groupId) => attempt(async () => {
       const list = await getAll(`/api/v4/groups/${groupId}/projects?include_subgroups=true&archived=false&simple=true`);
       return list.flatMap((raw) => {
         const space = spaceOf(raw);
-        return space && !(isObject3(raw) && Array.isArray(raw.topics) && raw.topics.includes(SPACE_TOPIC)) ? [{ id: space.id, path: space.path, name: space.name }] : [];
+        return space && !(isObject4(raw) && Array.isArray(raw.topics) && raw.topics.includes(SPACE_TOPIC)) ? [{ id: space.id, path: space.path, name: space.name }] : [];
       });
     }),
     async setReviewers(projectPath2, iid, userIds) {
@@ -4095,30 +4497,30 @@ function createGitLab(options) {
 }
 
 // extension-next-2/src/vscode/branch.ts
-var import_promises = require("node:fs/promises");
-var import_node_path2 = require("node:path");
+var import_promises2 = require("node:fs/promises");
+var import_node_path5 = require("node:path");
 function branchOfHead(head) {
   return /^ref:\s*refs\/heads\/(.+?)\s*$/m.exec(head)?.[1] ?? null;
 }
-var text3 = (path) => (0, import_promises.readFile)(path, "utf8").catch(() => null);
+var text4 = (path) => (0, import_promises2.readFile)(path, "utf8").catch(() => null);
 async function checkoutOf(folder) {
-  let gitDir = (0, import_node_path2.join)(folder, ".git");
-  const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(await text3(gitDir) ?? "")?.[1];
-  if (pointer) gitDir = (0, import_node_path2.isAbsolute)(pointer) ? pointer : (0, import_node_path2.resolve)(folder, pointer);
-  const head = await text3((0, import_node_path2.join)(gitDir, "HEAD"));
+  let gitDir = (0, import_node_path5.join)(folder, ".git");
+  const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(await text4(gitDir) ?? "")?.[1];
+  if (pointer) gitDir = (0, import_node_path5.isAbsolute)(pointer) ? pointer : (0, import_node_path5.resolve)(folder, pointer);
+  const head = await text4((0, import_node_path5.join)(gitDir, "HEAD"));
   if (head === null) return null;
-  const common = (await text3((0, import_node_path2.join)(gitDir, "commondir")))?.trim();
-  const configDir = common ? (0, import_node_path2.isAbsolute)(common) ? common : (0, import_node_path2.resolve)(gitDir, common) : gitDir;
-  return { branch: branchOfHead(head), config: await text3((0, import_node_path2.join)(configDir, "config")) ?? "" };
+  const common = (await text4((0, import_node_path5.join)(gitDir, "commondir")))?.trim();
+  const configDir = common ? (0, import_node_path5.isAbsolute)(common) ? common : (0, import_node_path5.resolve)(gitDir, common) : gitDir;
+  return { branch: branchOfHead(head), config: await text4((0, import_node_path5.join)(configDir, "config")) ?? "" };
 }
 
 // extension-next-2/src/vscode/detect.ts
 var ENVIRONMENT = ["BALTO_GITLAB_URL", "GITLAB_URL", "GITLAB_HOST", "CI_SERVER_URL"];
 function addressOf(raw) {
-  const text4 = (raw ?? "").trim();
-  if (!text4) return null;
+  const text5 = (raw ?? "").trim();
+  if (!text5) return null;
   try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text4) ? text4 : `https://${text4}`);
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text5) ? text5 : `https://${text5}`);
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     if (!url.hostname) return null;
     return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
@@ -4173,12 +4575,12 @@ function candidates(input) {
 
 // extension-next-2/src/vscode/file_store.ts
 var import_node_fs = require("node:fs");
-var import_promises2 = require("node:fs/promises");
-var import_node_path3 = require("node:path");
+var import_promises3 = require("node:fs/promises");
+var import_node_path6 = require("node:path");
 var KEY2 = /^[a-z][a-zA-Z]*$/;
 var fileOf = (dir, key) => {
   if (!KEY2.test(key)) throw new Error(`Balto keeps nothing under "${key}".`);
-  return (0, import_node_path3.join)(dir, `${key}.json`);
+  return (0, import_node_path6.join)(dir, `${key}.json`);
 };
 function createFileStore(dir) {
   (0, import_node_fs.mkdirSync)(dir, { recursive: true });
@@ -4198,14 +4600,14 @@ function createFileStore(dir) {
   }
   const read = async (key) => {
     try {
-      return [key, JSON.parse(await (0, import_promises2.readFile)(fileOf(dir, key), "utf8"))];
+      return [key, JSON.parse(await (0, import_promises3.readFile)(fileOf(dir, key), "utf8"))];
     } catch {
       return null;
     }
   };
   return {
     async get(keys) {
-      const names = keys === null ? (await (0, import_promises2.readdir)(dir).catch(() => [])).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).filter((k) => KEY2.test(k)) : Array.isArray(keys) ? keys : [keys];
+      const names = keys === null ? (await (0, import_promises3.readdir)(dir).catch(() => [])).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).filter((k) => KEY2.test(k)) : Array.isArray(keys) ? keys : [keys];
       const found = await Promise.all(names.map(read));
       return Object.fromEntries(found.filter((f) => f !== null));
     },
@@ -4213,13 +4615,13 @@ function createFileStore(dir) {
       for (const [key, value] of Object.entries(items)) {
         const file = fileOf(dir, key);
         const half = `${file}.${process.pid}.${seq += 1}.tmp`;
-        await (0, import_promises2.writeFile)(half, JSON.stringify(value === void 0 ? null : value));
-        await (0, import_promises2.rename)(half, file);
+        await (0, import_promises3.writeFile)(half, JSON.stringify(value === void 0 ? null : value));
+        await (0, import_promises3.rename)(half, file);
       }
       changed();
     },
     async clear() {
-      for (const name of await (0, import_promises2.readdir)(dir).catch(() => [])) if (name.endsWith(".json")) await (0, import_promises2.rm)((0, import_node_path3.join)(dir, name), { force: true });
+      for (const name of await (0, import_promises3.readdir)(dir).catch(() => [])) if (name.endsWith(".json")) await (0, import_promises3.rm)((0, import_node_path6.join)(dir, name), { force: true });
       changed();
     },
     onChanged: (listener) => void listeners.push(listener),
@@ -4252,44 +4654,48 @@ async function fromResponse(response) {
 var TIMEOUT_MS = 2e4;
 function createDirectHttp(options) {
   const { base } = options;
+  const headers = async (json) => {
+    const token = await options.token?.() ?? null;
+    return { Accept: "application/json", ...json ? { "Content-Type": "application/json" } : {}, ...token ? { "PRIVATE-TOKEN": token } : {} };
+  };
   return {
     async get(path) {
-      return fromResponse(await options.fetch(`${base}${path}`, { credentials: "omit", headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) }));
+      return fromResponse(await options.fetch(`${base}${path}`, { credentials: "omit", headers: await headers(false), cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) }));
     },
     async send(method, path, body) {
-      return fromResponse(await options.fetch(`${base}${path}`, { method, credentials: "omit", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) }));
+      return fromResponse(await options.fetch(`${base}${path}`, { method, credentials: "omit", headers: await headers(true), body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) }));
     }
   };
 }
 
 // extension-next-2/src/vscode/lock.ts
-var import_promises3 = require("node:fs/promises");
-var import_node_path4 = require("node:path");
+var import_promises4 = require("node:fs/promises");
+var import_node_path7 = require("node:path");
 function createLock(dir, options = {}) {
   const staleMs = options.staleMs ?? 2e4;
   const retryMs = options.retryMs ?? 40;
-  const lock = (0, import_node_path4.join)(dir, "lock");
+  const lock = (0, import_node_path7.join)(dir, "lock");
   let tail = Promise.resolve();
   async function take() {
     for (; ; ) {
       try {
-        await (0, import_promises3.mkdir)(lock);
+        await (0, import_promises4.mkdir)(lock);
         return;
       } catch {
-        const held = await (0, import_promises3.stat)(lock).catch(() => null);
-        if (held && Date.now() - held.mtimeMs > staleMs) await (0, import_promises3.rmdir)(lock).catch(() => void 0);
-        else await new Promise((resolve2) => setTimeout(resolve2, retryMs));
+        const held = await (0, import_promises4.stat)(lock).catch(() => null);
+        if (held && Date.now() - held.mtimeMs > staleMs) await (0, import_promises4.rmdir)(lock).catch(() => void 0);
+        else await new Promise((resolve3) => setTimeout(resolve3, retryMs));
       }
     }
   }
   async function across(work) {
     await take();
-    const beat = setInterval(() => void (0, import_promises3.utimes)(lock, /* @__PURE__ */ new Date(), /* @__PURE__ */ new Date()).catch(() => void 0), Math.max(50, staleMs / 4));
+    const beat = setInterval(() => void (0, import_promises4.utimes)(lock, /* @__PURE__ */ new Date(), /* @__PURE__ */ new Date()).catch(() => void 0), Math.max(50, staleMs / 4));
     try {
       return await work();
     } finally {
       clearInterval(beat);
-      await (0, import_promises3.rmdir)(lock).catch(() => void 0);
+      await (0, import_promises4.rmdir)(lock).catch(() => void 0);
     }
   }
   return (work) => {
@@ -4358,8 +4764,8 @@ function createPlatform(options) {
       onButtonClicked: { addListener: (l) => void buttonClicked.push(l) }
     },
     action: {
-      async setBadgeText({ text: text4 }) {
-        badge.text = text4;
+      async setBadgeText({ text: text5 }) {
+        badge.text = text5;
         drawBadge();
       },
       async setBadgeBackgroundColor({ color }) {
@@ -4403,6 +4809,21 @@ function dueOf(ran, now) {
     return !last || Date.parse(now) - Date.parse(last) >= PERIODS[name] * 6e4 - 1e3;
   });
 }
+var originOf2 = (base) => {
+  try {
+    return new URL(base).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+};
+function keptToken(raw) {
+  try {
+    const kept = JSON.parse(raw ?? "");
+    return typeof kept.origin === "string" && typeof kept.token === "string" && kept.token ? { origin: kept.origin, token: kept.token } : null;
+  } catch {
+    return null;
+  }
+}
 var SEARCH_AGAIN_MS = 10 * 6e4;
 var TICK_MS = 3e4;
 var BRANCH_MS = 1e4;
@@ -4411,7 +4832,11 @@ function createHost(o) {
   const store = createFileStore(o.dir);
   const platform = createPlatform({ shell: o.shell, store });
   const exclusive = createLock(o.dir);
-  const gitlabAt = (base) => createGitLab({ base, http: createDirectHttp({ base, fetch: o.fetch }), jiraBase: null });
+  async function tokenFor(base) {
+    const kept = keptToken(await o.shell.secret().catch(() => void 0));
+    return kept && kept.origin === originOf2(base) ? kept.token : null;
+  }
+  const gitlabAt = (base, token2 = () => tokenFor(base)) => createGitLab({ base, http: createDirectHttp({ base, fetch: o.fetch, token: token2 }), jiraBase: null });
   const deps = { chrome: platform, host: "vscode", now, gitlab: (settings) => gitlabAt(settings.base ?? "") };
   const timers = [];
   let searchedAt = 0;
@@ -4428,12 +4853,43 @@ function createHost(o) {
     if (!force && Date.now() - searchedAt < SEARCH_AGAIN_MS) return;
     searchedAt = Date.now();
     const found = candidates({ setting: null, env: o.env, gitConfigs: (await checkouts()).map((c) => c.config) });
+    let asksSignIn = null;
     for (const candidate of found) {
-      const me = await gitlabAt(candidate.base).me().catch(() => null);
-      if (me === null || isFailure(me)) continue;
+      const me = await gitlabAt(candidate.base).me().catch(() => void 0);
+      if (me === null) asksSignIn ??= candidate.base;
+      if (me === null || me === void 0 || isFailure(me)) continue;
       await handle(deps, { type: "setup:use", base: candidate.base });
       return;
     }
+    if (asksSignIn) await handle(deps, { type: "setup:use", base: asksSignIn });
+  }
+  async function token(action) {
+    if (action === "remove") {
+      return exclusive(async () => {
+        await o.shell.keepSecret(void 0);
+        const stored = await load(platform);
+        return handle(deps, { type: stored.settings.base && setupOf(stored) !== "ready" ? "setup:signin" : "refresh" });
+      });
+    }
+    const base = (await load(platform)).settings.base;
+    const origin = base ? originOf2(base) : null;
+    if (!base || !origin) return exclusive(() => refused("Balto needs the GitLab address before a token."));
+    const typed = (await o.shell.askSecret(`A personal access token for ${hostOf(base)}, with the scope api. VS Code keeps it in its secret storage.`))?.trim();
+    if (!typed) return null;
+    return exclusive(() => keepToken(base, origin, typed));
+  }
+  async function keepToken(base, origin, typed) {
+    if ((await load(platform)).settings.base !== base) return refused("The GitLab address changed meanwhile. Try again.");
+    const me = await gitlabAt(base, async () => typed).me().catch(() => ({ kind: "gitlab_unavailable", detail: "" }));
+    if (me === null) return refused(`${hostOf(base)} did not accept this token. Check that it is active and has the scope api.`);
+    if (isFailure(me)) return refused(me.kind === "gitlab_unavailable" ? "GitLab cannot be reached at this address." : me.detail);
+    await o.shell.keepSecret(JSON.stringify({ origin, token: typed }));
+    const stored = await load(platform);
+    return handle(deps, { type: setupOf(stored) === "ready" ? "refresh" : "setup:signin" });
+  }
+  async function withToken(answer) {
+    const tokenSet = answer.snapshot.base ? await tokenFor(answer.snapshot.base) !== null : false;
+    return { ...answer, snapshot: { ...answer.snapshot, tokenSet } };
   }
   async function branchMr(stored, views) {
     const base = stored.settings.base;
@@ -4478,7 +4934,7 @@ function createHost(o) {
   }
   const refused = async (error) => ({ ok: false, error, snapshot: await snapshotOf(deps) });
   async function call(message) {
-    if (message.type === "settings" && "token" in message) return refused("Balto in VS Code keeps no token: this workspace reaches GitLab without one.");
+    if (message.type === "settings" && "token" in message) return refused(`Balto in VS Code takes a token only from VS Code's own box: use "Use an access token\u2026".`);
     if (message.type === "setup:use") {
       const base = addressOf(message.base);
       if (!base) return refused("A GitLab address starts with https:// or http://.");
@@ -4489,6 +4945,7 @@ function createHost(o) {
     }
     const answer = await handle(deps, message);
     if (message.type !== "forget") return answer;
+    await o.shell.keepSecret(void 0);
     await findGitLab(true);
     return { ...answer, snapshot: await snapshotOf(deps) };
   }
@@ -4497,7 +4954,12 @@ function createHost(o) {
       case "call": {
         const answer = await exclusive(() => call(message.message));
         void redraw().catch(() => void 0);
-        return { kind: "answer", id: message.id, answer };
+        return { kind: "answer", id: message.id, answer: await withToken(answer) };
+      }
+      case "token": {
+        const answer = await token(message.action === "remove" ? "remove" : "set");
+        void redraw().catch(() => void 0);
+        return answer ? { kind: "answer", id: message.id, answer: await withToken(answer) } : { kind: "done", id: message.id, value: null };
       }
       case "open":
         if (/^https?:\/\//i.test(message.url)) await o.shell.openExternal(message.url);
@@ -4610,6 +5072,7 @@ ${o.styles.map((href) => `  <link rel="stylesheet" href="${attr(href)}">`).join(
 
 // extension-next-2/src/vscode/extension.ts
 var VIEW = "balto.view";
+var SECRET = "balto.gitlabToken";
 var BACKGROUND = {
   calm: void 0,
   soon: new vscode.ThemeColor("statusBarItem.warningBackground"),
@@ -4651,7 +5114,7 @@ function activate(context) {
   };
   const shell = {
     // The one place a VS Code notification is shown; only the dispatcher reaches it, through platform.ts (rule 4).
-    toast: (urgent, text4, buttons) => Promise.resolve(urgent ? vscode.window.showWarningMessage(text4, ...buttons) : vscode.window.showInformationMessage(text4, ...buttons)),
+    toast: (urgent, text5, buttons) => Promise.resolve(urgent ? vscode.window.showWarningMessage(text5, ...buttons) : vscode.window.showInformationMessage(text5, ...buttons)),
     status(item) {
       status.text = item.text === "!" ? "$(git-pull-request) Balto $(warning)" : item.text ? `$(git-pull-request) Balto ${item.text}` : "$(git-pull-request) Balto";
       status.tooltip = item.tooltip;
@@ -4680,7 +5143,7 @@ function activate(context) {
       wire(panel.webview, "full", route, (listener) => panel.onDidDispose(() => (full = void 0, listener())));
     },
     post: (message) => views.forEach((webview) => void webview.postMessage(message)),
-    copy: async (text4) => void await vscode.env.clipboard.writeText(text4),
+    copy: async (text5) => void await vscode.env.clipboard.writeText(text5),
     confirm: async (question) => await vscode.window.showWarningMessage(question, { modal: true }, "Yes") === "Yes",
     // In a dev container the port is in the container: VS Code forwards it to the member's computer and names the address there.
     forward: async (port) => (await vscode.env.asExternalUri(vscode.Uri.parse(`http://127.0.0.1:${port}`))).toString(),
@@ -4690,9 +5153,13 @@ function activate(context) {
       sharing.tooltip = item.tooltip;
       sharing.show();
     },
-    say: (text4) => void vscode.window.setStatusBarMessage(`Balto: ${text4}`, 8e3),
+    say: (text5) => void vscode.window.setStatusBarMessage(`Balto: ${text5}`, 8e3),
     // The command the Claude Code extension's own links use: it opens the conversation with that session.
-    openInClaude: (session) => Promise.resolve(vscode.commands.executeCommand("claude-vscode.primaryEditor.open", session)).then(() => true, () => false)
+    openInClaude: (session) => Promise.resolve(vscode.commands.executeCommand("claude-vscode.primaryEditor.open", session)).then(() => true, () => false),
+    // UC-36 A5, rule 20: the token is typed into VS Code's own box and kept in VS Code's secret storage, never in Balto's files.
+    askSecret: async (prompt) => vscode.window.showInputBox({ prompt, placeHolder: "glpat-\u2026", password: true, ignoreFocusOut: true }),
+    secret: async () => context.secrets.get(SECRET),
+    keepSecret: async (value) => void (value === void 0 ? await context.secrets.delete(SECRET) : await context.secrets.store(SECRET, value))
   };
   const config = () => vscode.workspace.getConfiguration("balto");
   const dataFolder = config().get("dataFolder")?.trim();
@@ -4712,10 +5179,13 @@ function activate(context) {
     store: balto.store,
     folders,
     // Claude Code as the terminal finds it, where its installer puts it, or the one inside the Claude Code extension.
-    run: createRun({ candidates: () => ["claude", (0, import_node_path5.join)((0, import_node_os.homedir)(), ".local", "bin", "claude"), (0, import_node_path5.join)((0, import_node_os.homedir)(), ".claude", "local", "claude"), ...bundled ? [(0, import_node_path5.join)(bundled, "resources", "native-binary", "claude")] : []], env: process.env }),
+    run: createRun({ candidates: () => ["claude", (0, import_node_path8.join)((0, import_node_os2.homedir)(), ".local", "bin", "claude"), (0, import_node_path8.join)((0, import_node_os2.homedir)(), ".claude", "local", "claude"), ...bundled ? [(0, import_node_path8.join)(bundled, "resources", "native-binary", "claude")] : []], env: process.env }),
     listen,
     random: () => (0, import_node_crypto2.randomBytes)(32).toString("base64url"),
-    newId: () => (0, import_node_crypto2.randomUUID)()
+    newId: () => (0, import_node_crypto2.randomUUID)(),
+    // UC-37 A11: the Claude Code sessions open on this machine, and the project of each, read from their files.
+    claudeFiles: claudeFiles(process.env),
+    projectOf: createProjects({ read: readText, now: () => Date.now() })
   });
   const go = async (route) => {
     await shell.revealView();

@@ -211,7 +211,7 @@ They never fire while the member types. `/`, `?`, Z and N work without a row in 
 
 | Panel | Holds | In VS Code |
 |---|---|---|
-| GitLab | The address, who the member is, the tag "Allowed" | "No sign-in needed", and how to set `balto.gitlabUrl` |
+| GitLab | The address, who the member is, the tag "Allowed" | "No sign-in needed", or "Access token" with where VS Code keeps it; "Use an access token…" (or "Use another token…" and "Remove the token"), which opens VS Code's own box; how to set `balto.gitlabUrl` |
 | Team space | The space, "Switch team", "Set up a team space" | The same |
 | The Balto icon opens | The side panel, or the popup; where Chrome's own setting for the side is | Not shown |
 | Jira | The address tickets open at | The same |
@@ -273,7 +273,7 @@ The same Balto: Home, the Overview, the Inbox, Days and More, with the same rows
 | No address is found | "Where is your GitLab?" and where Balto looked; a field; "Balto reads your merge requests there: titles, people and states. Never code, diffs or comments." | "Use this GitLab" |
 | The address does not answer as GitLab | "This address did not answer as GitLab." | Type another |
 | The address cannot be reached | "GitLab cannot be reached at this address." | Type another |
-| GitLab names no user | "GitLab did not say who you are." and that Balto expects the workspace to reach GitLab without a sign-in and keeps no token | "Try again", "Use this address" |
+| GitLab names no user (GitLab.com, or a GitLab that asks for a sign-in) | "GitLab did not say who you are."; that GitLab.com, and a GitLab that asks for a sign-in, need a personal access token with the scope api, typed in VS Code's own box, kept in its secret storage and sent only to this address | "Use an access token…", "Try again", "Use this address" |
 
 **Words.** Where Chrome's screens name the browser, VS Code's name VS Code: "Kept in this VS Code", "you are @teo", "Your branch is !131", "Forget everything in this VS Code". No screen in VS Code says "Chrome", "browser", "popup" or "toolbar"; a test holds this for every screen.
 

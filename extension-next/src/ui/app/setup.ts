@@ -1,10 +1,14 @@
 // Setup in the view (UC-36). In Chrome, Setup is in the popup, where Chrome's question for the
-// address is asked. In VS Code the address is found and GitLab answers without a sign-in, so the
-// view only shows what is left: the team, or what went wrong.
+// address is asked. In VS Code the address is found and GitLab answers, without a sign-in or with
+// the member's access token (A5), so the view only shows what is left: the team, a token, or what
+// went wrong.
 import type { Snapshot } from '../../engine/service';
 import { firstName, hostOf } from '../../words';
 import { append, avatar, h } from '../dom';
 import type { AppActions, UiState } from './types';
+
+/** What the view says once VS Code keeps the token (UC-36 A5). */
+export const TOKEN_KEPT = 'The token is kept in VS Code';
 
 function addressField(a: AppActions, ui: UiState, label: string): HTMLElement {
   const use = (from: HTMLElement) => {
@@ -31,12 +35,19 @@ export function setupScreen(s: Snapshot, ui: UiState, a: AppActions): HTMLElemen
       h('p', { class: 'small muted' }, 'Balto reads your merge requests there: titles, people and states. Never code, diffs or comments.'),
     );
   } else if (s.setup === 'signin') {
-    // UC-36 A2: nothing is guessed.
+    // UC-36 A2: nothing is guessed. A5: GitLab.com, or a GitLab that asks for a sign-in, takes an access token.
     append(
       body,
       h('h2', {}, 'GitLab did not say who you are.'),
-      h('p', {}, `${hostOf(s.base)} named no user, so Balto cannot read your merge requests. Balto expects this workspace to reach GitLab without a sign-in; it keeps no token.`),
-      h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', style: 'flex:none', disabled: ui.busy !== null, 'data-fid': 'signin-retry', onclick: () => a.act({ type: 'setup:signin' }, 'Asked GitLab again') }, ui.busy ?? 'Try again')),
+      h('p', {}, `${hostOf(s.base)} named no user, so Balto cannot read your merge requests.`),
+      h('p', {}, 'GitLab.com, and a GitLab that asks for a sign-in, need a personal access token with the scope api. You type it in VS Code\'s own box; VS Code keeps it in its secret storage, and Balto sends it only to this address.'),
+      h(
+        'div',
+        { class: 'btnrow' },
+        h('button', { class: 'btn primary', style: 'flex:none', disabled: ui.busy !== null, 'data-fid': 'signin-token', onclick: () => a.gitlabToken('set', TOKEN_KEPT) }, 'Use an access token…'),
+        h('button', { class: 'btn', style: 'flex:none', disabled: ui.busy !== null, 'data-fid': 'signin-retry', onclick: () => a.act({ type: 'setup:signin' }, 'Asked GitLab again') }, ui.busy ?? 'Try again'),
+      ),
+      h('p', { class: 'small muted', style: 'margin-top:8px' }, 'A workspace that reaches GitLab without a sign-in needs no token: then "Try again".'),
       h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Is this the wrong address?'),
       addressField(a, ui, 'Use this address'),
     );

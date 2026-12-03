@@ -150,7 +150,7 @@ In Chrome, `chrome.storage.local`. In VS Code, one JSON file per key. Types are 
 | `focus` | The MR, and the sheet, a notification or the page asked the view to show | Yes |
 | `alarms` (VS Code) | When each timer last ran, in any window | Yes |
 
-What is never in any of them: a diff, file content, the text of a comment or a description, another person's speed numbers, or a reason for time off. The only secret is the GitLab access token, when a member pasted one, in Chrome's extension storage, which only Balto's own pages and service worker can read (`setAccessLevel('TRUSTED_CONTEXTS')`).
+What is never in any of them: a diff, file content, the text of a comment or a description, another person's speed numbers, or a reason for time off. The only secret is the GitLab access token, when a member gave one. In Chrome it is in the extension storage, which only Balto's own pages and service worker can read (`setAccessLevel('TRUSTED_CONTEXTS')`). In VS Code it is in none of these files: VS Code's secret storage keeps it under `balto.gitlabToken` as `{origin, token}`, and the host sends it only to that origin (UC-36 A5).
 
 ## 7. The team space's files
 

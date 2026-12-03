@@ -123,7 +123,7 @@ flowchart TB
 | **Host** | `vscode/host.ts` | Builds the engine's `Deps`; runs the timers; answers the view's messages; handles notification clicks; finds the address; names the MR of the branch | Engine, GitLab port, `Shell`, the file store, the lock |
 | **Platform** | `vscode/platform.ts` | Implements `ChromeApi` over the shell and the file store: storage is files, a notification is a VS Code notification, the badge is the status bar; what only Chrome has does nothing | `Shell`, file store |
 | **File store and lock** | `vscode/file_store.ts`, `lock.ts` | One file per key, written whole and swapped in; a change notice; one handler at a time across windows | Node's file system |
-| **Direct HTTP** | `vscode/http.ts` | Implements `GitLabHttp` with no cookie and no token | `fetch` it is given |
+| **Direct HTTP** | `vscode/http.ts` | Implements `GitLabHttp` with no cookie; adds GitLab's `PRIVATE-TOKEN` header only when the host gives it a token for this origin (UC-36 A5) | `fetch` and the token getter it is given |
 | **Address and branch** | `vscode/detect.ts`, `branch.ts` | Where the GitLab address may be; the branch that is checked out | Node's file system, read only |
 | **Page** | `vscode/page.ts`, `protocol.ts` | The webview's markup and content security policy; the messages between view and host | — |
 | **View host** | `vscode/webview/install.ts`, `main.ts` | Implements `ViewHost` over `postMessage`, then starts the shared screens | `ui/transport.ts`, `ui/app/app.ts` |
@@ -174,7 +174,7 @@ flowchart LR
 | 6 | The manifest asks for exactly six permissions, names no fixed host and no content script | `src/architecture.test.ts` "E1.1 AC2: …" |
 | 7 | The access token is in no file of `content/` or `ui/`, and in no built page bundle | `src/architecture.test.ts` "rule 20: the token never reaches a web page"; the build check in `build.mjs` |
 | 8 | Only `vscode/extension.ts` imports `vscode` | `src/architecture.test.ts` "UC-36: only extension.ts knows VS Code's API, …" |
-| 9 | The VS Code shell has no token and no header for one, and sends `credentials: 'omit'` | `src/architecture.test.ts` "rule 20 in VS Code: …"; the build check |
+| 9 | In VS Code the token header is added by `vscode/http.ts` alone, with `credentials: 'omit'`; the secret storage is reached by `extension.ts` alone and read by `host.ts` alone; the view's code reaches neither | `src/architecture.test.ts` "rule 20 in VS Code: …"; the build check (one `PRIVATE-TOKEN` in `extension.js`, none in `media/app.js`) |
 | 10 | No GitLab or Jira address is written in the code | `src/architecture.test.ts` "rule 21: …" |
 | 11 | A request leaves from seven call sites in five files and nowhere else; no socket, no beacon, no native messaging, no Node network module and no second process | `src/architecture.test.ts` "no server, in Chrome and in VS Code (UC-36): …" |
 | 12 | The team space's files are closed and name no field that could carry free text | `src/teamspace/schemas.test.ts` |

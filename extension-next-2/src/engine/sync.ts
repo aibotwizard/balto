@@ -5,6 +5,7 @@ import type { Instant } from '../core/clock';
 import { isFailure, type GitLabPort, type MrRef, type ReaderFailure } from '../gitlab/port';
 import { readSpace } from '../teamspace/space';
 import type { ChromeApi } from './chrome';
+import { othersThreads } from './comments';
 import { mrKey } from './evaluate';
 import type { Cache, Host, Settings, Stored } from './model';
 import { load, save } from './store';
@@ -80,7 +81,33 @@ function prune(cache: Cache): Cache {
     ...cache,
     mrs: Object.fromEntries(Object.entries(cache.mrs).filter(([k]) => keep.has(k))),
     firstSeen: Object.fromEntries(Object.entries(cache.firstSeen).filter(([k]) => keep.has(k))),
+    threads: Object.fromEntries(Object.entries(cache.threads).filter(([k]) => cache.mine.includes(k))),
   };
+}
+
+/**
+ * UC-24 A9: the threads of the member's own open MRs, for the Inbox's comments (UC-09 A6). An MR's
+ * threads are read again only when its `updated_at` moved since they were last read, so a sync asks
+ * nothing of an MR nobody touched. Only the threads others started are kept, as ids, never text.
+ */
+async function readThreads(gitlab: GitLabPort, cache: Cache, me: string): Promise<{ threads: Cache['threads']; failure: ReaderFailure | null }> {
+  const threads = { ...cache.threads };
+  let failure: ReaderFailure | null = null;
+  for (const key of cache.mine) {
+    const observation = cache.mrs[key]?.observation;
+    if (!observation || observation.state !== 'opened' || observation.author.username !== me) continue;
+    if (threads[key]?.updatedAt === observation.gitlabUpdatedAt) continue;
+    const answer = await gitlab.discussions(observation.projectPath, observation.iid);
+    if (isFailure(answer)) {
+      // What was read before is not counted on: nothing is guessed (rule 19).
+      delete threads[key];
+      if (answer.kind !== 'not_visible') failure = answer;
+      if (answer.kind === 'gitlab_unavailable' || answer.kind === 'not_signed_in') break;
+      continue;
+    }
+    threads[key] = { updatedAt: observation.gitlabUpdatedAt, threads: othersThreads(answer, me) };
+  }
+  return { threads, failure };
 }
 
 /** Reads who is signed in and the member's own MRs (every 2 minutes, and on Refresh). */
@@ -110,7 +137,9 @@ export async function syncMine(deps: Deps, options: { force?: boolean } = {}): P
   const open = refs.filter((r) => !isArchived(projects.archived, r.projectPath) && !projects.unknown.has(r.projectPath));
   const read = await readChanged(gitlab, { ...cache, archived: projects.archived }, open, now);
   cache = { ...read.cache, mine: open.map((r) => mrKey(r.projectPath, r.iid)) };
-  cache = prune({ ...cache, watchingSince: cache.watchingSince ?? now, readAt: now, failure: read.failure ?? projects.failure, unreachableSince: read.failure?.kind === 'gitlab_unavailable' ? (cache.unreachableSince ?? now) : null, gitlabVersion: (await gitlab.version()) ?? cache.gitlabVersion });
+  const comments = read.failure?.kind === 'gitlab_unavailable' || read.failure?.kind === 'not_signed_in' ? { threads: cache.threads, failure: null } : await readThreads(gitlab, cache, me.username);
+  const failure = read.failure ?? comments.failure ?? projects.failure;
+  cache = prune({ ...cache, threads: comments.threads, watchingSince: cache.watchingSince ?? now, readAt: now, failure, unreachableSince: failure?.kind === 'gitlab_unavailable' ? (cache.unreachableSince ?? now) : null, gitlabVersion: (await gitlab.version()) ?? cache.gitlabVersion });
   await save(deps.chrome, { cache });
 }
 

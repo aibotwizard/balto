@@ -2,7 +2,7 @@
 
 **Status:** as built on 1 December 2026 · built beside the server product, which is unchanged · not yet tried on a real GitLab
 
-Balto extension-next is Balto as an extension and nothing else: one for Chrome and one for VS Code, from one source, with the company's self-hosted GitLab as the only backend. This folder is its own documentation: what it does, how it is built, the rules it holds, and how far the code and the specification agree.
+Balto extension-next is Balto as an extension and nothing else: one for Chrome and one for VS Code, from one source, with GitLab as the only backend: GitLab.com or the company's self-hosted GitLab. This folder is its own documentation: what it does, how it is built, the rules it holds, and how far the code and the specification agree.
 
 **These documents describe the code.** Where something was designed and is not built, or is built differently from what a person was shown, they say so. AI coding agents start at [AGENTS.md](../AGENTS.md).
 

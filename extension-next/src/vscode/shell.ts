@@ -21,4 +21,13 @@ export interface Shell {
   post(message: ToView): void;
   copy(text: string): Promise<void>;
   confirm(question: string): Promise<boolean>;
+  /**
+   * UC-36 A5: VS Code's own input box, with the text hidden. The token goes from it to the host and
+   * never through a view. Resolves with what the member typed, or undefined when they closed it.
+   */
+  askSecret(prompt: string): Promise<string | undefined>;
+  /** VS Code's secret storage, never Balto's files (rule 20). Undefined when nothing is kept. */
+  secret(): Promise<string | undefined>;
+  /** Keeps a value in the secret storage; undefined deletes it. */
+  keepSecret(value: string | undefined): Promise<void>;
 }

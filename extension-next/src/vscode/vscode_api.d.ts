@@ -23,10 +23,17 @@ declare module 'vscode' {
   export enum ViewColumn {
     Active = -1,
   }
+  /** Kept by VS Code in the system's keychain, outside the extension's folder (UC-36 A5). */
+  export interface SecretStorage {
+    get(key: string): Thenable<string | undefined>;
+    store(key: string, value: string): Thenable<void>;
+    delete(key: string): Thenable<void>;
+  }
   export interface ExtensionContext {
     readonly subscriptions: Disposable[];
     readonly extensionUri: Uri;
     readonly globalStorageUri: Uri;
+    readonly secrets: SecretStorage;
   }
   export interface WebviewOptions {
     enableScripts?: boolean;
@@ -76,6 +83,7 @@ declare module 'vscode' {
     function showInformationMessage(message: string, ...items: string[]): Thenable<string | undefined>;
     function showWarningMessage(message: string, ...items: string[]): Thenable<string | undefined>;
     function showWarningMessage(message: string, options: { modal: boolean; detail?: string }, ...items: string[]): Thenable<string | undefined>;
+    function showInputBox(options?: { prompt?: string; placeHolder?: string; password?: boolean; ignoreFocusOut?: boolean }): Thenable<string | undefined>;
     function showQuickPick<T extends QuickPickItem>(items: readonly T[] | Thenable<readonly T[]>, options?: { placeHolder?: string; matchOnDescription?: boolean; matchOnDetail?: boolean }): Thenable<T | undefined>;
   }
   export namespace commands {
