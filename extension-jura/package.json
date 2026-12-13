@@ -1,0 +1,11 @@
+{
+  "name": "extension-jura",
+  "private": true,
+  "description": "Jura: Claude Code in a dev container works in your self-hosted Jira through a gate in your browser. Uses the root's tools.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

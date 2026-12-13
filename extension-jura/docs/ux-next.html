@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jura · UX next · mock board</title>
+<!-- A mock of the screens proposed in ux-next.md. Nothing here is the extension's code: the data is
+     made up, nothing is clickable, and no request leaves the page. Open it in Chrome 131 or later. -->
+<style>
+:root {
+  color-scheme: light;
+  /* The palette's base colours. Stand-ins: the pairs came without their values (see ux-next.md 4.2). */
+  --weiss: #FFFFFF; --schwarz: #000000; --grau1: #F4F4F4; --postfinancegelb: #FFCC00;
+  --petrol1: #F2F7F8; --petrol2: #E3EEF0; --petrol3: #CCDFE3; --petrol4: #A9C8CF; --petrol5: #7FAAB4; --petrol6: #568C98;
+  --petrol7: #2F6F7D; --petrol8: #004B5A; --petrol9: #003B47; --petrol10: #002B34; --petrol11: #001B21;
+  --hellblau1: #EEF6FC; --hellblau2: #DCECF8; --hellblau8: #0F5A8C; --hellblau9: #0A4269;
+  --info1: #E3EEFB; --info2: #0B4F9E;
+  --pending1: #FFF1D6; --pending2: #F5A623; --pending3: #7A4A00;
+  --success1: #E4F3E8; --success2: #9FD3AE; --success3: #2F8F56; --success4: #0F5132;
+  --danger1: #FDE7E7; --danger2: #F3A3A3; --danger3: #D2323C; --danger4: #8A1220;
+  /* Each token is one of the palette's pairs: the first colour in light, the second in dark. */
+  --bg: light-dark(var(--petrol1), var(--petrol10));             /* petrol1-petrol10 */
+  --surface: light-dark(var(--weiss), var(--petrol9));           /* no pair: from base colours */
+  --sunken: light-dark(var(--petrol2), var(--petrol10));         /* petrol2-petrol10 */
+  --line: light-dark(var(--petrol3), var(--petrol8));            /* petrol3-petrol8 */
+  --line-2: light-dark(var(--petrol5), var(--petrol7));          /* petrol5-petrol7 */
+  --ink: light-dark(var(--petrol11), var(--weiss));              /* petrol11-weiss */
+  --ink-2: light-dark(var(--petrol8), var(--petrol3));           /* petrol8-petrol3 */
+  --ink-3: light-dark(var(--petrol7), var(--petrol5));           /* petrol7-petrol5 */
+  /* You: petrol, and the brand's yellow in the dark. */
+  --primary: light-dark(var(--petrol8), var(--postfinancegelb)); /* petrol8-postfinancegelb */
+  --on-ink: light-dark(var(--postfinancegelb), var(--petrol8));  /* postfinancegelb-petrol8 */
+  /* What waits for you: pending. */
+  --clay: var(--pending2);                                       /* pending2-pending2 */
+  --clay-ink: light-dark(var(--pending3), var(--pending1));      /* pending3-pending1 */
+  --clay-wash: light-dark(var(--pending1), var(--pending3));     /* pending1-pending3 */
+  /* Jira's data: light blue. What Jura tells you: info. */
+  --jira: light-dark(var(--hellblau8), var(--hellblau2));        /* hellblau8-hellblau2 */
+  --jira-wash: light-dark(var(--hellblau1), var(--hellblau9));   /* hellblau1-hellblau9 */
+  --note: light-dark(var(--info1), var(--info2));                /* info1-info2 */
+  --on-note: light-dark(var(--info2), var(--grau1));             /* info2-grau1 */
+  /* The gate's two verdicts. */
+  --pass: light-dark(var(--success3), var(--success2));          /* success3-success2 */
+  --pass-ink: light-dark(var(--success4), var(--success1));      /* success4-success1 */
+  --pass-wash: light-dark(var(--success1), var(--success4));     /* success1-success4 */
+  --stop: light-dark(var(--danger3), var(--danger2));            /* no pair: from base colours */
+  --stop-wash: light-dark(var(--danger1), var(--danger4));
+  --on-stop: light-dark(var(--weiss), var(--danger4));           /* weiss-danger4 */
+  /* Three voices: you in sans, Claude in serif, the machine in mono. */
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --serif: ui-serif, "New York", "Iowan Old Style", Charter, Cambria, Georgia, serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: #DDE8EB; }
+body { margin: 0; padding: 40px 44px 56px; width: 1420px; color: var(--ink); font: 13px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4, p, dl, dd { margin: 0; }
+button { font: inherit; color: inherit; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ------------------------------------------------------------ the board around the frames */
+.board-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
+.board-head h1 { font: 600 26px/1.2 var(--serif); letter-spacing: -.01em; }
+.board-head span { font: 12px var(--mono); color: var(--ink-2); }
+.lede { max-width: 860px; margin-bottom: 30px; font: 15px/1.5 var(--serif); color: var(--ink-2); text-wrap: pretty; }
+.board { display: grid; grid-template-columns: repeat(3, 400px); gap: 44px 66px; }
+figure { margin: 0; }
+figcaption { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; }
+figcaption b { font: 600 11px var(--mono); color: var(--on-ink); background: var(--primary); border-radius: 4px; padding: 2px 6px; }
+figcaption strong { font-weight: 650; }
+figcaption span { color: var(--ink-2); font-size: 12px; }
+.frame { width: 400px; height: 780px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line-2); border-radius: 14px; background: var(--bg); color: var(--ink); box-shadow: 0 24px 50px -34px rgb(0 27 33 / .55); }
+.frame.dark { color-scheme: dark; }
+
+/* ------------------------------------------------------------ header: one line */
+.top { flex: none; height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.mark { width: 18px; height: 18px; color: var(--ink); stroke-width: 2; }
+.title { min-width: 0; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: none; font-weight: 620; }
+.title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title svg { width: 12px; height: 12px; color: var(--ink-3); }
+.grow { flex: 1; }
+.ib { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--ink-2); position: relative; }
+.ib .pip { position: absolute; top: 3px; right: 3px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: var(--clay); color: var(--schwarz); font: 700 9px/13px var(--sans); text-align: center; }
+/* The chain: Jira, the gate in this browser, Claude Code in the container. */
+.chain { display: inline-flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 7px; }
+.chain i { width: 7px; height: 7px; border-radius: 50%; background: var(--pass); }
+.chain i.me { border-radius: 2px; transform: rotate(45deg); background: var(--ink); }
+.chain u { width: 9px; height: 1.5px; background: var(--ink-3); text-decoration: none; }
+.chain i.bad { background: none; box-shadow: inset 0 0 0 1.6px var(--stop); }
+.chain u.bad { background: repeating-linear-gradient(90deg, var(--stop) 0 2px, transparent 2px 4px); }
+.sub { flex: none; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 6px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.sub h2 { font: 620 13.5px var(--sans); }
+.sub .hint { margin-left: auto; font: 11px var(--mono); color: var(--ink-3); }
+
+/* ------------------------------------------------------------ the conversation */
+.stream { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 11px; padding: 16px 16px 12px; overflow: hidden; }
+.stream.end { justify-content: flex-end; }
+.stream > *, .screen > * { flex: none; }
+.you { padding: 1px 0 1px 10px; border-left: 2px solid var(--ink); font: 620 13.5px/1.42 var(--sans); text-wrap: pretty; }
+.claude { font: 14.5px/1.56 var(--serif); text-wrap: pretty; }
+.claude + .claude { margin-top: -3px; }
+.k { padding: 1px 5px; border-radius: 4px; background: var(--jira-wash); color: var(--jira); font: 600 11.5px var(--mono); white-space: nowrap; }
+.steps { display: flex; flex-direction: column; gap: 5px; }
+.step { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 9px; align-items: center; min-height: 20px; font-size: 12.5px; }
+.step .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.step .what b { color: var(--ink); font-weight: 600; }
+.step .what code { margin-left: 5px; font: 11.5px var(--mono); }
+.step .what code.key { color: var(--jira); font-weight: 600; }
+.step .end { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.step.stopped .end { color: var(--stop); }
+.step.waits .end { color: var(--clay-ink); font-weight: 600; }
+.node { justify-self: center; }
+.node.read { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.node.change { width: 7px; height: 7px; border-radius: 1.5px; transform: rotate(45deg); background: var(--ink); }
+.node.wait { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.8px var(--clay), 0 0 0 3px var(--clay-wash); }
+.node.stop { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--stop); background: linear-gradient(45deg, transparent 43%, var(--stop) 43% 57%, transparent 57%); }
+.caret { width: 11px; height: 11px; color: var(--ink-3); }
+/* The gate trace: catalogue, policy, scope, approval, guard, Jira. */
+.trace { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.trace i { width: 3px; height: 8px; border-radius: 1px; background: var(--ink-3); }
+.trace i.at { height: 12px; background: var(--stop); }
+.trace i.un { background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+.trace.ok i { background: var(--pass); }
+.receipt { display: flex; justify-content: space-between; gap: 8px; padding-top: 9px; border-top: 1px dashed var(--line-2); font: 11px var(--mono); color: var(--ink-3); }
+.receipt b { color: var(--ink-2); font-weight: 600; }
+.working { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--clay-ink); font-weight: 600; }
+.working .t { margin-left: auto; font: 11px var(--mono); color: var(--ink-3); font-weight: 400; }
+.working .spark { width: 9px; height: 9px; border-radius: 2px; background: var(--clay); transform: rotate(45deg); }
+
+/* ------------------------------------------------------------ Claude asks: the approval card */
+.ask { position: relative; display: flex; flex-direction: column; gap: 9px; padding: 15px 14px 13px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); box-shadow: 0 14px 30px -22px var(--clay); overflow: hidden; }
+.ask::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--clay) var(--left, 82%), var(--line) var(--left, 82%)); }
+.ask.gone::before { background: linear-gradient(90deg, var(--stop) var(--left, 27%), var(--line) var(--left, 27%)); }
+.ask.gone { box-shadow: 0 14px 30px -22px var(--stop); }
+.ask-head { display: flex; justify-content: space-between; align-items: center; font: 600 10.5px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--clay-ink); }
+.ask.gone .ask-head { color: var(--stop); }
+.ask-head span:last-child { color: var(--ink-2); letter-spacing: 0; text-transform: none; font-weight: 400; font-size: 11px; }
+.ask-head .kick { display: inline-flex; align-items: center; gap: 6px; }
+.ask-head svg { width: 13px; height: 13px; }
+.ask h4 { font: 650 15px/1.3 var(--sans); letter-spacing: -.005em; }
+.ask .about { margin-top: -5px; color: var(--ink-2); font-size: 12.5px; }
+.lab { font: 10.5px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }
+.to-jira { padding: 9px 12px; border-left: 2px solid var(--jira); border-radius: 0 8px 8px 0; background: var(--sunken); font: 13px/1.5 var(--sans); white-space: pre-line; }
+.to-jira.out { border-left-color: var(--stop); color: var(--ink-2); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--stop) 60%, transparent); }
+.to-jira del { color: var(--stop); background: var(--stop-wash); text-decoration-thickness: 1px; border-radius: 3px; padding: 0 2px; }
+.to-jira ins { color: var(--pass-ink); background: var(--pass-wash); text-decoration: none; border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.fields { display: grid; grid-template-columns: max-content 1fr; gap: 7px 12px; align-items: center; }
+.fields dt { color: var(--ink-2); font-size: 12px; }
+.fields dd { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.loz { padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line-2); font-size: 11.5px; font-weight: 600; }
+.loz.was { color: var(--ink-3); text-decoration: line-through; }
+.loz.add { border-color: transparent; background: var(--pass-wash); color: var(--pass-ink); }
+.arrow { color: var(--ink-3); }
+.acts { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.btn.go { border-color: var(--primary); background: var(--primary); color: var(--on-ink); }
+.btn.del { border-color: var(--stop); background: var(--stop); color: var(--on-stop); }
+.btn.quiet { border-color: transparent; background: none; color: var(--ink-2); }
+.btn.sq { width: 30px; padding: 0; justify-content: center; }
+kbd { padding: 0 4px; border-radius: 4px; font: 10.5px/15px var(--mono); background: color-mix(in oklab, currentColor 16%, transparent); }
+.note { color: var(--ink-2); font-size: 12px; }
+.bar .note { white-space: nowrap; }
+
+/* ------------------------------------------------------------ the composer */
+.composer { flex: none; margin: 0 10px 10px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface); overflow: hidden; }
+/* The boundary line: what Claude may do, now, in words. */
+.bound { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.bound .where { color: var(--ink); font: 600 11.5px var(--mono); }
+.bound .heat { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-3); flex: none; }
+.bound.asks .heat { box-shadow: none; background: var(--clay); }
+.bound.hot { background: var(--clay-wash); color: var(--clay-ink); border-bottom-color: color-mix(in oklab, var(--clay) 35%, var(--line)); }
+.bound.hot .heat { box-shadow: none; background: var(--clay); outline: 3px solid color-mix(in oklab, var(--clay) 25%, transparent); }
+.bound.hot b { font-weight: 700; }
+.bound svg { margin-left: auto; width: 12px; height: 12px; color: var(--ink-3); }
+.input { min-height: 46px; padding: 11px 12px 4px; color: var(--ink-3); font-size: 13.5px; }
+.input.has { color: var(--ink); }
+.bar { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 8px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--jira-wash); color: var(--jira); font: 600 11.5px var(--mono); }
+.chip.offer { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-2); font-family: var(--sans); font-weight: 500; }
+.chip.offer code { font: 600 11.5px var(--mono); color: var(--jira); }
+.mode { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
+.mode span { height: 22px; padding: 0 9px; border-radius: 6px; font: 600 12px/22px var(--sans); color: var(--ink-2); }
+.mode .on { background: var(--primary); color: var(--on-ink); }
+.send { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--primary); color: var(--on-ink); }
+.send.idle { background: var(--line); color: var(--ink-3); }
+.send svg { stroke-width: 2.2; }
+
+/* ------------------------------------------------------------ what the open tab suggests (built: JA-10.3) */
+.suggest { flex: none; margin: 0 10px 8px; display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; padding: 11px 12px; border-radius: 12px; background: var(--note); color: var(--on-note); }
+.suggest svg { margin-top: 1px; }
+.suggest .acts { grid-column: 2; margin: 0; }
+.suggest .btn { height: 28px; }
+.suggest .btn.quiet { color: inherit; }
+
+/* ------------------------------------------------------------ an empty conversation */
+.hello { margin-top: 34px; display: flex; flex-direction: column; gap: 8px; }
+.hello h3 { font: 500 24px/1.18 var(--serif); letter-spacing: -.012em; text-wrap: balance; }
+.hello p { color: var(--ink-2); font: 14px/1.5 var(--serif); }
+.starters { margin-top: 14px; display: flex; flex-direction: column; }
+.starter { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; padding: 10px 2px; border-top: 1px solid var(--line); }
+.starter:last-child { border-bottom: 1px solid var(--line); }
+.starter code { font: 600 11.5px var(--mono); color: var(--clay-ink); }
+.starter span { color: var(--ink); }
+.starter svg { width: 12px; height: 12px; color: var(--ink-3); align-self: center; }
+.open-tab { margin-top: 14px; display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.open-tab .btn { margin-left: auto; height: 26px; }
+
+/* ------------------------------------------------------------ screens: Access, Activity, Setup */
+.screen { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 9px; padding: 16px 16px 14px; }
+.screen h3 { margin-top: 9px; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.screen h3:first-child { margin-top: 0; }
+.sum { font: 17px/1.42 var(--serif); letter-spacing: -.005em; text-wrap: pretty; }
+.sum b { font-weight: 650; }
+.sum .q { color: var(--clay-ink); font-weight: 650; }
+/* The fingerprint: one cell for each operation. */
+.fp { display: inline-flex; gap: 2px; align-items: center; }
+.fp i { width: 7px; height: 14px; border-radius: 1.5px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.fp i.r { box-shadow: none; background: var(--ink-2); }
+.fp i.a { box-shadow: none; background: var(--clay); }
+.fp i.h { box-shadow: none; background: var(--stop); }
+.fp i.g { width: 5px; height: 0; box-shadow: none; }
+.fp.big i { width: 10px; height: 20px; border-radius: 2px; }
+.fp.big i.g { width: 6px; height: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 11px var(--mono); color: var(--ink-2); }
+.legend i { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 1.5px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.legend i.r { box-shadow: none; background: var(--ink-2); } .legend i.a { box-shadow: none; background: var(--clay); } .legend i.h { box-shadow: none; background: var(--stop); }
+.card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.where-row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: center; min-height: 40px; padding: 7px 12px; border-top: 1px solid var(--line); }
+.where-row:first-child { border-top: 0; }
+.where-row > span { color: var(--ink-2); font-size: 12.5px; }
+.tokens { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tok { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 5px 0 8px; border-radius: 6px; background: var(--jira-wash); font-size: 12px; }
+.tok code { font: 600 11.5px var(--mono); color: var(--jira); }
+.tok svg { width: 10px; height: 10px; color: var(--ink-3); }
+.add { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; color: var(--ink-2); font-size: 12px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.add svg { width: 10px; height: 10px; }
+.none { color: var(--ink-3); font-size: 12px; }
+.preset { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); }
+.preset:first-child { border-top: 0; }
+.preset b { font-weight: 620; white-space: nowrap; }
+.preset .fp i { width: 5px; height: 12px; } .preset .fp i.g { width: 4px; height: 0; }
+.preset p { grid-column: 2 / 4; color: var(--ink-2); font-size: 12px; }
+.radio { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.radio.on { box-shadow: inset 0 0 0 4.5px var(--primary); }
+/* The matrix: read a column down. */
+.mx { display: grid; grid-template-columns: 1fr 44px 44px 44px; align-items: center; }
+.mx > * { min-height: 31px; display: flex; align-items: center; border-top: 1px solid var(--line); }
+.mx .h { min-height: 28px; border-top: 0; justify-content: center; font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.mx .h:first-child { justify-content: flex-start; padding-left: 12px; }
+.mx .g { grid-column: 1 / 5; min-height: 30px; padding: 0 12px; gap: 8px; background: var(--sunken); font-weight: 620; font-size: 12.5px; }
+.mx .g span { color: var(--ink-3); font: 11px var(--mono); font-weight: 400; }
+.mx .g svg { margin-left: auto; width: 11px; height: 11px; color: var(--ink-3); }
+.mx .n { padding-left: 12px; font-size: 12.5px; }
+.mx .c { justify-content: center; }
+.dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.dot.off { box-shadow: inset 0 0 0 4.5px var(--ink-3); }
+.dot.q { box-shadow: inset 0 0 0 4.5px var(--clay); }
+.dot.allow { box-shadow: inset 0 0 0 4.5px var(--stop); }
+.lock { width: 12px; height: 12px; color: var(--ink-3); }
+.limit { padding: 10px 12px; font: 14px/1.5 var(--serif); border-top: 1px solid var(--line); }
+.limit:first-child { border-top: 0; }
+.num { display: inline-block; min-width: 34px; padding: 0 7px; margin: 0 2px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--bg); font: 600 12.5px/22px var(--mono); text-align: center; }
+
+.filters { display: flex; align-items: center; gap: 6px; }
+.pill { height: 26px; padding: 0 10px; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line-2); font: 550 12px/26px var(--sans); color: var(--ink-2); }
+.pill.on { box-shadow: none; background: var(--primary); color: var(--on-ink); }
+.find { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; width: 110px; padding: 0 9px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--surface); color: var(--ink-3); font: 11.5px var(--mono); }
+.find svg { width: 12px; height: 12px; }
+.day { display: flex; justify-content: space-between; margin-top: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--line-2); font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.turn { padding-top: 7px; font: 11.5px/1.5 var(--sans); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.led { display: grid; grid-template-columns: 38px 12px minmax(0, 1fr) auto; gap: 9px; align-items: center; min-height: 27px; font-size: 12.5px; }
+.led time { font: 11px var(--mono); color: var(--ink-3); }
+.led .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.led .what b { font-weight: 600; }
+.led .what code { margin-left: 5px; font: 600 11.5px var(--mono); color: var(--jira); }
+.led .what em { margin-left: 5px; font-style: normal; color: var(--ink-3); font-size: 11.5px; }
+.led .v { font-size: 11.5px; color: var(--ink-3); }
+.led .v.me { color: var(--ink); font-weight: 600; }
+.led .v.stop { color: var(--stop); }
+.open-line { margin: 2px 0 4px 59px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.passage { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.passage div { display: flex; flex-direction: column; gap: 4px; font: 10px var(--mono); color: var(--ink-3); }
+.passage div::before { content: ""; height: 3px; border-radius: 2px; background: var(--ink-3); }
+.passage .at { color: var(--stop); font-weight: 600; }
+.passage .at::before { background: var(--stop); }
+.passage .un::before { background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+
+.setup { flex: 1; padding: 26px 18px 18px; display: flex; flex-direction: column; }
+.setup h3 { font: 500 24px/1.18 var(--serif); letter-spacing: -.012em; text-wrap: balance; }
+.setup > p { margin-top: 8px; color: var(--ink-2); font: 14px/1.5 var(--serif); }
+.stations { margin-top: 24px; display: flex; flex-direction: column; }
+.station { position: relative; display: grid; grid-template-columns: 22px 1fr; gap: 12px; padding-bottom: 20px; }
+.station::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: -2px; width: 1.5px; background: var(--line-2); }
+.station.done::before { background: var(--primary); }
+.station:last-child::before { display: none; }
+.pin { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--line-2); font: 600 11px var(--mono); color: var(--ink-3); z-index: 1; }
+.station.done .pin { background: var(--primary); box-shadow: none; color: var(--on-ink); }
+.station.done .pin svg { width: 12px; height: 12px; stroke-width: 2.6; }
+.station.now .pin { box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 0 4px var(--line); color: var(--ink); border-radius: 5px; transform: rotate(45deg); }
+.station.now .pin span { transform: rotate(-45deg); }
+.station h4 { font: 620 14px/22px var(--sans); }
+.station .said { color: var(--ink-2); font-size: 12.5px; }
+.station.later h4 { color: var(--ink-3); }
+.station .body { margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.pick { display: flex; flex-direction: column; }
+.pick div { display: grid; grid-template-columns: 16px auto 1fr; gap: 10px; align-items: center; min-height: 32px; border-top: 1px solid var(--line); }
+.pick div:first-child { border-top: 0; }
+.pick code { font: 600 11.5px var(--mono); color: var(--jira); }
+.starts { display: flex; flex-direction: column; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; }
+
+/* ------------------------------------------------------------ the kit, under the board */
+.kit { margin-top: 48px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.kit section { padding: 16px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 10px; }
+.kit h5 { margin: 0; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.kit .row { display: flex; align-items: center; gap: 10px; min-height: 22px; font-size: 12.5px; }
+.kit .row > :first-child { flex: none; }
+.kit .row .w { width: 44px; display: flex; justify-content: center; }
+.kit .bound { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.kit .bound.hot { background: var(--clay-wash); }
+.sw { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.sw div { height: 34px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); }
+.sw span { font: 10px var(--mono); color: var(--ink-2); }
+.voice-you { font: 620 13.5px var(--sans); border-left: 2px solid var(--ink); padding-left: 8px; }
+.voice-claude { font: 14.5px/1.5 var(--serif); }
+.voice-machine { font: 11.5px var(--mono); color: var(--ink-2); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="peaks" viewBox="0 0 24 24"><path d="M2.500 19l6.500-11 4 6.500 3-4.500 5.500 9z"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.500-3.400 8-8 9-4.600-1-8-4.500-8-9V6z"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.010M12 12h.010M19 12h.010" stroke-width="2.600"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z" fill="currentColor"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M8 13V6a1.500 1.500 0 0 1 3 0v5M11 11V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.700L3.500 15a1.500 1.500 0 0 1 2.500-1.700L8 15"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></symbol>
+  <symbol id="board" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.500 5v14M14.500 5v14"/></symbol>
+  <symbol id="find" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></symbol>
+</svg>
+
+<div class="board-head"><h1>Jura, the gate made visible</h1><span>UX next · mock board · 13 December 2026 · made-up data</span></div>
+<p class="lede">Nine screens of the side panel at 400 px, as proposed in ux-next.md. Only the suggestion on screen 2 is built. Three things are new everywhere: your words are sans, Claude's are serif and the machine's are mono; petrol is you, amber is what waits for you, light blue is Jira's data; and each call shows how far it came through the gate. The colours are your palette's pairs, on stand-in base values.</p>
+
+<div class="board">
+
+<!-- ============================================================ 1 Setup -->
+<figure>
+<figcaption><b>1</b><strong>Setup</strong><span>The chain you are building, station by station</span></figcaption>
+<div class="frame">
+  <div class="setup">
+    <svg class="i mark" style="width:26px;height:26px;margin-bottom:14px"><use href="#peaks"/></svg>
+    <h3>Claude works in your Jira. You hold the gate.</h3>
+    <p>Three links make the chain. Nothing else connects the container to Jira.</p>
+    <div class="stations">
+      <div class="station done">
+        <span class="pin"><svg class="i"><use href="#check"/></svg></span>
+        <div><h4>Your Jira</h4><p class="said">example.com/jira · signed in as Mara Lind</p></div>
+      </div>
+      <div class="station now">
+        <span class="pin"><span>2</span></span>
+        <div>
+          <h4>The gate, in this browser</h4>
+          <p class="said">Which project may Claude see? You can add more later.</p>
+          <div class="body">
+            <div class="pick">
+              <div><span class="radio on"></span><code>ATK</code><span>Atlas Kit</span></div>
+              <div><span class="radio"></span><code>OPS</code><span>Operations</span></div>
+              <div><span class="radio"></span><code>WEB</code><span>Website</span></div>
+            </div>
+            <div class="starts">Claude starts Read only: ten reads, no change.<span class="fp"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="g"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i></i></span></div>
+            <div class="acts"><span class="btn go">Use ATK</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="station later">
+        <span class="pin">3</span>
+        <div><h4>Claude Code, in your dev container</h4><p class="said">Start the bridge there and paste its code here.</p></div>
+      </div>
+    </div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 2 Empty -->
+<figure>
+<figcaption><b>2</b><strong>New conversation</strong><span>Bounds, starters, what your tab suggests</span></figcaption>
+<div class="frame">
+  <header class="top">
+    <svg class="i mark"><use href="#peaks"/></svg>
+    <button class="title"><span>New conversation</span><svg class="i"><use href="#down"/></svg></button>
+    <span class="grow"></span>
+    <span class="chain" title="Jira, the gate, Claude Code: all three answer"><i></i><u></u><i class="me"></i><u></u><i></i></span>
+    <span class="ib"><svg class="i"><use href="#list"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#shield"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#more"/></svg></span>
+  </header>
+  <div class="stream">
+    <div class="hello">
+      <h3>What should Claude look at in Atlas Kit?</h3>
+      <p>This conversation is in Plan. Claude reads and proposes; nothing changes in Jira.</p>
+    </div>
+    <div class="starters">
+      <div class="starter"><code>/triage</code><span>Bugs without a component</span><svg class="i"><use href="#right"/></svg></div>
+      <div class="starter"><code>/sprint</code><span>Sprint summary of this board</span><svg class="i"><use href="#right"/></svg></div>
+      <div class="starter"><code>/duplicates</code><span>Find duplicates of this issue</span><svg class="i"><use href="#right"/></svg></div>
+    </div>
+  </div>
+  <section class="suggest">
+    <svg class="i"><use href="#board"/></svg>
+    <p>The board <b>ATK board</b> is open in your tab. Claude cannot use it yet.</p>
+    <div class="acts"><span class="btn go">Add board</span><span class="btn quiet">Not now</span></div>
+  </section>
+  <div class="composer">
+    <div class="bound"><span class="heat"></span><span class="where">ATK</span><span>reads · changes nothing in Plan</span><svg class="i"><use href="#right"/></svg></div>
+    <div class="input">Ask about Jira, or type / for a kept prompt</div>
+    <div class="bar"><span class="ib"><svg class="i"><use href="#plus"/></svg></span><span class="grow"></span><span class="mode"><span class="on">Plan</span><span>Act</span></span><span class="send idle"><svg class="i"><use href="#up"/></svg></span></div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 3 A turn -->
+<figure>
+<figcaption><b>3</b><strong>A turn</strong><span>Reads fold; a change and a stop never do</span></figcaption>
+<div class="frame">
+  <header class="top">
+    <svg class="i mark"><use href="#peaks"/></svg>
+    <button class="title"><span>Which open bugs in ATK have no steps to reproduce?</span><svg class="i"><use href="#down"/></svg></button>
+    <span class="grow"></span>
+    <span class="chain"><i></i><u></u><i class="me"></i><u></u><i></i></span>
+    <span class="ib"><svg class="i"><use href="#list"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#shield"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#more"/></svg></span>
+  </header>
+  <div class="stream">
+    <p class="you">Which open bugs in ATK have no steps to reproduce? Comment on each and ask the reporter for them.</p>
+    <div class="steps">
+      <div class="step"><span class="node read"></span><span class="what"><b>Read 13 things in ATK</b></span><span class="end">2 searches · 11 issues <svg class="i caret"><use href="#right"/></svg></span></div>
+    </div>
+    <p class="claude">Of 11 open bugs, three have no steps to reproduce: <span class="k">ATK-1</span> Login fails on SSO redirect, <span class="k">ATK-2</span> Crash on save and <span class="k">ATK-7</span> Export drops the last row.</p>
+    <p class="claude">ATK-2 links to SEC-1, which I may not read, so I leave it out.</p>
+    <div class="steps">
+      <div class="step stopped"><span class="node stop"></span><span class="what"><b>Read an issue</b><code>SEC-1</code></span><span class="end">stopped at Scope <span class="trace"><i></i><i></i><i class="at"></i><i class="un"></i><i class="un"></i><i class="un"></i></span></span></div>
+      <div class="step"><span class="node change"></span><span class="what"><b>Add a comment</b><code class="key">ATK-1</code></span><span class="end">you approved</span></div>
+      <div class="step"><span class="node change"></span><span class="what"><b>Add a comment</b><code class="key">ATK-2</code></span><span class="end">you approved</span></div>
+      <div class="step stopped"><span class="node stop"></span><span class="what"><b>Add a comment</b><code class="key">ATK-7</code></span><span class="end">you denied: asked on Friday</span></div>
+    </div>
+    <p class="claude">I asked on ATK-1 and ATK-2. I left ATK-7 alone: you said its reporter was asked on Friday.</p>
+    <div class="receipt"><span><b>13</b> reads · <b>2</b> changes · <b>2</b> stopped</span><span>21:40 · 1 min 12 s</span></div>
+  </div>
+  <div class="composer">
+    <div class="bound asks"><span class="heat"></span><span class="where">ATK · board 3</span><span>reads · comments ask you</span><svg class="i"><use href="#right"/></svg></div>
+    <div class="input">Ask about Jira, or type / for a kept prompt</div>
+    <div class="bar"><span class="ib"><svg class="i"><use href="#plus"/></svg></span><span class="chip offer">+ This issue <code>ATK-7</code></span><span class="grow"></span><span class="mode"><span>Plan</span><span class="on">Act</span></span><span class="send idle"><svg class="i"><use href="#up"/></svg></span></div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 4 Claude asks -->
+<figure id="asks">
+<figcaption><b>4</b><strong>Claude asks</strong><span>The button says what will happen in Jira</span></figcaption>
+<div class="frame">
+  <header class="top">
+    <svg class="i mark"><use href="#peaks"/></svg>
+    <button class="title"><span>Which open bugs in ATK have no steps to reproduce?</span><svg class="i"><use href="#down"/></svg></button>
+    <span class="grow"></span>
+    <span class="chain"><i></i><u></u><i class="me"></i><u></u><i></i></span>
+    <span class="ib"><svg class="i"><use href="#list"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#shield"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#more"/></svg></span>
+  </header>
+  <div class="stream end">
+    <p class="claude">The sprint of board 3 ends on Friday: 15 of 24 issues are done, 6 are in progress and 3 are not started.</p>
+    <div class="receipt"><span><b>3</b> reads · <b>0</b> changes</span><span>16:03 · 21 s</span></div>
+    <p class="you" style="margin-top:8px">Which open bugs in ATK have no steps to reproduce? Comment on each and ask the reporter for them.</p>
+    <div class="steps">
+      <div class="step"><span class="node read"></span><span class="what"><b>Read 13 things in ATK</b></span><span class="end">2 searches · 11 issues <svg class="i caret"><use href="#right"/></svg></span></div>
+    </div>
+    <p class="claude">Three have none: <span class="k">ATK-1</span>, <span class="k">ATK-2</span> and <span class="k">ATK-7</span>. I will ask each reporter.</p>
+    <div class="steps">
+      <div class="step waits"><span class="node wait"></span><span class="what"><b>Add a comment</b><code class="key">ATK-1</code></span><span class="end">waits for you</span></div>
+    </div>
+    <section class="ask" style="--left: 82%">
+      <div class="ask-head"><span class="kick"><svg class="i"><use href="#hand"/></svg>Claude asks</span><span>1 of 3 · 8:12 left</span></div>
+      <h4>Add a comment to ATK-1</h4>
+      <p class="about">Login fails on SSO redirect</p>
+      <span class="lab">Goes to Jira as written, in your name</span>
+      <div class="to-jira">Could you add the steps to reproduce this? Which identity provider, which browser, and what you see after the redirect.
+
+Thank you.</div>
+      <div class="acts"><span class="btn go">Post comment <kbd>⌘↵</kbd></span><span class="btn">Deny…</span><span class="grow"></span><span class="btn quiet">Post all 3</span><span class="btn sq"><svg class="i" style="width:12px;height:12px"><use href="#down"/></svg></span></div>
+    </section>
+    <div class="working"><span class="spark"></span>Waiting for you<span class="t">Claude holds · 1:48</span></div>
+  </div>
+  <div class="composer">
+    <div class="bound asks"><span class="heat"></span><span class="where">ATK · board 3</span><span>reads · comments ask you</span><svg class="i"><use href="#right"/></svg></div>
+    <div class="bar"><span class="ib"><svg class="i"><use href="#plus"/></svg></span><span class="note" style="padding-left:2px">Answer the card, or stop</span><span class="grow"></span><span class="mode"><span>Plan</span><span class="on">Act</span></span><span class="send"><svg class="i"><use href="#stop"/></svg></span></div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 5 Edit and delete -->
+<figure>
+<figcaption><b>5</b><strong>Edit, delete</strong><span>Word by word; red only for what cannot come back</span></figcaption>
+<div class="frame">
+  <header class="top">
+    <svg class="i mark"><use href="#peaks"/></svg>
+    <button class="title"><span>Tidy ATK-2 and remove my wrong comment</span><svg class="i"><use href="#down"/></svg></button>
+    <span class="grow"></span>
+    <span class="chain"><i></i><u></u><i class="me"></i><u></u><i></i></span>
+    <span class="ib"><svg class="i"><use href="#list"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#shield"/></svg></span>
+    <span class="ib"><svg class="i"><use href="#more"/></svg></span>
+  </header>
+  <div class="stream end">
+    <div class="steps"><div class="step"><span class="node read"></span><span class="what"><b>Read 4 things in ATK</b></span><span class="end">2 issues · 2 comment lists <svg class="i caret"><use href="#right"/></svg></span></div></div>
+    <section class="ask" style="--left: 64%">
+      <div class="ask-head"><span class="kick"><svg class="i"><use href="#hand"/></svg>Claude asks</span><span>6:25 left</span></div>
+      <h4>Edit ATK-2</h4>
+      <p class="about">Crash on save</p>
+      <dl class="fields">
+        <dt>Priority</dt><dd><span class="loz was">Medium</span><span class="arrow">→</span><span class="loz">High</span></dd>
+        <dt>Labels</dt><dd><span class="loz">editor</span><span class="loz add">+ needs-repro</span></dd>
+      </dl>
+      <span class="lab">Description · 2 words out, 9 in</span>
+      <div class="to-jira">The app crashes when saving a document <del>sometimes</del> <ins>with more than 50 pages</ins>. Seen on 2.3 <del>maybe</del> <ins>and on 2.4</ins>.</div>
+      <div class="acts"><span class="btn go">Save 3 fields <kbd>⌘↵</kbd></span><span class="btn">Deny…</span><span class="grow"></span><span class="btn sq"><svg class="i" style="width:12px;height:12px"><use href="#down"/></svg></span></div>
+    </section>
+    <section class="ask gone" style="--left: 27%">
+      <div class="ask-head"><span class="kick"><svg class="i"><use href="#hand"/></svg>Claude asks to delete</span><span>2:41 left</span></div>
+      <h4>Delete a comment on ATK-7</h4>
+      <p class="about">Export drops the last row</p>
+      <span class="lab">Mara Lind · 12 December</span>
+      <div class="to-jira out">Duplicate of ATK-2?</div>
+      <p class="note">Jira cannot bring it back. Deleting always asks.</p>
+      <div class="acts"><span class="btn del">Delete comment</span><span class="btn">Deny…</span></div>
+    </section>
+    <div class="working"><span class="spark"></span>Waiting for you<span class="t">2 cards</span></div>
+  </div>
+  <div class="composer">
+    <div class="bound hot"><span class="heat"></span><span class="where" style="color:inherit">ATK</span><span>edits <b>without asking</b> · deletes ask</span><svg class="i"><use href="#right"/></svg></div>
+    <div class="bar"><span class="ib"><svg class="i"><use href="#plus"/></svg></span><span class="note" style="padding-left:2px">Answer the cards, or stop</span><span class="grow"></span><span class="mode"><span>Plan</span><span class="on">Act</span></span><span class="send"><svg class="i"><use href="#stop"/></svg></span></div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 6 Access, in sum -->
+<figure>
+<figcaption><b>6</b><strong>Access</strong><span>The policy as a sentence and as a fingerprint</span></figcaption>
+<div class="frame">
+  <div class="sub"><span class="ib"><svg class="i"><use href="#back"/></svg></span><h2>Access</h2><span class="hint">applies to the next call</span></div>
+  <div class="screen">
+    <p class="sum">Claude reads <b>Atlas Kit</b> and <b>board 3</b>. It may <span class="q">add a comment</span> when you approve it. Everything else is off.</p>
+    <span class="fp big" style="margin-top:4px"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="g"></i><i class="a"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i></i></span>
+    <div class="legend"><span><i class="r"></i>10 read</span><span><i class="a"></i>1 asks</span><span><i class="h"></i>0 without asking</span><span><i></i>13 off</span></div>
+
+    <h3>Where</h3>
+    <div class="card">
+      <div class="where-row"><span>Projects</span><div class="tokens"><span class="tok"><code>ATK</code>Atlas Kit<svg class="i"><use href="#cross"/></svg></span><span class="add"><svg class="i"><use href="#plus"/></svg>Add</span></div></div>
+      <div class="where-row"><span>Boards</span><div class="tokens"><span class="tok"><code>3</code>ATK board<svg class="i"><use href="#cross"/></svg></span><span class="add"><svg class="i"><use href="#plus"/></svg>Add</span></div></div>
+      <div class="where-row"><span>Custom fields</span><div class="tokens"><span class="none">None</span><span class="add"><svg class="i"><use href="#plus"/></svg>Add</span></div></div>
+    </div>
+
+    <h3>What, to start from</h3>
+    <div class="card">
+      <div class="preset"><span class="radio"></span><b>Read only</b><span class="fp"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="g"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i></i></span><p>Claude looks and proposes. Nothing changes.</p></div>
+      <div class="preset"><span class="radio on"></span><b>Read and comment</b><span class="fp"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="g"></i><i class="a"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i></i></span><p>It may also comment, one approval at a time.</p></div>
+      <div class="preset"><span class="radio"></span><b>Ask for every change</b><span class="fp"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="g"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="g"></i><i class="a"></i><i class="a"></i><i class="a"></i><i></i></span><p>Every change and every delete waits for your click.</p></div>
+    </div>
+
+    <h3>What, line by line</h3>
+    <div class="card mx">
+      <span class="h">Operation</span><span class="h">Off</span><span class="h">Ask</span><span class="h">Allow</span>
+      <span class="g">Read <span>10 · all allowed</span><svg class="i"><use href="#right"/></svg></span>
+      <span class="g">Change <span>10 · 1 asks</span><svg class="i"><use href="#down"/></svg></span>
+      <span class="n">Add a comment</span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot q"></span></span><span class="c"><span class="dot"></span></span>
+    </div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 7 Access, the matrix -->
+<figure>
+<figcaption><b>7</b><strong>Line by line</strong><span>A matrix: read the Allow column down</span></figcaption>
+<div class="frame">
+  <div class="sub"><span class="ib"><svg class="i"><use href="#back"/></svg></span><h2>Access</h2><span class="hint">Custom</span></div>
+  <div class="screen" style="padding-top:12px">
+    <div class="card mx">
+      <span class="h">Operation</span><span class="h">Off</span><span class="h">Ask</span><span class="h">Allow</span>
+      <span class="g">Read <span>10 · all allowed</span><svg class="i"><use href="#right"/></svg></span>
+      <span class="g">Change <span>10 · 3 ask · 1 without asking</span><svg class="i"><use href="#down"/></svg></span>
+      <span class="n">Add a comment</span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot allow"></span></span>
+      <span class="n">Edit a comment</span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot q"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Edit an issue's fields</span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot q"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Move through its workflow</span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot q"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Assign an issue</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Create an issue</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Link two issues</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Log work</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Move to a sprint or the backlog</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="n">Rank issues</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot"></span></span>
+      <span class="g">Always asks <span>4 · 1 asks</span><svg class="i"><use href="#down"/></svg></span>
+      <span class="n">Delete a comment</span><span class="c"><span class="dot"></span></span><span class="c"><span class="dot q"></span></span><span class="c"><svg class="i lock"><use href="#lock"/></svg></span>
+      <span class="n">Delete a link</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><svg class="i lock"><use href="#lock"/></svg></span>
+      <span class="n">Delete an issue</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><svg class="i lock"><use href="#lock"/></svg></span>
+      <span class="n">Any other request</span><span class="c"><span class="dot off"></span></span><span class="c"><span class="dot"></span></span><span class="c"><svg class="i lock"><use href="#lock"/></svg></span>
+    </div>
+    <h3>Limits</h3>
+    <div class="card">
+      <p class="limit">After <span class="num">20</span> changes in one turn, every further one asks.</p>
+      <p class="limit">An approval waits <span class="num">10</span> minutes for you.</p>
+    </div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 8 Activity -->
+<figure>
+<figcaption><b>8</b><strong>Activity</strong><span>A ledger by conversation; a line opens to its passage</span></figcaption>
+<div class="frame">
+  <div class="sub"><span class="ib"><svg class="i"><use href="#back"/></svg></span><h2>Activity</h2><span class="hint">last 1000 · no text kept</span></div>
+  <div class="screen">
+    <div class="filters"><span class="pill on">All</span><span class="pill">Changes</span><span class="pill">Stopped</span><span class="find"><svg class="i"><use href="#find"/></svg>ATK-…</span></div>
+    <div class="day"><span>Today · Sunday 13 December</span><span>17 calls · 2 changes</span></div>
+    <p class="turn">Which open bugs in ATK have no steps to reproduce?</p>
+    <div class="led"><time>21:40</time><span class="node stop"></span><span class="what"><b>Add a comment</b><code>ATK-7</code></span><span class="v stop">you denied</span></div>
+    <div class="led"><time>21:40</time><span class="node change"></span><span class="what"><b>Add a comment</b><code>ATK-2</code><em>comment</em></span><span class="v me">you approved</span></div>
+    <div class="led"><time>21:40</time><span class="node change"></span><span class="what"><b>Add a comment</b><code>ATK-1</code><em>comment</em></span><span class="v me">you approved</span></div>
+    <div class="led"><time>21:39</time><span class="node stop"></span><span class="what"><b>Read an issue</b><code>SEC-1</code></span><span class="v stop">stopped at Scope</span></div>
+    <div class="open-line">
+      <div class="passage"><div>Catalogue</div><div>Policy</div><div class="at">Scope</div><div class="un">Approval</div><div class="un">Guard</div><div class="un">Jira</div></div>
+      <p class="note">Outside the projects you allow. Nothing was passed to Claude. Decided by the gate.</p>
+    </div>
+    <div class="led"><time>21:39</time><span class="node read"></span><span class="what"><b>Read an issue</b><em>× 11 in ATK</em></span><span class="v">allowed</span></div>
+    <div class="led"><time>21:39</time><span class="node read"></span><span class="what"><b>Search issues</b><em>× 2 · 11 issues</em></span><span class="v">allowed</span></div>
+    <p class="turn">Sprint summary of board 3</p>
+    <div class="led"><time>16:03</time><span class="node read"></span><span class="what"><b>Issues of a sprint</b><em>board 3 · 24 issues</em></span><span class="v">allowed</span></div>
+    <div class="led"><time>16:02</time><span class="node read"></span><span class="what"><b>List sprints of a board</b><em>board 3</em></span><span class="v">allowed</span></div>
+    <div class="led"><time>16:02</time><span class="node stop"></span><span class="what"><b>Move through its workflow</b><code>ATK-4</code></span><span class="v stop">stopped at Policy · Plan</span></div>
+    <div class="day"><span>Friday 11 December</span><span>42 calls · 5 changes</span></div>
+    <p class="turn">A conversation since closed</p>
+    <div class="led"><time>10:16</time><span class="node change"></span><span class="what"><b>Link two issues</b><code>ATK-7</code><code>ATK-2</code></span><span class="v me">you approved</span></div>
+    <div class="led"><time>10:15</time><span class="node stop"></span><span class="what"><b>Add a comment</b><code>ATK-7</code></span><span class="v stop">nobody answered</span></div>
+    <div class="led"><time>10:14</time><span class="node read"></span><span class="what"><b>Search issues</b><em>× 4 · 31 issues</em></span><span class="v">allowed</span></div>
+  </div>
+</div>
+</figure>
+
+<!-- ============================================================ 9 Dark -->
+<figure>
+<figcaption><b>9</b><strong>Dark</strong><span>Screen 4 at night: petrol, with the brand yellow</span></figcaption>
+<div class="frame dark" id="dark"></div>
+</figure>
+
+</div>
+
+<!-- ============================================================ the kit -->
+<div class="kit">
+  <section>
+    <h5>Three voices</h5>
+    <p class="voice-you">You, in sans, with an ink bar.</p>
+    <p class="voice-claude">Claude, in serif, at reading size.</p>
+    <p class="voice-machine">The machine, in mono: ATK-1 · 8:12 left</p>
+    <h5 style="margin-top:6px">Colour by who</h5>
+    <div class="sw">
+      <div style="background:var(--primary)"></div><div style="background:var(--clay)"></div><div style="background:var(--jira)"></div><div style="background:var(--pass)"></div><div style="background:var(--stop)"></div><div style="background:var(--postfinancegelb)"></div>
+      <span>you</span><span>waits</span><span>Jira</span><span>passed</span><span>stopped</span><span>brand</span>
+    </div>
+  </section>
+  <section>
+    <h5>A call's node</h5>
+    <div class="row"><span class="w"><span class="node read"></span></span>A read that went through</div>
+    <div class="row"><span class="w"><span class="node change"></span></span>A change that was made</div>
+    <div class="row"><span class="w"><span class="node wait"></span></span>Waits for you</div>
+    <div class="row"><span class="w"><span class="node stop"></span></span>Stopped: by the gate, by you, by Jira</div>
+    <h5 style="margin-top:6px">The gate trace</h5>
+    <div class="row"><span class="w"><span class="trace"><i></i><i class="at"></i><i class="un"></i><i class="un"></i><i class="un"></i><i class="un"></i></span></span>Policy: off, or Plan</div>
+    <div class="row"><span class="w"><span class="trace"><i></i><i></i><i class="at"></i><i class="un"></i><i class="un"></i><i class="un"></i></span></span>Scope: outside your projects</div>
+    <div class="row"><span class="w"><span class="trace"><i></i><i></i><i></i><i class="at"></i><i class="un"></i><i class="un"></i></span></span>Approval: denied, or nobody answered</div>
+    <div class="row"><span class="w"><span class="trace"><i></i><i></i><i></i><i></i><i></i><i class="at"></i></span></span>Jira said no</div>
+  </section>
+  <section>
+    <h5>The boundary line</h5>
+    <div class="bound"><span class="heat"></span><span class="where">ATK</span><span>reads · changes nothing</span></div>
+    <div class="bound asks"><span class="heat"></span><span class="where">ATK · board 3</span><span>reads · comments ask you</span></div>
+    <div class="bound hot"><span class="heat"></span><span class="where" style="color:inherit">ATK</span><span>comments <b>without asking</b></span></div>
+    <p class="note">Cold, asks, hot. Hot is the only time the composer is coloured.</p>
+  </section>
+  <section>
+    <h5>The chain</h5>
+    <div class="row"><span class="chain" style="padding:0;width:52px"><i></i><u></u><i class="me"></i><u></u><i></i></span>Jira, the gate, Claude Code: all answer</div>
+    <div class="row"><span class="chain" style="padding:0;width:52px"><i class="bad"></i><u class="bad"></u><i class="me"></i><u></u><i></i></span>Not signed in to Jira</div>
+    <div class="row"><span class="chain" style="padding:0;width:52px"><i></i><u></u><i class="me"></i><u class="bad"></u><i class="bad"></i></span>The bridge does not answer</div>
+    <h5 style="margin-top:6px">The fingerprint</h5>
+    <div class="row"><span class="fp"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="g"></i><i class="h"></i><i class="a"></i><i class="a"></i><i class="a"></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="g"></i><i class="a"></i><i></i><i></i><i></i></span></div>
+    <p class="note">24 operations: reads, changes, always asks. Red is a change made without asking.</p>
+  </section>
+</div>
+
+<script>
+  // The dark frame is screen 4 again, under color-scheme: dark.
+  document.getElementById('dark').innerHTML = document.querySelector('#asks .frame').innerHTML;
+</script>
+</body>
+</html>

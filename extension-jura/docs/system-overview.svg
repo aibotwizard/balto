@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 960" width="1480" height="960" role="img" aria-labelledby="t d">
+  <title id="t">Jura: system overview</title>
+  <desc id="d">Communication and containment. The Chrome extension is the only gate to Jira. Claude Code runs headless in a dev container and reaches the browser only through one forwarded loopback port. The container has no route to Jira.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F8FAFC"/>
+      <stop offset="1" stop-color="#F1F4F9"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="#DDE3EC"/>
+    </pattern>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="card" x="-10%" y="-20%" width="120%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.07"/>
+    </filter>
+    <marker id="aBlue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9,5 L0,9.2 Z" fill="#3B5BFD"/></marker>
+    <marker id="aViolet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9,5 L0,9.2 Z" fill="#7C3AED"/></marker>
+    <marker id="aCoral" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9,5 L0,9.2 Z" fill="#E2623B"/></marker>
+    <marker id="aGreen" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L9,5 L0,9.2 Z" fill="#0E9F6E"/></marker>
+    <style>
+      text { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #0F172A; }
+      .mono { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+      .h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }
+      .sub { font-size: 13.5px; fill: #64748B; }
+      .zone { font-size: 11px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; }
+      .title { font-size: 13.5px; font-weight: 650; }
+      .body { font-size: 11.5px; fill: #475569; }
+      .small { font-size: 10.5px; fill: #64748B; }
+      .chip { font-size: 10.5px; font-weight: 600; text-anchor: middle; }
+      .num { font-size: 11px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+      .lt { font-size: 12.5px; font-weight: 650; }
+      .ld { font-size: 11px; fill: #64748B; }
+      .flow { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1480" height="960" fill="url(#bg)"/>
+  <rect width="1480" height="960" fill="url(#dots)" opacity="0.55"/>
+
+  <!-- Heading -->
+  <text x="40" y="52" class="h1">Jura · system overview</text>
+  <text x="40" y="76" class="sub">Who talks to whom, and what is contained where. The model runs in the container; Jira is reached only by the extension in your browser.</text>
+
+  <!-- ───────────── Jira ───────────── -->
+  <g filter="url(#soft)">
+    <rect x="40" y="230" width="260" height="300" rx="20" fill="#FFFFFF" stroke="#BFE3D4" stroke-width="1.2"/>
+  </g>
+  <rect x="40" y="230" width="260" height="6" rx="3" fill="#0E9F6E" opacity="0"/>
+  <circle cx="68" cy="262" r="9" fill="#E7F7F0" stroke="#0E9F6E" stroke-width="1.2"/>
+  <path d="M63.5,262 l3.2,3.2 l5.6,-6" fill="none" stroke="#0E9F6E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="86" y="267" class="title" style="font-size:15px">Jira Data Center</text>
+  <rect x="60" y="282" width="182" height="22" rx="11" fill="#F1F5F9"/>
+  <text x="151" y="297" class="chip" fill="#475569" style="fill:#475569">self-hosted · company network</text>
+
+  <text x="60" y="336" class="zone" style="fill:#0E9F6E">REST API</text>
+  <rect x="60" y="346" width="102" height="24" rx="8" fill="#E7F7F0"/>
+  <text x="111" y="362" class="chip mono" style="fill:#087A55">/rest/api/2</text>
+  <rect x="170" y="346" width="114" height="24" rx="8" fill="#E7F7F0"/>
+  <text x="227" y="362" class="chip mono" style="fill:#087A55">/rest/agile/1.0</text>
+  <text x="60" y="396" class="body">issues · comments · transitions</text>
+  <text x="60" y="413" class="body">boards · sprints</text>
+  <line x1="60" y1="430" x2="280" y2="430" stroke="#E8EDF3"/>
+  <text x="60" y="452" class="small">Sees one caller only:</text>
+  <text x="60" y="468" class="body" style="fill:#0F172A;font-weight:600">you, signed in, in Chrome</text>
+  <text x="60" y="500" class="small">Jira's own permissions still apply.</text>
+
+  <!-- ───────────── Your computer ───────────── -->
+  <g filter="url(#soft)">
+    <rect x="340" y="110" width="860" height="590" rx="26" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2"/>
+  </g>
+  <text x="364" y="140" class="zone" style="fill:#94A3B8">Your computer</text>
+
+  <!-- Chrome -->
+  <rect x="364" y="160" width="400" height="516" rx="20" fill="#F5F7FF" stroke="#D5DDFE" stroke-width="1.2"/>
+  <text x="384" y="188" class="zone" style="fill:#5B6FD6">Chrome</text>
+
+  <!-- Chrome extension: the gate -->
+  <g filter="url(#card)">
+    <rect x="384" y="206" width="360" height="376" rx="16" fill="#FFFFFF" stroke="#3B5BFD" stroke-width="1.6"/>
+  </g>
+  <text x="402" y="231" class="title" style="fill:#2A44D8">Chrome extension</text>
+  <rect x="592" y="216" width="134" height="22" rx="11" fill="#3B5BFD"/>
+  <text x="659" y="231" class="chip" style="fill:#FFFFFF">the only gate to Jira</text>
+
+  <!-- Side panel -->
+  <rect x="402" y="246" width="324" height="66" rx="12" fill="#F8FAFF" stroke="#DCE3FF"/>
+  <text x="418" y="270" class="title">Side panel</text>
+  <text x="418" y="288" class="body">Agent · Activity · Access · Settings</text>
+  <text x="418" y="303" class="small">You prompt, you set the access, you approve by click.</text>
+
+  <!-- Service worker -->
+  <rect x="402" y="346" width="324" height="218" rx="12" fill="#F8FAFF" stroke="#DCE3FF"/>
+  <text x="418" y="370" class="title">Service worker</text>
+  <text x="418" y="388" class="small">Every Jira call passes these four, in this order:</text>
+  <g>
+    <rect x="418" y="398" width="70" height="26" rx="8" fill="#E8EDFF"/><text x="453" y="415" class="chip" style="fill:#2A44D8">Policy</text>
+    <rect x="494" y="398" width="70" height="26" rx="8" fill="#E8EDFF"/><text x="529" y="415" class="chip" style="fill:#2A44D8">Scope</text>
+    <rect x="570" y="398" width="70" height="26" rx="8" fill="#E8EDFF"/><text x="605" y="415" class="chip" style="fill:#2A44D8">Approval</text>
+    <rect x="646" y="398" width="70" height="26" rx="8" fill="#E8EDFF"/><text x="681" y="415" class="chip" style="fill:#2A44D8">Guard</text>
+    <path d="M489.5,411 h3 M565.5,411 h3 M641.5,411 h3" stroke="#93A5F5" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+  <rect x="418" y="446" width="140" height="30" rx="9" fill="#E7F7F0" stroke="#9AD9C1"/>
+  <text x="488" y="465" class="chip" style="fill:#087A55;font-size:11.5px">Jira port</text>
+  <rect x="576" y="446" width="140" height="30" rx="9" fill="#FFFFFF" stroke="#3B5BFD"/>
+  <text x="646" y="465" class="chip" style="fill:#2A44D8;font-size:11.5px">Bridge client</text>
+  <text x="418" y="506" class="body"><tspan style="font-weight:650;fill:#0F172A">Log</tspan> · what was done, never the text</text>
+  <text x="418" y="526" class="small">Kept in the extension's storage: the Jira address,</text>
+  <text x="418" y="541" class="small">the access you set, the connection code.</text>
+
+  <!-- Jira tab -->
+  <rect x="384" y="598" width="360" height="60" rx="14" fill="#FFFFFF" stroke="#DCE3FF"/>
+  <text x="402" y="623" class="title">Jira tab</text>
+  <text x="402" y="641" class="small">Your sign-in lives here, in Chrome's cookies. It never leaves Chrome.</text>
+
+  <!-- VS Code -->
+  <rect x="800" y="160" width="376" height="516" rx="20" fill="#F8F6FF" stroke="#E1DAFE" stroke-width="1.2"/>
+  <text x="820" y="188" class="zone" style="fill:#7C5CE0">VS Code</text>
+  <text x="1156" y="188" class="small" text-anchor="end">forwards one port, nothing else</text>
+
+  <!-- Dev container -->
+  <rect x="820" y="216" width="336" height="440" rx="16" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <text x="838" y="242" class="title" style="fill:#6427D6">Dev container</text>
+  <rect x="1036" y="227" width="102" height="22" rx="11" fill="#7C3AED"/>
+  <text x="1087" y="242" class="chip" style="fill:#FFFFFF">containment</text>
+
+  <!-- Bridge -->
+  <g filter="url(#card)">
+    <rect x="838" y="262" width="300" height="132" rx="12" fill="#FBFAFF" stroke="#DDD3FD"/>
+  </g>
+  <text x="854" y="286" class="title">Bridge</text>
+  <text x="854" y="303" class="small mono">node · listens on 127.0.0.1:47816 only</text>
+  <rect x="854" y="314" width="82" height="24" rx="8" fill="#EFE9FF"/><text x="895" y="330" class="chip mono" style="fill:#6427D6">HTTP /v1</text>
+  <rect x="942" y="314" width="82" height="24" rx="8" fill="#EFE9FF"/><text x="983" y="330" class="chip mono" style="fill:#6427D6">MCP /mcp</text>
+  <rect x="1030" y="314" width="92" height="24" rx="8" fill="#EFE9FF"/><text x="1076" y="330" class="chip" style="fill:#6427D6">call queue</text>
+  <text x="854" y="362" class="body">Holds a call until the browser answers it.</text>
+  <text x="854" y="379" class="small">Knows no Jira address and no credential.</text>
+
+  <!-- LLM harness -->
+  <g filter="url(#card)">
+    <rect x="838" y="436" width="300" height="132" rx="12" fill="#FFFAF7" stroke="#F6D2C3"/>
+  </g>
+  <text x="854" y="460" class="title">LLM harness</text>
+  <text x="854" y="477" class="small mono">Claude Code · claude -p · headless</text>
+  <rect x="854" y="488" width="128" height="24" rx="8" fill="#FDE9DF"/><text x="918" y="504" class="chip" style="fill:#B4411F">built-in tools: none</text>
+  <rect x="990" y="488" width="104" height="24" rx="8" fill="#FDE9DF"/><text x="1042" y="504" class="chip" style="fill:#B4411F">MCP: jira only</text>
+  <text x="854" y="536" class="body">Sees only the tools the gate offers.</text>
+  <text x="854" y="553" class="small">Cannot read files, run commands or open the web.</text>
+
+  <!-- Records -->
+  <rect x="838" y="588" width="300" height="50" rx="12" fill="#FAFAFB" stroke="#E5E7EB"/>
+  <text x="854" y="609" class="title" style="font-size:12px">Session records · <tspan class="mono" style="font-weight:500">~/.claude</tspan></text>
+  <text x="854" y="626" class="small">Hold Jira text Claude read. Gone with the container.</text>
+
+  <!-- ───────────── Model provider ───────────── -->
+  <g filter="url(#soft)">
+    <rect x="1240" y="436" width="200" height="132" rx="18" fill="#FFFFFF" stroke="#F6D2C3" stroke-width="1.2"/>
+  </g>
+  <text x="1258" y="462" class="title" style="font-size:14px">Model provider</text>
+  <text x="1258" y="480" class="body">Anthropic API or Bedrock</text>
+  <text x="1258" y="506" class="small">Gets the prompt and what</text>
+  <text x="1258" y="521" class="small">Claude read from Jira.</text>
+  <rect x="1258" y="532" width="164" height="22" rx="11" fill="#FDE9DF"/>
+  <text x="1340" y="547" class="chip" style="fill:#B4411F">the container's only way out</text>
+
+  <!-- ───────────── Flows ───────────── -->
+  <!-- 1 panel → service worker -->
+  <path class="flow" d="M564,312 V342" stroke="#3B5BFD" marker-end="url(#aBlue)" marker-start="url(#aBlue)"/>
+  <circle cx="586" cy="329" r="10" fill="#0F172A"/><text x="586" y="333" class="num">1</text>
+  <text x="602" y="333" class="small">prompts, approvals</text>
+
+  <!-- 6 gate → Jira -->
+  <path class="flow" d="M418,461 H306" stroke="#0E9F6E" marker-end="url(#aGreen)"/>
+  <circle cx="352" cy="461" r="10" fill="#0F172A"/><text x="352" y="465" class="num">6</text>
+
+  <!-- 2 extension → bridge, through the forwarded port -->
+  <path class="flow" d="M716,461 H786 V300 H834" stroke="#3B5BFD" marker-end="url(#aBlue)"/>
+  <circle cx="820" cy="300" r="6.5" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.8"/>
+  <circle cx="820" cy="300" r="2.2" fill="#7C3AED"/>
+  <g filter="url(#card)">
+    <rect x="733" y="258" width="106" height="24" rx="12" fill="#FFFFFF" stroke="#C9BBFB"/>
+  </g>
+  <text x="786" y="274" class="chip" style="fill:#6427D6">forwarded port</text>
+  <circle cx="786" cy="384" r="10" fill="#0F172A"/><text x="786" y="388" class="num">2</text>
+
+  <!-- 3 bridge → harness -->
+  <path class="flow" d="M930,394 V432" stroke="#7C3AED" marker-end="url(#aViolet)"/>
+  <circle cx="930" cy="413" r="10" fill="#0F172A"/><text x="930" y="417" class="num">3</text>
+  <text x="914" y="417" class="small" text-anchor="end">start, stream</text>
+
+  <!-- 4 harness → bridge (MCP) -->
+  <path class="flow" d="M1046,436 V398" stroke="#7C3AED" marker-end="url(#aViolet)"/>
+  <circle cx="1046" cy="417" r="10" fill="#0F172A"/><text x="1046" y="421" class="num">4</text>
+  <text x="1062" y="421" class="small">tool call</text>
+
+  <!-- 5 harness → model provider -->
+  <path class="flow" d="M1138,502 H1236" stroke="#E2623B" marker-end="url(#aCoral)" marker-start="url(#aCoral)"/>
+  <circle cx="1188" cy="502" r="10" fill="#0F172A"/><text x="1188" y="506" class="num">5</text>
+
+  <!-- No route: container → Jira -->
+  <path class="flow" d="M988,656 V734 H170 V536" stroke="#E5484D" stroke-dasharray="3 6" stroke-width="1.6"/>
+  <path d="M158,533 H182" stroke="#E5484D" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="580" cy="734" r="12" fill="#FFFFFF" stroke="#E5484D" stroke-width="1.6"/>
+  <path d="M575,729 l10,10 M585,729 l-10,10" stroke="#E5484D" stroke-width="1.8" stroke-linecap="round"/>
+  <text x="602" y="722" class="body" style="fill:#C0343A;font-weight:600">No route from the container to Jira: no address, no cookie, no token.</text>
+
+  <!-- ───────────── Legend ───────────── -->
+  <g filter="url(#soft)">
+    <rect x="40" y="768" width="1400" height="168" rx="20" fill="#FFFFFF" stroke="#E2E8F0"/>
+  </g>
+  <text x="64" y="796" class="zone" style="fill:#94A3B8">Communication</text>
+
+  <g>
+    <circle cx="74" cy="822" r="10" fill="#0F172A"/><text x="74" y="826" class="num">1</text>
+    <text x="94" y="826" class="lt">Side panel ↔ service worker</text>
+    <text x="94" y="843" class="ld">Extension messages: your prompts, and your approvals by click.</text>
+    <text x="94" y="858" class="ld">Only the extension's own pages are answered, never a web page.</text>
+
+    <circle cx="534" cy="822" r="10" fill="#0F172A"/><text x="534" y="826" class="num">2</text>
+    <text x="554" y="826" class="lt">Extension → bridge</text>
+    <text x="554" y="843" class="ld">HTTP on 127.0.0.1, with the connection code. Chrome dials and polls;</text>
+    <text x="554" y="858" class="ld">nothing in the container can dial into the browser.</text>
+
+    <circle cx="994" cy="822" r="10" fill="#0F172A"/><text x="994" y="826" class="num">3</text>
+    <text x="1014" y="826" class="lt">Bridge → Claude Code</text>
+    <text x="1014" y="843" class="ld">Starts <tspan class="mono">claude -p</tspan> for one turn: the prompt on its input,</text>
+    <text x="1014" y="858" class="ld">its answer back as a stream of events.</text>
+
+    <circle cx="74" cy="884" r="10" fill="#0F172A"/><text x="74" y="888" class="num">4</text>
+    <text x="94" y="888" class="lt">Claude Code → bridge</text>
+    <text x="94" y="905" class="ld">MCP <tspan class="mono">tools/call jira_…</tspan> on loopback, inside the container.</text>
+    <text x="94" y="920" class="ld">The call waits in the queue until the browser brings its result.</text>
+
+    <circle cx="534" cy="884" r="10" fill="#0F172A"/><text x="534" y="888" class="num">5</text>
+    <text x="554" y="888" class="lt">Claude Code ↔ model provider</text>
+    <text x="554" y="905" class="ld">HTTPS. The container's only connection to the outside.</text>
+    <text x="554" y="920" class="ld">Carries the prompt and the Jira text Claude read.</text>
+
+    <circle cx="994" cy="884" r="10" fill="#0F172A"/><text x="994" y="888" class="num">6</text>
+    <text x="1014" y="888" class="lt">Gate → Jira</text>
+    <text x="1014" y="905" class="ld">HTTPS with your own session. Closed request shapes, inside</text>
+    <text x="1014" y="920" class="ld">your scope, writes after your approval. The only path to Jira.</text>
+  </g>
+</svg>
