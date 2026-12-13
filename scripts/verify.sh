@@ -18,6 +18,7 @@ node --test scripts/lint-rules.test.mjs
 step "2/6 Go tests (domain, store, architecture, use cases)"
 go test ./...
 node scripts/uc-coverage.mjs
+node extension-jura/scripts/spec-coverage.mjs --check > /dev/null
 
 step "3/6 Web app and extension tests"
 npm run --silent test:unit
@@ -25,10 +26,12 @@ npm run --silent test:unit
 step "4/6 Build"
 npm run --silent build
 node extension-next/build.mjs
+node extension-jura/build.mjs
 
 step "5/6 End-to-end tests (Playwright)"
 BALTO_E2E_NO_BUILD=1 bash scripts/test-e2e.sh  # step 4 built it
 bash scripts/test-e2e-next.sh
+bash extension-jura/scripts/e2e.sh
 
 step "6/6 Screenshots"
 echo "Look at e2e/screenshots/ and compare with the wireframes in docs/ux/."

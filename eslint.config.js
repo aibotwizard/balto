@@ -4,7 +4,7 @@ const tseslint = require('typescript-eslint');
 
 
 module.exports = tseslint.config(
-  { ignores: ['**/node_modules/**', '**/dist/**', 'app/src/api/api.ts', 'extension/src/api/api.ts', 'extension/src/api/schemas.ts', 'e2e/test-results/**', 'e2e/report/**', 'extension-next/dist-e2e/**', 'extension-next/dist-vscode/**', 'extension-next/e2e/test-results/**', 'extension-next-2/dist-e2e/**', 'extension-next-2/dist-vscode/**', 'extension-next-2/e2e/test-results/**'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', 'app/src/api/api.ts', 'extension/src/api/api.ts', 'extension/src/api/schemas.ts', 'e2e/test-results/**', 'e2e/report/**', 'extension-next/dist-e2e/**', 'extension-next/dist-vscode/**', 'extension-next/e2e/test-results/**', 'extension-next-2/dist-e2e/**', 'extension-next-2/dist-vscode/**', 'extension-next-2/e2e/test-results/**', 'extension-jura/dist-e2e/**', 'extension-jura/dist-bridge/**', 'extension-jura/e2e/test-results/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {
@@ -41,6 +41,16 @@ module.exports = tseslint.config(
         { selector: "TemplateElement[value.raw=/\\/-\\/|\\/diffs|\\/pipelines|\\/dashboard\\//]", message: 'Only src/gitlab/ builds the address of a GitLab page.' },
       ],
     },
+  },
+  // Jura (extension-jura/docs/architecture.md, section 3): shared/ and policy/ are pure; only src/jira/ holds Jira's paths.
+  {
+    files: ['extension-jura/src/shared/**/*.ts', 'extension-jura/src/policy/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [{ group: ['**/engine/**', '**/jira/**', '**/ui/**', '**/bridge/**', 'node:*'], message: 'shared/ and policy/ import only shared/ and policy/.' }] }] },
+  },
+  {
+    files: ['extension-jura/src/**/*.ts'],
+    ignores: ['extension-jura/src/jira/**', 'extension-jura/src/**/*.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', { selector: "Literal[value=/^\\/rest\\/(api|agile)\\//]", message: 'Only src/jira/ holds a Jira path.' }, { selector: "TemplateElement[value.raw=/^\\/rest\\/(api|agile)\\//]", message: 'Only src/jira/ holds a Jira path.' }] },
   },
   {
     files: ['app/src/design_system/**/*.{ts,tsx}'],

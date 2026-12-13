@@ -21,3 +21,6 @@ extension-next-2/dist-e2e/
 extension-next-2/e2e/test-results/
 extension-next-2/e2e/screenshots/
 extension-next-2/balto-vscode.vsix
+extension-jura/dist-e2e/
+extension-jura/e2e/test-results/
+extension-jura/e2e/screenshots/

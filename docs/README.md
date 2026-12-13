@@ -25,6 +25,7 @@ Balto is a web application for computers and phones that makes sure every merge 
 | 7 | [Plan](plan.md) | Phases, work packages, risks, open decisions |
 | 8 | [Implementation plan](implementation-plan.md) | Tasks with acceptance criteria, the verification loop, and what is built so far. The self-hosting guide is [deployment/deployment.md](deployment/deployment.md) |
 | | [Extension-next](extension-next/README.md) | **Proposal, built beside the server:** Balto as one Chrome extension with no server, with the self-hosted GitLab as its only backend. Specification, UX specification, a clickable prototype, the plan and the status of the build in `extension-next/`. **What it does today is documented with the package itself:** [extension-next/docs](../extension-next/docs/README.md) has its own use cases with acceptance criteria, C4 architecture, rules and traceability |
+| | [Jira agent](jira-agent/README.md) | **Proposal, built as [extension-jura](../extension-jura/README.md) ("Jura"), not a part of Balto:** a Chrome extension with which Claude Code, contained in a dev container, works in the self-hosted Jira through tools the extension serves and the user controls. What Jura does today is documented with the package: [extension-jura/docs](../extension-jura/docs/README.md) |
 | | [Development guide](development.md), [contributing](contributing.md) | Commands, running Balto locally and testing; how a change is made and the MR template |
 
 ## Graphics
