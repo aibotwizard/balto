@@ -27,6 +27,14 @@ describe('Jura\'s structure', () => {
     for (const f of inDir('bridge')) expect(/X-Atlassian-Token|\/rest\/api\/2\/(issue|search|myself)|\/rest\/agile\/1\.0\/(board|sprint)/.test(text(f)), rel(f)).toBe(false);
   });
 
+  it('JR-14, JA-15: the VS Code shell is the bridge and its own files: only extension.ts knows VS Code, and it neither listens nor starts a process itself', () => {
+    expect(inDir('vscode').map(rel).sort()).toEqual(['vscode/extension.ts', 'vscode/share.ts']);
+    for (const f of inDir('vscode')) for (const i of imports(f)) expect(i.from.startsWith('node:') || i.from.startsWith('./') || /^\.\.\/(bridge|shared)\//.test(i.from) || (i.from === 'vscode' && rel(f) === 'vscode/extension.ts'), `${rel(f)} imports ${i.from}`).toBe(true);
+    for (const f of inDir('vscode')) expect(/\.listen\(|createServer|spawn\(|X-Atlassian-Token|\/rest\//.test(text(f)), rel(f)).toBe(false);
+    // Nothing starts with VS Code: the bridge listens only after "Jura: Start the Bridge" (JA-15.1).
+    expect(JSON.parse(readFileSync(join(src, '..', 'vscode', 'package.json'), 'utf8')).activationEvents).toEqual([]);
+  });
+
   it('JR-1: only src/jira/ holds a request path of Jira\'s', () => {
     expect(files.filter((f) => /'\/rest\/(api\/2|agile\/1\.0)'/.test(text(f))).map(rel)).toEqual(['jira/guard.ts']);
     expect(files.filter((f) => /['`]\/rest\/(api\/2|agile\/1\.0)\/[a-zA-Z]/.test(text(f))).map(rel)).toEqual([]);
@@ -55,7 +63,8 @@ describe('Jura\'s structure', () => {
   it('JR-7: no Jira address is written in the code, and the manifest asks for no host', () => {
     for (const f of files) expect(/https?:\/\/jira\.[a-z]/i.test(text(f)), rel(f)).toBe(false);
     const manifest = JSON.parse(readFileSync(join(src, '..', 'manifest.json'), 'utf8')) as Record<string, unknown>;
-    expect(manifest.permissions).toEqual(['storage', 'sidePanel', 'scripting']);
+    // activeTab names no host: it lets Jura read the address of the tab it is opened on (JA-01.6).
+    expect(manifest.permissions).toEqual(['storage', 'sidePanel', 'scripting', 'activeTab']);
     expect(manifest.host_permissions).toBeUndefined();
     expect(manifest.content_scripts).toBeUndefined();
     expect(manifest.optional_host_permissions).toEqual(['https://*/*', 'http://*/*']);

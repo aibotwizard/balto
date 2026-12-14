@@ -4,7 +4,7 @@
   "description": "Ask Claude Code in your dev container to work in your self-hosted Jira, with the access you set and every change you approve.",
   "version": "0.1.0",
   "minimum_chrome_version": "123",
-  "permissions": ["storage", "sidePanel", "scripting"],
+  "permissions": ["storage", "sidePanel", "scripting", "activeTab"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": { "service_worker": "engine/index.js" },
   "action": { "default_title": "Jura", "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" } },

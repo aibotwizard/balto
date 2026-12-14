@@ -14,6 +14,10 @@ export type Settings = { theme: 'system' | 'light' | 'dark'; viaTab: boolean; qu
 
 export const DEFAULT_SETTINGS: Settings = { theme: 'system', viaTab: false, quiet: [] };
 
+/** How Jira last answered: the chain's first link (JA-02.7). */
+export type Health = 'unknown' | 'ok' | 'not_signed_in' | 'unreachable' | 'no_jira_tab';
+export const HEALTHS: readonly Health[] = ['unknown', 'ok', 'not_signed_in', 'unreachable', 'no_jira_tab'];
+
 /** Settings as they may be stored or sent, made safe. */
 export function normaliseSettings(raw: unknown): Settings {
   const s = (typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -93,6 +97,12 @@ export function createStore(chrome: ChromeApi) {
       return obj((await session.get('writes')).writes) as Record<string, number>;
     },
     setWrites: (writes: Record<string, number>) => session.set({ writes }),
+    /** JA-02.7: how Jira last answered a call or a check. */
+    async health(): Promise<Health> {
+      const h = (await session.get('health')).health;
+      return HEALTHS.includes(h as Health) ? (h as Health) : 'unknown';
+    },
+    setHealth: (health: Health) => session.set({ health }),
   };
 }
 

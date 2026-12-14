@@ -32,7 +32,9 @@ export const outLink = (href: string, attrs: Attrs, ...children: (Child | Child[
 
 /**
  * Replaces the view, and holds it still: the scroll position of every scrolling area (`data-scroll`),
- * the focused control (`data-fid`) and the caret of a field are the same after it.
+ * the focused control (`data-fid`), the caret of a field, and what is typed in a field the state does
+ * not hold (`data-keep`) are the same after it. The view is drawn again each second while a card
+ * waits, so a reason being typed must outlive a redraw.
  */
 export function mount(root: HTMLElement, ...children: (Node | null)[]): void {
   const scrolls = new Map<string, { top: number; atEnd: boolean }>();
@@ -41,12 +43,19 @@ export function mount(root: HTMLElement, ...children: (Node | null)[]): void {
   const fid = active instanceof HTMLElement && root.contains(active) ? (active.dataset.fid ?? null) : null;
   const isField = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
   const caret = isField(active) && fid ? [active.selectionStart, active.selectionEnd] : null;
+  const typed = new Map<string, string>();
+  for (const el of root.querySelectorAll<HTMLInputElement>('input[data-keep][data-fid]')) typed.set(el.dataset.fid ?? '', el.value);
   root.replaceChildren(...children.filter((c): c is Node => c !== null));
+  for (const el of root.querySelectorAll<HTMLInputElement>('input[data-keep][data-fid]')) {
+    const was = typed.get(el.dataset.fid ?? '');
+    if (was !== undefined) el.value = was;
+  }
   for (const el of root.querySelectorAll<HTMLElement>('[data-scroll]')) {
     const was = scrolls.get(el.dataset.scroll ?? '');
-    // A conversation that was read to its end follows what is written.
-    if (!was || was.atEnd) el.scrollTop = el.scrollHeight;
-    else el.scrollTop = was.top;
+    // A conversation (`data-follow`) that was read to its end follows what is written; a place opens at its top.
+    const follows = el.dataset.follow !== undefined;
+    if (follows && (!was || was.atEnd)) el.scrollTop = el.scrollHeight;
+    else el.scrollTop = was?.top ?? 0;
   }
   if (!fid) return;
   const next = Array.from(root.querySelectorAll<HTMLElement>('[data-fid]')).find((el) => el.dataset.fid === fid);

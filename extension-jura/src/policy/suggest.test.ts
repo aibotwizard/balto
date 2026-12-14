@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalise, presetModes, type Policy } from './policy';
-import { accepted, boardOffers, normaliseQuiet, suggestion, type Known } from './suggest';
+import { accepted, boardOffers, findProjects, normaliseQuiet, suggestion, tabProject, type Known } from './suggest';
 
 const policyOf = (patch: Partial<Policy> = {}): Policy => normalise({ projects: ['ATK'], boards: [], operations: presetModes('read'), ...patch });
 const known: Known = {
@@ -87,5 +87,32 @@ describe('what the open tab suggests (JA-10)', () => {
     ]);
     expect(boardOffers(policyOf({ boards: [3] }), open(null), known)).toEqual([{ id: 11, name: 'ATK support', open: false }]);
     expect(boardOffers(policyOf({ boards: 'all' }), open(7), known)).toEqual([]);
+  });
+
+  it('JA-01.8: the open tab\'s project is the one its page, its issue or its board names, when Jira lists it', () => {
+    expect(tabProject({ ...open(null), project: 'OPS' }, known)).toEqual({ key: 'OPS', name: 'Operations' });
+    expect(tabProject(open(null, 'ATK-4'), known)).toEqual({ key: 'ATK', name: 'Atlas Kit' });
+    expect(tabProject(open(7), known)).toEqual({ key: 'OPS', name: 'Operations' });
+    expect(tabProject({ ...open(7), project: 'ATK' }, known)).toEqual({ key: 'ATK', name: 'Atlas Kit' });
+    expect(tabProject(open(9), known)).toBeNull();
+    expect(tabProject({ ...open(null), project: 'NOPE' }, known)).toBeNull();
+    expect(tabProject(open(null), known)).toBeNull();
+  });
+
+  it('JA-01.8: projects are found by key or name, whatever the case; a key that starts as typed comes first; none is left out', () => {
+    const projects = [
+      { key: 'DATA', name: 'Warehouse' },
+      { key: 'ATK', name: 'Atlas Kit' },
+      { key: 'KIT', name: 'Tooling' },
+      { key: 'OPS', name: 'Operations at night' },
+    ];
+    expect(findProjects(projects, '')).toEqual(projects);
+    expect(findProjects(projects, ' kit ').map((p) => p.key)).toEqual(['KIT', 'ATK']);
+    expect(findProjects(projects, 'AT').map((p) => p.key)).toEqual(['ATK', 'DATA', 'OPS']);
+    expect(findProjects(projects, 'ware').map((p) => p.key)).toEqual(['DATA']);
+    expect(findProjects(projects, 'xyz')).toEqual([]);
+    const many = Array.from({ length: 2000 }, (_, i) => ({ key: `P${i}`, name: `Project ${i}` }));
+    expect(findProjects(many, '')).toHaveLength(2000);
+    expect(findProjects(many, 'p1999')).toEqual([{ key: 'P1999', name: 'Project 1999' }]);
   });
 });

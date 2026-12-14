@@ -1,0 +1,48 @@
+{
+  "name": "jura",
+  "displayName": "Jura",
+  "description": "Starts Jura's bridge in the workspace, your dev container, and copies its connection code for Jura in Chrome: Claude Code works in your self-hosted Jira through the gate in your browser.",
+  "version": "0.1.0",
+  "publisher": "jura",
+  "private": true,
+  "license": "UNLICENSED",
+  "icon": "media/icon.png",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "keywords": ["jira", "claude code", "mcp"],
+  "extensionKind": ["workspace"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "Jura starts Claude Code." },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      { "command": "jura.start", "title": "Start the Bridge and Copy the Connection Code", "category": "Jura" },
+      { "command": "jura.copy", "title": "Copy the Connection Code", "category": "Jura" },
+      { "command": "jura.stop", "title": "Stop the Bridge", "category": "Jura" },
+      { "command": "jura.menu", "title": "The Bridge", "category": "Jura" }
+    ],
+    "menus": {
+      "commandPalette": [{ "command": "jura.menu", "when": "false" }]
+    },
+    "configuration": {
+      "title": "Jura",
+      "properties": {
+        "jura.workFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The folder Claude Code runs in. Leave it empty for `~/.jura/work`, kept empty: Claude Code has no tool to read files there anyway, only Jira's tools through Jura."
+        },
+        "jura.claudePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Claude Code's command, when it is not `claude` on the path, in `~/.local/bin` or `~/.claude/local`, or inside VS Code's Claude Code extension."
+        }
+      }
+    }
+  }
+}

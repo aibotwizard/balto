@@ -1,18 +1,18 @@
 # UX next: the gate made visible
 
-A proposal of 13 December 2026 for the side panel's next look and behaviour. **It is not built,** but for two things you asked for the same day: the colours, which are already your palette in the extension as it is ([ux.md](ux.md), section 8), and the suggestion of the open board (JA-10.3 to JA-10.6), which is on screen 2 of the picture. [ux.md](ux.md) describes the screens as they are; when a phase of this plan is built, its part moves there and its criteria move to [use-cases.md](use-cases.md).
+The proposal of 13 December 2026 for the side panel's look and behaviour. **It was built the same day, all five phases.** [ux.md](ux.md) now describes the screens as they are, and [use-cases.md](use-cases.md) holds the criteria, each named by a test. This document stays as the record of why: what was weak, the directions considered, the design language, the mock. Section 14 says what was built differently.
 
 [Documentation index](README.md)
 
 ![The nine proposed screens and the kit](ux-next.png)
 
-The picture is a screenshot of [ux-next.html](ux-next.html), a mock with made-up data. Open the file in Chrome to see it sharp, and to try the dark frame.
+The picture is a screenshot of [ux-next.html](ux-next.html), the mock the screens were built from, with made-up data. The screens as built are in `e2e/screenshots/` after `bash extension-jura/scripts/e2e.sh`.
 
-## 1. What is weak today
+## 1. What was weak
 
-From the screenshots the end-to-end test takes (`e2e/screenshots/`).
+From the screenshots of the screens as they were.
 
-| What you see today | What it costs you |
+| What you saw | What it cost you |
 |---|---|
 | Grey cards, pill tabs, a chat bubble (the blue primary went when your palette came in) | The structure is any panel's. Nothing says that this one stands between an agent and your Jira |
 | Four tabs of equal weight | The top line is spent on places you rarely go. The conversation's name is cut to "CALL s…" in a chip under the prompt |
@@ -37,7 +37,7 @@ From the screenshots the end-to-end test takes (`e2e/screenshots/`).
 
 ## 3. Principles
 
-These replace [ux.md](ux.md) section 1 as the phases are built.
+They are now [ux.md](ux.md), section 1.
 
 1. **The conversation is the home.** One line of header, no tabs. Access and Activity are places you step into and back from.
 2. **What Claude may do is said in words, always in sight,** on the line above the prompt.
@@ -269,7 +269,7 @@ Nothing new reaches Jira, nothing new leaves the browser, no permission is added
 
 ## 10. Proposed acceptance criteria
 
-Their state is **Proposed**. They enter [use-cases.md](use-cases.md) when you accept them, and a test is written first for each, as [development.md](development.md) asks.
+As proposed. All are in [use-cases.md](use-cases.md) now, **Proven**, some reworded there to what was built; that document is the one to trust.
 
 | | Criterion |
 |---|---|
@@ -290,11 +290,11 @@ Their state is **Proposed**. They enter [use-cases.md](use-cases.md) when you ac
 | JA-14.1 | Ctrl or ⌘ with K lists every action with a filter; each can be done from the keyboard |
 | JA-14.2 | Every text and shape meets AA contrast in both themes; no state is colour alone; with reduced motion nothing moves |
 
-JA-14, "Work from the keyboard, see it in any setting", is a new use case.
+JA-14, "Work from the keyboard, see it in any setting", was a new use case.
 
 ## 11. Plan
 
-Each phase is one change: tests first, the screens, the documents ([ux.md](ux.md), [use-cases.md](use-cases.md), [glossary.md](glossary.md), the screenshots), `npm run verify` green.
+All five were built in one go on 13 December 2026: tests first, the screens, the documents, `npm run verify` green.
 
 | Phase | What | Criteria | Under the view |
 |---|---|---|---|
@@ -332,3 +332,18 @@ Taken by recommendation. Say so and any is changed before it is built.
 - **A notification from Chrome when a card waits and the panel is hidden.** It needs the `notifications` permission.
 - **Undo.** Jira has none for most changes; the receipt and Activity say what was done.
 - **Sounds.**
+
+## 14. What was built differently
+
+| Proposed | Built | Why |
+|---|---|---|
+| A row and a card fade in; an answered card folds into its row | Neither. A place slides in; the status line and the card's time move on; nothing else | The view is drawn anew on every change: an entry fade would run every time |
+| The Popover API with anchor positioning, `interpolate-size`; Chrome 131 | The menus and lists as before; a fold opens at once; Chrome 123 | They work without, and jsdom has neither. U5 is not needed |
+| A `+` in the composer for this issue, this board, a kept prompt | The chips stay in the bar; kept prompts by `/` and on the empty conversation | One click less, and always in sight |
+| The status line in the progressive: "Searching issues…" | The operation's own words: "Search issues…" | One set of words for an operation |
+| Every run of reads folds | Two or more fold; one read stays a row | A fold of one hides nothing |
+| JA-05.10: the event carries "no text of Jira's" | It carries the code beside the note it always had | The note for a refusal by Jira is Jira's own words, shortened, as before |
+| The card's time left ticking once a second | The time is moved on where it stands, without drawing the view again; and what you type in a card is kept across any redraw | Found by the end-to-end test: a reason being typed was lost. And a redraw each second would undo a selection |
+| Stand-in amber `#F5A623`, red `#D2323C`, borders on `petrol5-petrol7` | `#CC7A00`, `#C4262F`, `petrol6-petrol6` | The contrast test: marks and control borders at 3 to 1 |
+
+Not built, as section 13 said: an issue's card when you point at its key, a notification from Chrome, undo, sounds.

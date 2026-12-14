@@ -14,20 +14,20 @@ export const PORT = 47816;
 export type BridgeEvent = { n: number } & EventBody;
 
 export type EventBody =
-  /** What you sent. */
-  | { kind: 'prompt'; text: string }
+  /** What you sent. `at` is when, in ISO 8601 (also on `call` and `done`): for the receipt of a turn. */
+  | { kind: 'prompt'; text: string; at?: string }
   /** A piece of what Claude wrote; the pieces of one answer follow each other. */
   | { kind: 'text'; text: string }
   /** Claude called one of Jura's tools (JA-05.7). `about` is the issue key or what the call is about. */
-  | { kind: 'call'; id: string; tool: string; about: string }
-  /** How a call ended, in the words of the call row. */
-  | { kind: 'outcome'; id: string; ok: boolean; note: string }
+  | { kind: 'call'; id: string; tool: string; about: string; at?: string }
+  /** How a call ended, in the words of the call row. `code` is the refusal's code, a closed word (JA-05.10). */
+  | { kind: 'outcome'; id: string; ok: boolean; note: string; code?: string | null }
   /** Claude used a tool that is not Jura's. There should be none: it is shown so nobody misses it. */
   | { kind: 'tool'; name: string; about: string }
   /** Claude Code refused a tool. */
   | { kind: 'denied'; name: string; about: string }
   /** The turn ended. */
-  | { kind: 'done'; outcome: 'ok' | 'failed' | 'stopped'; error: string | null };
+  | { kind: 'done'; outcome: 'ok' | 'failed' | 'stopped'; error: string | null; at?: string };
 
 /** One conversation (JA-04). `id` is also its Claude Code session id. Times in ISO 8601, UTC. */
 export type SessionInfo = { id: string; title: string; running: boolean; next: number; startedAt: string; lastAt: string };

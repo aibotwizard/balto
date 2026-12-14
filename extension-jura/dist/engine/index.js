@@ -411,19 +411,48 @@
 
   // extension-jura/src/engine/context.ts
   var KEY_RE = new RegExp(KEY);
+  var PROJECT_RE = new RegExp(PROJECT);
+  var parsed = (url) => {
+    try {
+      return url ? new URL(url) : null;
+    } catch {
+      return null;
+    }
+  };
+  var issueOf = (u) => {
+    const browse = /\/browse\/([^/?#]+)$/.exec(u.pathname)?.[1];
+    return [browse, u.searchParams.get("selectedIssue")].find((k) => typeof k === "string" && KEY_RE.test(k)) ?? null;
+  };
+  var boardOf = (u) => [u.searchParams.get("rapidView"), /\/boards\/([0-9]{1,10})(?:\/|$)/.exec(u.pathname)?.[1]].map(Number).find((n) => Number.isInteger(n) && n > 0) ?? null;
   function contextOf(url, base) {
     const none = { issue: null, board: null };
     if (!url || !(url === base || url.startsWith(`${base}/`) || url.startsWith(`${base}?`))) return none;
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      return none;
+    const u = parsed(url);
+    return u ? { issue: issueOf(u), board: boardOf(u) } : none;
+  }
+  var CONTEXT_PARTS = 2;
+  function jiraPage(url) {
+    const u = parsed(url);
+    if (!u || u.protocol !== "https:" && u.protocol !== "http:" || u.username || u.password) return null;
+    const parts = u.pathname.split("/").filter(Boolean);
+    const named = (key2) => key2 && PROJECT_RE.test(key2) ? key2 : null;
+    for (let i = 0; i < parts.length && i <= CONTEXT_PARTS; i += 1) {
+      const next = parts[i + 1] ?? "";
+      const last = parts[parts.length - 1] ?? "";
+      let project2;
+      if (parts[i] === "browse" && i + 2 === parts.length) project2 = KEY_RE.test(next) ? named(next.split("-")[0]) : named(next) ?? void 0;
+      else if (parts[i] === "projects") project2 = named(next) ?? void 0;
+      else if (parts[i] === "secure" && i + 2 === parts.length && last.endsWith(".jspa")) project2 = named(u.searchParams.get("projectKey"));
+      else if (parts[i] === "issues" && i + 1 === parts.length && (u.searchParams.has("jql") || u.searchParams.has("filter"))) project2 = named(/\bproject\s*=\s*"?([A-Z][A-Z0-9_]*)"?/.exec(u.searchParams.get("jql") ?? "")?.[1]);
+      if (project2 === void 0) continue;
+      if (!parts.slice(0, i).every((p) => /^[A-Za-z0-9._~-]+$/.test(p))) return null;
+      return { base: `${u.origin}${parts.slice(0, i).map((p) => `/${p}`).join("")}`, project: project2 ?? named(issueOf(u)?.split("-")[0]), board: boardOf(u) };
     }
-    const browse = /\/browse\/([^/?#]+)$/.exec(u.pathname)?.[1];
-    const issue2 = [browse, u.searchParams.get("selectedIssue")].find((k) => typeof k === "string" && KEY_RE.test(k)) ?? null;
-    const board2 = [u.searchParams.get("rapidView"), /\/boards\/([0-9]{1,10})(?:\/|$)/.exec(u.pathname)?.[1]].map(Number).find((n) => Number.isInteger(n) && n > 0) ?? null;
-    return { issue: issue2, board: board2 };
+    return null;
+  }
+  function projectOf(url, base) {
+    const page3 = jiraPage(url);
+    return page3 && page3.base === base ? page3.project : null;
   }
 
   // extension-jura/src/shared/schema.ts
@@ -549,7 +578,7 @@
     return typeof p.name === "string" ? { name: p.name, displayName: str(p.displayName) ?? p.name } : null;
   };
   var cut = (text) => text && text.length > TEXT_CUT ? `${text.slice(0, TEXT_CUT)}\u2026 (cut by Jura)` : text;
-  var projectOf = (issue2) => str(obj3(obj3(obj3(issue2).fields).project).key);
+  var projectOf2 = (issue2) => str(obj3(obj3(obj3(issue2).fields).project).key);
   var linked = (l) => {
     const link = obj3(l);
     const type = obj3(link.type);
@@ -650,7 +679,7 @@
   async function readIssue(ctx, key2, fields) {
     const got = await ask(ctx, { method: "GET", path: `${API3}/issue/${key2}`, query: { fields: [.../* @__PURE__ */ new Set(["project", "summary", ...fields])].join(",") } });
     if (!got.ok) return got;
-    const project2 = projectOf(got.json);
+    const project2 = projectOf2(got.json);
     if (!project2 || !projectInScope(ctx.policy, project2)) return outOfScope(ctx, key2);
     return { ok: true, raw: obj4(got.json) };
   }
@@ -660,7 +689,7 @@
     if (!got.ok) return got;
     const issues = arr3(obj4(got.json).issues).map(obj4);
     if (issues.length !== unique.length) return refuse("jira_refused", "Jira did not find every issue named.");
-    const outside = issues.find((i) => !projectInScope(ctx.policy, projectOf(i) ?? ""));
+    const outside = issues.find((i) => !projectInScope(ctx.policy, projectOf2(i) ?? ""));
     if (outside) return outOfScope(ctx, "One of the issues");
     return { ok: true, issues };
   }
@@ -695,7 +724,7 @@
   }
   function inScope(ctx, json, asked) {
     const all = arr3(obj4(json).issues);
-    const issues = all.filter((i) => projectInScope(ctx.policy, projectOf(i) ?? "")).map(listed);
+    const issues = all.filter((i) => projectInScope(ctx.policy, projectOf2(i) ?? "")).map(listed);
     return fit({ issues, more: all.length >= asked });
   }
   var OPS = {
@@ -1156,6 +1185,7 @@
   }
 
   // extension-jura/src/engine/store.ts
+  var HEALTHS = ["unknown", "ok", "not_signed_in", "unreachable", "no_jira_tab"];
   function normaliseSettings(raw) {
     const s3 = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? raw : {};
     return { theme: s3.theme === "light" || s3.theme === "dark" ? s3.theme : "system", viaTab: s3.viaTab === true, quiet: normaliseQuiet(s3.quiet) };
@@ -1227,7 +1257,13 @@
       async writes() {
         return obj5((await session.get("writes")).writes);
       },
-      setWrites: (writes) => session.set({ writes })
+      setWrites: (writes) => session.set({ writes }),
+      /** JA-02.7: how Jira last answered a call or a check. */
+      async health() {
+        const h = (await session.get("health")).health;
+        return HEALTHS.includes(h) ? h : "unknown";
+      },
+      setHealth: (health) => session.set({ health })
     };
   }
   var modeIn = (modes, session) => modes[session] === "act" ? "act" : "plan";
@@ -1235,7 +1271,8 @@
   // extension-jura/src/engine/jura.ts
   var isJuraMessage = (m) => typeof m?.type === "string" && m.type.startsWith("jura:");
   var KEY_RE3 = new RegExp(KEY);
-  var view = (p) => ({ id: p.id, session: p.session, tool: p.tool, words: p.words, preview: p.preview, expires: p.expires, reason: p.reason, askOnly: p.askOnly });
+  var PROJECT_RE2 = new RegExp(PROJECT);
+  var view = (p) => ({ id: p.id, session: p.session, tool: p.tool, words: p.words, preview: p.preview, at: p.at, expires: p.expires, reason: p.reason, askOnly: p.askOnly });
   var addressOf = (base) => base.replace(/^https?:\/\//, "");
   var fail = (error, say) => ({ ok: false, error, ...say ? { say } : {} });
   var ok = (data) => ({ ok: true, data });
@@ -1269,8 +1306,13 @@
       const address = addressOf(c.link.base);
       return hello.ok ? { state: "connected", address, name: hello.value.name, sessions: hello.value.sessions } : { state: "lost", reason: hello.error, address, name: c.link.name };
     }
+    async function noteHealth(seen) {
+      const next = HEALTHS.find((h) => h !== "unknown" && h === seen);
+      if (next && next !== await store.health()) await store.setHealth(next);
+    }
     async function answer(c, call, a, lines, writes) {
       await c.result(call.id, a.result);
+      await noteHealth(a.line.tool === "scope" ? null : a.result.ok || a.result.error === "jira_refused" ? "ok" : a.result.error);
       lines.push(a.line);
       if (a.changed) writes[call.session] = (writes[call.session] ?? 0) + 1;
     }
@@ -1358,8 +1400,8 @@
       const m = message;
       switch (message.type) {
         case "jura:state": {
-          const [jira, policy, link, pending, modes, prompts, settings] = await Promise.all([store.jira(), store.policy(), linkState(), store.pending(), store.modes(), store.prompts(), store.settings()]);
-          return ok({ jira, policy, link, pending: pending.map(view), modes, prompts, settings });
+          const [jira, policy, link, pending, modes, trusted, health, prompts, settings] = await Promise.all([store.jira(), store.policy(), linkState(), store.pending(), store.modes(), store.trusted(), store.health(), store.prompts(), store.settings()]);
+          return ok({ jira, policy, link, pending: pending.map(view), modes, trusted, health, prompts, settings });
         }
         // ------------------------------------------------------------ Jira (JA-01)
         case "jura:jira:check":
@@ -1371,17 +1413,33 @@
             const before = await store.jira();
             const port = await portFor({ base, user: { name: "", displayName: "" } });
             const me = await myself(port);
+            await noteHealth(me.ok ? "ok" : me.error);
             if (!me.ok) return fail(me.error, me.say);
             if (before && before.base !== base) await forgetJira();
             await store.setJira({ base, user: me.value });
             const projects2 = await projects(port);
-            return ok({ jira: { base, user: me.value }, projects: projects2.ok ? projects2.value : [] });
+            const listed2 = projects2.ok ? projects2.value : [];
+            const policy = await store.policy();
+            let project2 = null;
+            if (!hasScope(policy)) {
+              let key2 = typeof m.project === "string" && PROJECT_RE2.test(m.project) ? m.project : null;
+              if (!key2 && typeof m.board === "number" && Number.isInteger(m.board) && m.board > 0) {
+                const boards2 = await boards(port);
+                key2 = (boards2.ok ? boards2.value.find((b) => b.id === m.board)?.project : null) ?? null;
+              }
+              if (key2 && listed2.some((p) => p.key === key2)) {
+                project2 = key2;
+                await store.setPolicy({ ...policy, projects: [key2] });
+              }
+            }
+            return ok({ jira: { base, user: me.value }, projects: listed2, project: project2 });
           });
         case "jura:jira:lists": {
           const jira = await store.jira();
           if (!jira) return fail("no_jira");
           const port = await portFor(jira);
           const [projects2, boards2, fields] = await Promise.all([projects(port), boards(port), customFields(port)]);
+          await noteHealth(projects2.ok ? "ok" : projects2.error);
           if (!projects2.ok) return fail(projects2.error, projects2.say);
           return ok({ projects: projects2.value, boards: boards2.ok ? boards2.value : [], fields: fields.ok ? fields.value : [] });
         }
@@ -1401,13 +1459,13 @@
         // ------------------------------------------------------------ the bridge (JA-02)
         case "jura:connect":
           return deps.serial(async () => {
-            const parsed = parseCode(String(m.code ?? ""));
-            if (!parsed) return fail("not_a_code");
-            if (!await deps.chrome.permissions.contains({ origins: [parsed.pattern] })) return fail("not_allowed_local");
-            const hello = await createClient({ base: parsed.base, secret: parsed.secret, fetch: deps.fetch }).hello();
+            const parsed2 = parseCode(String(m.code ?? ""));
+            if (!parsed2) return fail("not_a_code");
+            if (!await deps.chrome.permissions.contains({ origins: [parsed2.pattern] })) return fail("not_allowed_local");
+            const hello = await createClient({ base: parsed2.base, secret: parsed2.secret, fetch: deps.fetch }).hello();
             if (!hello.ok) return fail(hello.error);
-            await store.setLink({ base: parsed.base, secret: parsed.secret, name: hello.value.name });
-            return ok({ state: "connected", address: addressOf(parsed.base), name: hello.value.name, sessions: hello.value.sessions });
+            await store.setLink({ base: parsed2.base, secret: parsed2.secret, name: hello.value.name });
+            return ok({ state: "connected", address: addressOf(parsed2.base), name: hello.value.name, sessions: hello.value.sessions });
           });
         case "jura:disconnect":
           return deps.serial(async () => {
@@ -1417,9 +1475,12 @@
           });
         case "jura:context": {
           const jira = await store.jira();
-          if (!jira) return ok({ issue: null, board: null });
           const [tab] = await deps.chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-          return ok(contextOf(tab?.url, jira.base));
+          if (!jira) {
+            const page3 = jiraPage(tab?.url);
+            return ok({ issue: null, board: null, project: null, found: page3 && jiraBase(page3.base) === page3.base ? page3 : null });
+          }
+          return ok({ ...contextOf(tab?.url, jira.base), project: projectOf(tab?.url, jira.base), found: null });
         }
         case "jura:log":
           return ok({ lines: await store.log() });

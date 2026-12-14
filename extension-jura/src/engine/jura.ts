@@ -1,7 +1,7 @@
 // What the service worker does for the extension's pages (architecture, section 3). Every message
 // comes from a page of the extension (index.ts checks that). The views never hold the code's secret,
 // a call's arguments or a request: they send these messages and draw what is answered.
-import { KEY, operation } from '../shared/catalogue';
+import { KEY, PROJECT, operation } from '../shared/catalogue';
 import { parseCode, type Call, type SessionInfo } from '../shared/protocol';
 import { hasScope, modeOf, normalise, offer, type ConversationMode, type Policy } from '../policy/policy';
 import { createPort, type JiraCall } from '../jira/port';
@@ -9,14 +9,14 @@ import * as setup from '../jira/setup';
 import type { Preview } from '../jira/ops';
 import type { ChromeApi } from './chrome';
 import { createClient, type ClientError } from './client';
-import { contextOf } from './context';
+import { contextOf, jiraPage, projectOf, type Seen } from './context';
 import { closed, decide, run, type Answered, type Pending } from './gate';
 import type { LogLine } from './log';
-import { createStore, modeIn, normaliseSettings, type Jira, type KeptPrompt, type Settings, type Store } from './store';
+import { createStore, HEALTHS, modeIn, normaliseSettings, type Health, type Jira, type KeptPrompt, type Settings, type Store } from './store';
 
 export type JuraMessage =
   | { type: 'jura:state' }
-  | { type: 'jura:jira:check'; base: string }
+  | { type: 'jura:jira:check'; base: string; project?: string | null; board?: number | null }
   | { type: 'jura:jira:lists' }
   | { type: 'jura:jira:forget' }
   | { type: 'jura:policy:set'; policy: unknown }
@@ -44,13 +44,15 @@ export type Deps = { chrome: ChromeApi; fetch: typeof fetch; now(): Date; serial
 /** The connection as the views show it. */
 export type Link = { state: 'none' } | { state: 'connected'; address: string; name: string; sessions: SessionInfo[] } | { state: 'lost'; reason: ClientError; address: string; name: string };
 /** A waiting approval as the views show it: its card, never its arguments (JA-08.3). */
-export type PendingView = { id: string; session: string; tool: string; words: string; preview: Preview | null; expires: string; reason: 'ask' | 'cap'; askOnly: boolean };
-export type State = { jira: Jira | null; policy: Policy; link: Link; pending: PendingView[]; modes: Record<string, ConversationMode>; prompts: KeptPrompt[]; settings: Settings };
+export type PendingView = { id: string; session: string; tool: string; words: string; preview: Preview | null; at: string; expires: string; reason: 'ask' | 'cap'; askOnly: boolean };
+/** `trusted`: the operations you stopped being asked about, by conversation. `health`: how Jira last answered. */
+export type State = { jira: Jira | null; policy: Policy; link: Link; pending: PendingView[]; modes: Record<string, ConversationMode>; trusted: Record<string, string[]>; health: Health; prompts: KeptPrompt[]; settings: Settings };
 
 export const isJuraMessage = (m: unknown): m is JuraMessage => typeof (m as { type?: unknown } | null)?.type === 'string' && (m as { type: string }).type.startsWith('jura:');
 
 const KEY_RE = new RegExp(KEY);
-const view = (p: Pending): PendingView => ({ id: p.id, session: p.session, tool: p.tool, words: p.words, preview: p.preview, expires: p.expires, reason: p.reason, askOnly: p.askOnly });
+const PROJECT_RE = new RegExp(PROJECT);
+const view = (p: Pending): PendingView => ({ id: p.id, session: p.session, tool: p.tool, words: p.words, preview: p.preview, at: p.at, expires: p.expires, reason: p.reason, askOnly: p.askOnly });
 const addressOf = (base: string): string => base.replace(/^https?:\/\//, '');
 const fail = (error: string, say?: string): Answer => ({ ok: false, error, ...(say ? { say } : {}) });
 const ok = (data: unknown): Answer => ({ ok: true, data });
@@ -89,9 +91,16 @@ export function createJura(deps: Deps) {
     return hello.ok ? { state: 'connected', address, name: hello.value.name, sessions: hello.value.sessions } : { state: 'lost', reason: hello.error, address, name: c.link.name };
   }
 
+  /** JA-02.7: Jira answered, or did not: the chain's first link. A refusal by the gate says nothing about Jira. */
+  async function noteHealth(seen: string | null): Promise<void> {
+    const next = HEALTHS.find((h) => h !== 'unknown' && h === seen);
+    if (next && next !== (await store.health())) await store.setHealth(next);
+  }
+
   /** Answers the bridge, and keeps the log line and the turn's count of changes. */
   async function answer(c: NonNullable<Awaited<ReturnType<typeof client>>>['client'], call: Pick<Call, 'id' | 'session'>, a: Answered, lines: LogLine[], writes: Record<string, number>): Promise<void> {
     await c.result(call.id, a.result);
+    await noteHealth(a.line.tool === 'scope' ? null : a.result.ok || a.result.error === 'jira_refused' ? 'ok' : a.result.error);
     lines.push(a.line);
     if (a.changed) writes[call.session] = (writes[call.session] ?? 0) + 1;
   }
@@ -192,8 +201,8 @@ export function createJura(deps: Deps) {
     const m = message as JuraMessage & Record<string, unknown>;
     switch (message.type) {
       case 'jura:state': {
-        const [jira, policy, link, pending, modes, prompts, settings] = await Promise.all([store.jira(), store.policy(), linkState(), store.pending(), store.modes(), store.prompts(), store.settings()]);
-        return ok({ jira, policy, link, pending: pending.map(view), modes, prompts, settings } satisfies State);
+        const [jira, policy, link, pending, modes, trusted, health, prompts, settings] = await Promise.all([store.jira(), store.policy(), linkState(), store.pending(), store.modes(), store.trusted(), store.health(), store.prompts(), store.settings()]);
+        return ok({ jira, policy, link, pending: pending.map(view), modes, trusted, health, prompts, settings } satisfies State);
       }
 
       // ------------------------------------------------------------ Jira (JA-01)
@@ -206,17 +215,34 @@ export function createJura(deps: Deps) {
           const before = await store.jira();
           const port = await portFor({ base, user: { name: '', displayName: '' } });
           const me = await setup.myself(port);
+          await noteHealth(me.ok ? 'ok' : me.error);
           if (!me.ok) return fail(me.error, me.say);
           if (before && before.base !== base) await forgetJira();
           await store.setJira({ base, user: me.value });
           const projects = await setup.projects(port);
-          return ok({ jira: { base, user: me.value }, projects: projects.ok ? projects.value : [] });
+          const listed = projects.ok ? projects.value : [];
+          const policy = await store.policy();
+          // JA-01.7: the project the open tab named, or its board's, when Jira lists it and none is chosen.
+          let project: string | null = null;
+          if (!hasScope(policy)) {
+            let key = typeof m.project === 'string' && PROJECT_RE.test(m.project) ? m.project : null;
+            if (!key && typeof m.board === 'number' && Number.isInteger(m.board) && m.board > 0) {
+              const boards = await setup.boards(port);
+              key = (boards.ok ? boards.value.find((b) => b.id === m.board)?.project : null) ?? null;
+            }
+            if (key && listed.some((p) => p.key === key)) {
+              project = key;
+              await store.setPolicy({ ...policy, projects: [key] });
+            }
+          }
+          return ok({ jira: { base, user: me.value }, projects: listed, project });
         });
       case 'jura:jira:lists': {
         const jira = await store.jira();
         if (!jira) return fail('no_jira');
         const port = await portFor(jira);
         const [projects, boards, fields] = await Promise.all([setup.projects(port), setup.boards(port), setup.customFields(port)]);
+        await noteHealth(projects.ok ? 'ok' : projects.error);
         if (!projects.ok) return fail(projects.error, projects.say);
         return ok({ projects: projects.value, boards: boards.ok ? boards.value : [], fields: fields.ok ? fields.value : [] });
       }
@@ -254,9 +280,13 @@ export function createJura(deps: Deps) {
         });
       case 'jura:context': {
         const jira = await store.jira();
-        if (!jira) return ok({ issue: null, board: null });
         const [tab] = await deps.chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
-        return ok(contextOf(tab?.url, jira.base));
+        // JA-01.6: with no Jira set up, the tab may show one. Its address is kept only after the check.
+        if (!jira) {
+          const page = jiraPage(tab?.url);
+          return ok({ issue: null, board: null, project: null, found: page && jiraBase(page.base) === page.base ? page : null } satisfies Seen);
+        }
+        return ok({ ...contextOf(tab?.url, jira.base), project: projectOf(tab?.url, jira.base), found: null } satisfies Seen);
       }
       case 'jura:log':
         return ok({ lines: await store.log() });

@@ -41,3 +41,38 @@ export const left = (ms: number): string => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${two(s % 60)}`;
 };
+
+/** How long something took: "48 s", "1 min 12 s". */
+export const spanOf = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+};
+
+/** A day in full, for Activity's ruled line: "Today · Sunday 13 December". */
+export const dayLong = (iso: string): string => {
+  const d = new Date(iso);
+  const full = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const near = dayOf(iso);
+  return near === 'Today' || near === 'Yesterday' ? `${near} · ${full}` : full;
+};
+
+/** Why a call was stopped, from its code alone: the log and an event carry no text (JA-07.2). */
+const STOPPED: Record<string, string> = {
+  unknown_tool: 'Not a tool of the catalogue.',
+  bad_arguments: 'The arguments did not fit the tool.',
+  off: 'This operation is off under Access.',
+  plan_mode: 'The conversation was in Plan: no change is made there.',
+  out_of_scope: 'Outside the projects and boards you allow. Nothing was passed to Claude.',
+  field_not_allowed: 'A custom field you did not allow.',
+  denied: 'You denied it.',
+  expired: 'Nobody answered in time.',
+  refused_by_guard: 'Not one of the requests Jura makes.',
+  jira_refused: 'Jira refused it.',
+  not_signed_in: 'Jira asked you to sign in.',
+  unreachable: 'Jira did not answer.',
+  no_jira_tab: 'No tab of your Jira was open.',
+};
+export const stoppedWords = (code: string | null): string => (code && STOPPED[code]) || 'It did not go through.';
+
+/** ⌘ on a Mac, Ctrl elsewhere: the key that goes with Enter on a card. */
+export const modKey = (): string => (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '') ? '⌘' : 'Ctrl');

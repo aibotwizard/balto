@@ -1,6 +1,8 @@
 // Builds Jura:
 //   dist/                    the Chrome extension: load it unpacked in chrome://extensions
 //   dist-bridge/bridge.mjs   the bridge, one file for Node 18 or later: copy it into the dev container
+//   dist-vscode/, jura-vscode.vsix   the same bridge as a VS Code extension (JA-15):
+//                            "code --install-extension extension-jura/jura-vscode.vsix"
 // JURA_E2E_HOST=http://127.0.0.1:5300 builds the end-to-end variant into dist-e2e/: that address, and
 // this computer on any port, are allowed in its manifest, so a test needs no click on Chrome's question.
 import { build } from 'esbuild';
@@ -8,6 +10,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { markPng } from './icons.mjs';
+import { writeVsix } from './vsix.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const e2e = process.env.JURA_E2E_HOST;
@@ -52,4 +55,20 @@ if (!e2e) {
     process.exit(1);
   }
   console.log('Built dist-bridge/bridge.mjs');
+
+  // JA-15: the VS Code extension. The extension host is Node and CommonJS; VS Code gives its own module.
+  const code = join(here, 'dist-vscode');
+  rmSync(code, { recursive: true, force: true });
+  await build({ entryPoints: [join(here, 'src/vscode/extension.ts')], outfile: join(code, 'extension.js'), bundle: true, format: 'cjs', platform: 'node', target: 'node18', external: ['vscode'], legalComments: 'none', logLevel: 'warning' });
+  // JR-1: the same bridge, so the same check.
+  if (/X-Atlassian-Token|\/rest\/api\/2\/(issue|search|myself)|\/rest\/agile\/1\.0\/(board|sprint)/.test(readFileSync(join(code, 'extension.js'), 'utf8'))) {
+    console.error('The VS Code extension must not know a Jira path or header: dist-vscode/extension.js.');
+    process.exit(1);
+  }
+  mkdirSync(join(code, 'media'), { recursive: true });
+  writeFileSync(join(code, 'media', 'icon.png'), markPng(128));
+  cpSync(join(here, 'vscode', 'package.json'), join(code, 'package.json'));
+  cpSync(join(here, 'vscode', 'README.md'), join(code, 'README.md'));
+  writeVsix(code, join(here, 'jura-vscode.vsix'));
+  console.log('Built dist-vscode and jura-vscode.vsix');
 }

@@ -12,7 +12,7 @@ They override a task that conflicts with them. If a task seems to need breaking 
 | JR-4 | **The policy and approvals change only by a message from a page of the extension.** A content script, a web page and the bridge cannot | `engine/index.test.ts`, `architecture.test.ts` |
 | JR-5 | **Scope is judged on what Jira answers,** not only on what was asked | `engine/gate.test.ts` against the Jira in memory |
 | JR-6 | **Never administer Jira,** also not through `request` | `jira/guard.test.ts` |
-| JR-7 | **Never hard-code a Jira address,** and never add a host to the manifest | `architecture.test.ts` |
+| JR-7 | **Never hard-code a Jira address,** and never add a host to the manifest. `activeTab` names no host: Chrome gives the address of the one tab Jura is opened on | `architecture.test.ts` |
 | JR-8 | **Claude Code is started with no built-in tool and no MCP server but the bridge's.** No flag widens what it may do beyond Jura's tools | `bridge/run.test.ts` |
 | JR-9 | **The bridge listens on the loopback address only, after you start it, and never dials out** but to start Claude Code. A code is a code only for `127.0.0.1` or `localhost` | `bridge/routes.test.ts`, `architecture.test.ts` |
 | JR-10 | **Text from Jira and from Claude is shown as text,** never as markup the page would run; a link is a link only to your Jira | `ui/markdown.test.ts` |

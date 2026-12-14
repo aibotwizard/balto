@@ -2,9 +2,11 @@
 // the button that opened it. It is drawn from the view's state, so a redraw keeps it open.
 import { h } from './dom';
 
-export type MenuItem = 'sep' | { label: string; run: () => void; danger?: boolean };
+/** `mark` is drawn before the label, `hint` said after it; `current` is the one you are on. */
+export type MenuItem = 'sep' | { label: string; run: () => void; danger?: boolean; mark?: Node; hint?: string; current?: boolean };
 
-export function menuView(id: string, items: MenuItem[], close: () => void): HTMLElement {
+/** `down`: the menu hangs under its button, as in the header; else it stands above it. */
+export function menuView(id: string, items: MenuItem[], close: () => void, options: { down?: boolean; label?: string } = {}): HTMLElement {
   let n = 0;
   const entries = items.map((item) => {
     if (item === 'sep') return h('div', { class: 'menusep', role: 'separator' });
@@ -14,8 +16,9 @@ export function menuView(id: string, items: MenuItem[], close: () => void): HTML
       'button',
       {
         type: 'button',
-        class: `menuitem${item.danger ? ' danger' : ''}`,
+        class: `menuitem${item.danger ? ' danger' : ''}${item.current ? ' current' : ''}`,
         role: 'menuitem',
+        'aria-current': item.current ? 'true' : null,
         tabindex: '-1',
         'data-fid': fid,
         onclick: () => {
@@ -23,14 +26,17 @@ export function menuView(id: string, items: MenuItem[], close: () => void): HTML
           item.run();
         },
       },
-      item.label,
+      item.mark ?? null,
+      h('span', { class: 'menuitem-label' }, item.label),
+      item.hint ? h('span', { class: 'menuitem-hint' }, item.hint) : null,
     );
   });
   return h(
     'div',
     {
-      class: 'menu',
+      class: `menu${options.down ? ' down' : ''}`,
       role: 'menu',
+      'aria-label': options.label ?? null,
       'data-menu': id,
       onkeydown: (event: Event) => {
         const e = event as KeyboardEvent;

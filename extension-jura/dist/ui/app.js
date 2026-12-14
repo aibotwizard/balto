@@ -166,12 +166,6 @@
   var projectInScope = (policy, projectKey) => policy.projects === "all" || policy.projects.includes(projectKey);
   var boardInScope = (policy, board2) => policy.boards === "all" || policy.boards.includes(board2);
   var hasScope = (policy) => policy.projects === "all" || policy.projects.length > 0;
-  function scopeWords(policy) {
-    const projects = policy.projects === "all" ? "All projects" : policy.projects.length === 0 ? "No project" : policy.projects.length <= 2 ? policy.projects.join(", ") : `${policy.projects.length} projects`;
-    const boards = policy.boards === "all" ? "all boards" : policy.boards.length === 0 ? "no board" : `${policy.boards.length} board${policy.boards.length === 1 ? "" : "s"}`;
-    return `${projects} \xB7 ${boards}`;
-  }
-  var changesAllowed = (policy) => OPERATIONS.some((o) => isChange(o) && modeOf(policy, o.tool) === "allow");
 
   // extension-jura/src/policy/suggest.ts
   var QUIET = new RegExp(`^(board:[1-9][0-9]{0,9}|project:${PROJECT.replace(/^\^|\$$/g, "")})$`);
@@ -204,6 +198,104 @@
     const rest = free.filter((b) => b.id !== open.board && b.project !== null && policy.projects !== "all" && policy.projects.includes(b.project));
     return [...first, ...rest].slice(0, OFFERS_MAX).map((b) => ({ id: b.id, name: b.name || `Board ${b.id}`, open: b.id === open.board }));
   }
+  function tabProject(open, known) {
+    const key2 = open.project ?? open.issue?.split("-")[0] ?? known.boards.find((b) => b.id === open.board)?.project ?? null;
+    return key2 && known.projects.find((p) => p.key === key2) || null;
+  }
+  function findProjects(projects, typed) {
+    const q = typed.trim().toLowerCase();
+    if (!q) return [...projects];
+    const rank = (p) => p.key.toLowerCase().startsWith(q) ? 0 : p.name.toLowerCase().startsWith(q) ? 1 : p.key.toLowerCase().includes(q) || p.name.toLowerCase().includes(q) ? 2 : 3;
+    return projects.map((p, i) => ({ p, i, r: rank(p) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.p);
+  }
+
+  // extension-jura/src/shared/op_words.ts
+  var W = {
+    scope: { one: "look at the bounds", many: "looks at the bounds" },
+    search: { one: "search", many: "searches" },
+    get_issue: { one: "issue", many: "issues" },
+    list_comments: { one: "comment list", many: "comment lists" },
+    list_transitions: { one: "transition list", many: "transition lists" },
+    project_fields: { one: "field list", many: "field lists" },
+    list_boards: { one: "board list", many: "board lists" },
+    list_sprints: { one: "sprint list", many: "sprint lists" },
+    board_issues: { one: "board read", many: "board reads" },
+    assignable: { one: "people lookup", many: "people lookups" },
+    add_comment: { one: "comment", many: "comments", act: "Post comment", title: "Add a comment to {key}" },
+    edit_comment: { one: "comment edit", many: "comment edits", act: "Save comment", title: "Edit a comment on {key}" },
+    edit_issue: { one: "edit", many: "edits", act: "Save changes", title: "Edit {key}" },
+    transition: { one: "move", many: "moves", act: "Move issue", title: "Move {key} through its workflow" },
+    assign: { one: "assignment", many: "assignments", act: "Assign issue", title: "Assign {key}" },
+    create_issue: { one: "new issue", many: "new issues", act: "Create issue" },
+    link: { one: "link", many: "links", act: "Link issues", title: "Link {key}" },
+    add_worklog: { one: "work log", many: "work logs", act: "Log work", title: "Log work on {key}" },
+    move_to_sprint: { one: "sprint move", many: "sprint moves", act: "Move issues" },
+    rank: { one: "ranking", many: "rankings", act: "Rank issues" },
+    delete_comment: { one: "comment delete", many: "comment deletes", act: "Delete comment", title: "Delete a comment on {key}" },
+    delete_link: { one: "link delete", many: "link deletes", act: "Delete link" },
+    delete_issue: { one: "issue delete", many: "issue deletes", act: "Delete issue", title: "Delete {key}" },
+    request: { one: "other request", many: "other requests", act: "Send request" }
+  };
+  var of = (tool) => Object.hasOwn(W, tool) ? W[tool] ?? null : null;
+  var nounOf = (tool, n) => {
+    const w = of(tool);
+    return w ? n === 1 ? w.one : w.many : n === 1 ? "call" : "calls";
+  };
+  var countOf = (tool, n) => `${n} ${nounOf(tool, n)}`;
+  var actOf = (tool) => of(tool)?.act ?? "Allow";
+  var actAllOf = (tool, n) => `${actOf(tool).split(" ")[0]} all ${n}`;
+  var titleOf = (tool, key2, words2) => {
+    const title = of(tool)?.title;
+    return title && key2 ? title.replace("{key}", key2) : words2;
+  };
+
+  // extension-jura/src/policy/summary.ts
+  var plain = (text) => ({ text });
+  var strong = (text) => ({ text, strong: true });
+  function whereOf(policy) {
+    const projects = policy.projects === "all" ? "All projects" : policy.projects.length === 0 ? "No project" : policy.projects.length <= 2 ? policy.projects.join(", ") : `${policy.projects.length} projects`;
+    const boards = policy.boards === "all" ? "all boards" : policy.boards.length === 0 ? "" : policy.boards.length === 1 ? `board ${policy.boards[0]}` : `${policy.boards.length} boards`;
+    return boards ? `${projects} \xB7 ${boards}` : projects;
+  }
+  var kinds = (ops) => ops.length <= 2 ? ops.map((o) => nounOf(o.tool, 2)).join(" and ") : `${ops.length} kinds of change`;
+  function boundary(policy, mode, trusted) {
+    const where = whereOf(policy);
+    const reads = OPERATIONS.some((o) => o.group === "read" && !o.always && modeOf(policy, o.tool) !== "off") ? "reads" : "reads nothing";
+    if (mode === "plan") return { where, what: [plain(`${reads} \xB7 changes nothing in Plan`)], heat: "cold" };
+    const changes = OPERATIONS.filter(isChange);
+    const free = changes.filter((o) => modeOf(policy, o.tool) === "allow" || modeOf(policy, o.tool) === "ask" && o.group === "change" && trusted.includes(o.tool));
+    const asking = changes.filter((o) => modeOf(policy, o.tool) === "ask" && !free.includes(o));
+    if (free.length) return { where, what: [plain(`${reads} \xB7 ${kinds(free)} `), strong("without asking"), ...asking.length ? [plain(` \xB7 ${kinds(asking)} ask`)] : []], heat: "hot" };
+    if (asking.length) return { where, what: [plain(`${reads} \xB7 ${kinds(asking)} ask you`)], heat: "asks" };
+    return { where, what: [plain(`${reads} \xB7 changes nothing`)], heat: "cold" };
+  }
+  function listed(items) {
+    return items.flatMap((item, i) => [...i === 0 ? [] : [plain(i === items.length - 1 ? " and " : ", ")], strong(item)]);
+  }
+  var lower = (o) => o.words.charAt(0).toLowerCase() + o.words.slice(1);
+  var acts = (ops, others) => ops.length <= 3 ? [plain("It may "), ...listed(ops.map(lower))] : [plain("It may make "), strong(`${ops.length} ${others ? "other " : ""}kinds of change`)];
+  function sum(policy, names2) {
+    if (policy.projects !== "all" && policy.projects.length === 0) return [[plain("Claude sees nothing: no project is chosen.")]];
+    const projects = policy.projects === "all" ? ["every project you can read"] : policy.projects.map((k) => names2.projects.find((p) => p.key === k)?.name || k);
+    const boards = policy.boards === "all" ? ["every board"] : policy.boards.map((id) => names2.boards.find((b) => b.id === id)?.name || `board ${id}`);
+    const shown2 = projects.length + boards.length > 5 ? [`${projects.length} projects`, ...boards.length ? [`${boards.length} boards`] : []] : [...projects, ...boards];
+    const out = [[plain("Claude reads "), ...listed(shown2), plain(".")]];
+    const changes = OPERATIONS.filter(isChange);
+    const free = changes.filter((o) => modeOf(policy, o.tool) === "allow");
+    const asking = changes.filter((o) => modeOf(policy, o.tool) === "ask");
+    if (!free.length && !asking.length) return [...out, [plain("It changes nothing.")]];
+    if (free.length) out.push([...acts(free, false), plain(" without asking you.")]);
+    if (asking.length) out.push([...acts(asking, free.length > 0), plain(asking.length > 3 ? " when you approve each." : " when you approve it.")]);
+    if (free.length + asking.length < changes.length) out.push([plain("Everything else is off.")]);
+    return out;
+  }
+  function cells(policy) {
+    return OPERATIONS.map((o) => {
+      const mode = modeOf(policy, o.tool);
+      return { tool: o.tool, group: o.group, cell: mode === "off" ? "off" : mode === "ask" ? "ask" : isChange(o) ? "hot" : "read" };
+    });
+  }
+  var countsOf = (all) => ({ read: all.filter((c) => c.cell === "read").length, ask: all.filter((c) => c.cell === "ask").length, hot: all.filter((c) => c.cell === "hot").length, off: all.filter((c) => c.cell === "off").length });
 
   // extension-jura/src/ui/icons.ts
   var NS = "http://www.w3.org/2000/svg";
@@ -227,7 +319,13 @@
     hand: "M8 13V6a1.500 1.500 0 0 1 3 0v5M11 11V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.700L3.500 15a1.500 1.500 0 0 1 2.500-1.700L8 15",
     mountain: "M3 19l6-10 4 6 3-4 5 8z",
     download: "M12 4v11M7 10l5 5 5-5M5 20h14",
-    key: "M8 14a4 4 0 1 1 3.500-6H21v3h-2v3h-3v-3h-4.500A4 4 0 0 1 8 14z"
+    key: "M8 14a4 4 0 1 1 3.500-6H21v3h-2v3h-3v-3h-4.500A4 4 0 0 1 8 14z",
+    back: "M15 6l-6 6 6 6",
+    lock: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",
+    find: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+    peaks: "M2.500 19l6.500-11 4 6.500 3-4.500 5.500 9z",
+    up: "M12 19V5M5 12l7-7 7 7"
   };
   function icon(name, options = {}) {
     const size = options.size ?? 16;
@@ -279,11 +377,18 @@
     const fid = active instanceof HTMLElement && root.contains(active) ? active.dataset.fid ?? null : null;
     const isField = (el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
     const caret = isField(active) && fid ? [active.selectionStart, active.selectionEnd] : null;
+    const typed = /* @__PURE__ */ new Map();
+    for (const el of root.querySelectorAll("input[data-keep][data-fid]")) typed.set(el.dataset.fid ?? "", el.value);
     root.replaceChildren(...children.filter((c) => c !== null));
+    for (const el of root.querySelectorAll("input[data-keep][data-fid]")) {
+      const was = typed.get(el.dataset.fid ?? "");
+      if (was !== void 0) el.value = was;
+    }
     for (const el of root.querySelectorAll("[data-scroll]")) {
       const was = scrolls.get(el.dataset.scroll ?? "");
-      if (!was || was.atEnd) el.scrollTop = el.scrollHeight;
-      else el.scrollTop = was.top;
+      const follows = el.dataset.follow !== void 0;
+      if (follows && (!was || was.atEnd)) el.scrollTop = el.scrollHeight;
+      else el.scrollTop = was?.top ?? 0;
     }
     if (!fid) return;
     const next = Array.from(root.querySelectorAll("[data-fid]")).find((el) => el.dataset.fid === fid);
@@ -305,40 +410,121 @@
     else document.documentElement.dataset.theme = theme;
   }
 
+  // extension-jura/src/shared/steps.ts
+  var STEPS = ["catalogue", "policy", "scope", "approval", "guard", "jira"];
+  var WORDS = { catalogue: "Catalogue", policy: "Policy", scope: "Scope", approval: "Approval", guard: "Guard", jira: "Jira" };
+  var stepWords = (step) => WORDS[step];
+  var AT = {
+    unknown_tool: "catalogue",
+    bad_arguments: "catalogue",
+    off: "policy",
+    plan_mode: "policy",
+    out_of_scope: "scope",
+    field_not_allowed: "scope",
+    denied: "approval",
+    expired: "approval",
+    refused_by_guard: "guard",
+    jira_refused: "jira",
+    not_signed_in: "jira",
+    unreachable: "jira",
+    no_jira_tab: "jira"
+  };
+  var stepOf = (code) => code && Object.hasOwn(AT, code) ? AT[code] ?? null : null;
+
+  // extension-jura/src/ui/marks.ts
+  var node = (kind) => h("span", { class: `node ${kind}`, "aria-hidden": "true" });
+  function trace(code) {
+    const at = stepOf(code);
+    if (!at) return null;
+    const index = STEPS.indexOf(at);
+    return h("span", { class: "trace", role: "img", "aria-label": `stopped at step ${index + 1} of ${STEPS.length}, ${stepWords(at)}` }, ...STEPS.map((_, i) => h("i", { class: i < index ? "" : i === index ? "at" : "un" })));
+  }
+  function passage(code) {
+    const at = stepOf(code);
+    if (!at) return null;
+    const index = STEPS.indexOf(at);
+    return h("div", { class: "passage" }, ...STEPS.map((s, i) => h("div", { class: i < index ? "" : i === index ? "at" : "un" }, stepWords(s))));
+  }
+  var CELL_WORDS = { read: "read", ask: "asks", hot: "without asking", off: "off" };
+  function fingerprint(policy, big = false) {
+    const all = cells(policy);
+    const n = countsOf(all);
+    const out = [];
+    all.forEach((c, i) => {
+      if (i > 0 && all[i - 1]?.group !== c.group) out.push(h("i", { class: "gap" }));
+      out.push(h("i", { class: `is-${c.cell}` }));
+    });
+    return h("span", { class: `fp${big ? " big" : ""}`, role: "img", "aria-label": `${n.read} read, ${n.ask} ask, ${n.hot} without asking, ${n.off} off` }, ...out);
+  }
+  function legend(policy) {
+    const n = countsOf(cells(policy));
+    return h("div", { class: "legend" }, ...["read", "ask", "hot", "off"].map((c) => h("span", {}, h("i", { class: `is-${c}`, "aria-hidden": "true" }), `${n[c]} ${CELL_WORDS[c]}`)));
+  }
+  function linksOf(s) {
+    const jira = s.health === "ok" || s.health === "unknown" ? "ok" : "bad";
+    const bridge = s.link.state === "connected" ? "ok" : "bad";
+    const words2 = `Jira: ${jira === "ok" ? "answers" : s.health === "not_signed_in" ? "not signed in" : "does not answer"}. The gate: this browser. Claude Code: ${bridge === "ok" ? "connected" : "not connected"}.`;
+    return { jira, bridge, words: words2 };
+  }
+  function chain(l) {
+    return h("span", { class: "chain", "aria-hidden": "true" }, h("i", { class: l.jira }), h("u", { class: l.jira }), h("i", { class: "me" }), h("u", { class: l.bridge }), h("i", { class: l.bridge }));
+  }
+
+  // extension-jura/src/ui/types.ts
+  var isOpen = (ui, id, byDefault = false) => ui.toggled.includes(id) !== byDefault;
+
   // extension-jura/src/ui/access.ts
   var GROUPS = [
-    { group: "read", title: "Read" },
-    { group: "change", title: "Change" },
-    { group: "askOnly", title: "Always asks" }
+    { group: "read", title: "Read", open: false },
+    { group: "change", title: "Change", open: true },
+    { group: "askOnly", title: "Always asks", open: true }
   ];
   var MODE_WORDS = { off: "Off", ask: "Ask", allow: "Allow" };
+  var PRESET_WORDS = { read: "Claude looks and proposes. Nothing changes.", comment: "It may also comment, one approval at a time.", ask: "Every change and every delete waits for your click." };
   function listWords(policy) {
     return policy.projects === "all" ? "every project you can read" : policy.projects.join(", ");
   }
-  function chooser(o) {
+  function chooser(ui, a, o) {
+    const menuId = `add-${o.fid}`;
+    const open = ui.menu === menuId;
     const left2 = o.options.filter((x) => !o.chosen.includes(x.value));
+    const query = ui.query.trim().toLowerCase();
+    const found = left2.filter((x) => !query || `${x.code} ${x.words}`.toLowerCase().includes(query)).slice(0, 50);
+    const token = (x) => h("span", { class: "tok" }, h("code", {}, x.code), x.words, h("button", { type: "button", class: "chip-x", "aria-label": `Remove ${x.code} ${x.words}`.trim(), "data-fid": `remove-${o.fid}-${x.value}`, onclick: () => o.set(o.chosen.filter((v) => v !== x.value)) }, icon("cross", { size: 10 })));
     return h(
       "div",
       { class: "where-row" },
       h("span", { class: "where-label" }, o.label),
       h(
         "div",
-        { class: "where-chips" },
-        o.all ? h("span", { class: "chip attached" }, o.allWords ?? "All", h("button", { type: "button", class: "chip-x", "aria-label": `Stop allowing ${o.allWords ?? "all"}`, onclick: () => o.set([]) }, "\xD7")) : null,
-        ...o.all ? [] : o.chosen.map((v) => h("span", { class: "chip attached" }, o.words(v), h("button", { type: "button", class: "chip-x", "aria-label": `Remove ${o.words(v)}`, onclick: () => o.set(o.chosen.filter((x) => x !== v)) }, "\xD7"))),
-        !o.all && o.chosen.length === 0 ? h("span", { class: "muted small" }, o.none) : null,
-        ...o.all ? [] : (o.offers ?? []).map((x) => h("button", { type: "button", class: "chip offer", title: x.title, "data-fid": `offer-${o.fid === "boards" ? "board" : o.fid}-${x.value}`, onclick: () => o.set([...o.chosen, x.value]) }, "+ ", x.words)),
-        !o.all && left2.length ? h(
-          "select",
-          { class: "add", "aria-label": `Add to ${o.label}`, "data-fid": `add-${o.fid}`, onchange: (e) => {
-            const raw = e.target.value;
-            const found = left2.find((x) => String(x.value) === raw);
-            if (found) o.set([...o.chosen, found.value]);
-          } },
-          h("option", { value: "" }, "+ Add"),
-          ...left2.map((x) => h("option", { value: String(x.value) }, x.words))
-        ) : null,
-        !o.all && o.onAll ? h("button", { type: "button", class: "btn ghost small", "data-fid": `all-${o.fid}`, onclick: o.onAll }, o.allWords ?? "All") : null
+        { class: "tokens" },
+        o.all ? h("span", { class: "tok" }, o.allWords ?? "All", h("button", { type: "button", class: "chip-x", "aria-label": `Stop allowing ${o.allWords ?? "all"}`, onclick: () => o.set([]) }, icon("cross", { size: 10 }))) : null,
+        ...o.all ? [] : o.chosen.map((v) => token(o.options.find((x) => x.value === v) ?? { value: v, code: String(v), words: "" })),
+        !o.all && o.chosen.length === 0 ? h("span", { class: "none" }, o.none) : null,
+        ...o.all ? [] : (o.offers ?? []).map((x) => h("button", { type: "button", class: "chip offer", title: x.title, "data-fid": `offer-${o.fid === "boards" ? "board" : o.fid}-${x.value}`, onclick: () => o.set([...o.chosen, x.value]) }, icon("plus", { size: 10 }), x.words)),
+        !o.all && (left2.length || o.onAll) ? h(
+          "div",
+          { class: "menu-at" },
+          h("button", { type: "button", class: "chip offer", "aria-haspopup": "listbox", "aria-expanded": String(open), "data-fid": menuId, "data-menu-button": menuId, onclick: () => a.menu(open ? null : menuId) }, icon("plus", { size: 10 }), "Add"),
+          open ? h(
+            "div",
+            { class: "pop list", "data-menu": menuId, role: "dialog", "aria-label": `Add to ${o.label}` },
+            left2.length > 6 ? h("input", { class: "field", type: "text", placeholder: "Find\u2026", "aria-label": `Find in ${o.label}`, "data-fid": `${menuId}-filter`, value: ui.query, oninput: (e) => a.query(e.target.value) }) : null,
+            h(
+              "div",
+              { class: "pop-items", role: "listbox" },
+              ...found.map((x) => h("button", { type: "button", role: "option", class: "menuitem", "data-fid": `${menuId}-${x.value}`, onclick: () => {
+                a.menu(null);
+                o.set([...o.chosen, x.value]);
+              } }, h("code", {}, x.code), h("span", { class: "menuitem-label" }, x.words))),
+              found.length ? null : h("p", { class: "note" }, "Nothing by that name.")
+            ),
+            o.onAll ? h("button", { type: "button", class: "menuitem all", "data-fid": `all-${o.fid}`, onclick: () => {
+              a.menu(null);
+              o.onAll?.();
+            } }, `${o.allWords ?? "All"}\u2026`) : null
+          ) : null
+        ) : null
       )
     );
   }
@@ -349,101 +535,214 @@
       if (mode === "allow" && isChange(o)) a.confirm(`Claude will "${o.words.toLowerCase()}" in ${listWords(policy)} without asking you. Each one is made in your name.`, "Allow", () => a.setPolicy(next));
       else a.setPolicy(next);
     };
-    return h(
-      "div",
-      { class: "op-row" },
-      h("span", { class: "op-words" }, o.words, o.always ? h("span", { class: "small muted" }, " \xB7 always on") : null),
-      h(
-        "div",
-        { class: "segs", role: "radiogroup", "aria-label": o.words },
-        ...["off", "ask", "allow"].map((mode) => {
-          const possible = modesFor(o).includes(mode);
-          return h(
-            "button",
-            { type: "button", role: "radio", class: `seg ${mode}${current === mode ? " on" : ""}`, "aria-checked": String(current === mode), disabled: !possible || ui.busy, title: possible ? `${MODE_WORDS[mode]}: ${o.words}` : "This always asks: it cannot be allowed", "data-fid": `mode-${o.tool}-${mode}`, onclick: () => set(mode) },
-            MODE_WORDS[mode]
-          );
-        })
-      )
-    );
+    const cell2 = (mode) => {
+      const possible = modesFor(o).includes(mode);
+      const on = current === mode;
+      if (!possible && mode === "allow" && o.group === "askOnly") return h("span", { class: "c" }, h("button", { type: "button", role: "radio", class: "dot-btn", "aria-checked": "false", "aria-label": `${MODE_WORDS[mode]}: this always asks, it cannot be allowed`, disabled: true, "data-fid": `mode-${o.tool}-${mode}` }, icon("lock", { size: 12 })));
+      const colour = !on ? "" : mode === "off" ? " is-off" : mode === "ask" ? " is-ask" : isChange(o) ? " is-hot" : " is-read";
+      return h("span", { class: "c" }, h("button", { type: "button", role: "radio", class: "dot-btn", "aria-checked": String(on), "aria-label": MODE_WORDS[mode], title: possible ? `${MODE_WORDS[mode]}: ${o.words}` : "Always on", disabled: !possible || ui.busy, "data-fid": `mode-${o.tool}-${mode}`, onclick: () => set(mode) }, h("span", { class: `dot${colour}` })));
+    };
+    return [h("span", { class: "n", id: `op-${o.tool}` }, o.words, o.always ? h("span", { class: "note" }, " \xB7 always on") : null), h("div", { class: "cs", role: "radiogroup", "aria-labelledby": `op-${o.tool}` }, cell2("off"), cell2("ask"), cell2("allow"))];
+  }
+  function groupHead(g, policy, ui, a) {
+    const id = `group-${g.group}`;
+    const open = isOpen(ui, id, g.open);
+    const ops = OPERATIONS.filter((o) => o.group === g.group);
+    const n = (mode) => ops.filter((o) => modeOf(policy, o.tool) === mode).length;
+    const said = g.group === "read" ? n("allow") === ops.length ? "all allowed" : `${n("allow")} allowed${n("ask") ? ` \xB7 ${n("ask")} ask` : ""}` : [n("ask") ? `${n("ask")} ${n("ask") === 1 ? "asks" : "ask"}` : "", n("allow") ? `${n("allow")} without asking` : ""].filter(Boolean).join(" \xB7 ") || "all off";
+    return { open, head: h("button", { type: "button", class: "g", "aria-expanded": String(open), "data-fid": id, onclick: () => a.toggle(id) }, g.title, h("span", {}, `${ops.length} \xB7 ${said}`), icon(open ? "down" : "right", { size: 11 })) };
   }
   function accessScreen(ui, a) {
     const s = ui.state;
     if (!s) return h("div", { class: "skeleton" });
     const policy = s.policy;
     const lists = ui.lists;
-    const projectName = (key2) => lists?.projects.find((p) => p.key === key2)?.name;
-    const boardName = (id) => lists?.boards.find((b) => b.id === id)?.name;
-    const fieldName = (id) => lists?.fields.find((f) => f.id === id)?.name;
     const preset = presetOf(policy.operations);
-    const limit = (label, fid, value, min, max, set) => h("label", { class: "limit" }, label, h("input", { class: "field num", type: "number", min, max, value, "data-fid": fid, onchange: (e) => {
+    const number = (fid, value, min, max, set, label) => h("input", { class: "num", type: "number", min, max, value, "aria-label": label, "data-fid": fid, onchange: (e) => {
       const n = Number(e.target.value);
       if (Number.isInteger(n) && n >= min && n <= max) a.setPolicy(set(n));
-    } }));
+    } });
+    const sentences = sum(policy, { projects: lists?.projects ?? [], boards: lists?.boards ?? [] });
     return append(
       h("div", { class: "screen access", "data-scroll": "access" }),
-      h("h2", {}, "Where"),
+      // JA-06.8: the policy in sum.
+      h("p", { class: "sum", "data-fid-text": "sum" }, ...sentences.flatMap((parts, i) => [...i ? [" "] : [], ...parts.map((p) => p.strong ? h("b", {}, p.text) : p.text)])),
+      fingerprint(policy, true),
+      legend(policy),
+      h("h3", {}, "Where"),
       h(
         "div",
-        { class: "panel" },
-        chooser({
+        { class: "card" },
+        chooser(ui, a, {
           label: "Projects",
           fid: "projects",
           chosen: policy.projects === "all" ? [] : policy.projects,
           all: policy.projects === "all",
           allWords: "All projects",
-          options: (lists?.projects ?? []).map((p) => ({ value: p.key, words: `${p.key} \xB7 ${p.name}` })),
-          words: (k) => projectName(k) ? `${k} \xB7 ${projectName(k)}` : k,
+          options: (lists?.projects ?? []).map((p) => ({ value: p.key, code: p.key, words: p.name })),
           set: (next) => a.setPolicy({ ...policy, projects: next }),
           onAll: () => a.confirm("The agent will be able to read every project you can read.", "Allow all projects", () => a.setPolicy({ ...policy, projects: "all" })),
           none: "None: the agent sees nothing."
         }),
-        chooser({
+        chooser(ui, a, {
           label: "Boards",
           fid: "boards",
           chosen: policy.boards === "all" ? [] : policy.boards,
           all: policy.boards === "all",
           allWords: "All boards",
-          options: (lists?.boards ?? []).map((b) => ({ value: b.id, words: `${b.name}${b.project ? ` (${b.project})` : ""}` })),
-          words: (id) => boardName(id) ?? `Board ${id}`,
+          options: (lists?.boards ?? []).map((b) => ({ value: b.id, code: String(b.id), words: `${b.name}${b.project ? ` (${b.project})` : ""}` })),
           set: (next) => a.setPolicy({ ...policy, boards: next }),
           onAll: () => a.confirm("The agent will be able to use every board you can see. Issues of projects out of scope are still left out.", "Allow all boards", () => a.setPolicy({ ...policy, boards: "all" })),
           none: "None",
           offers: lists ? boardOffers(policy, ui.context, lists).map((b) => ({ value: b.id, words: b.open ? `${b.name} \xB7 open in your tab` : b.name, title: b.open ? "The board of the open tab" : "A board of a project in scope" })) : []
         }),
-        chooser({
+        chooser(ui, a, {
           label: "Custom fields",
           fid: "fields",
           chosen: policy.fields,
           all: false,
-          options: (lists?.fields ?? []).map((f) => ({ value: f.id, words: `${f.name} (${f.id})` })),
-          words: (id) => fieldName(id) ?? id,
+          options: (lists?.fields ?? []).map((f) => ({ value: f.id, code: f.id.replace("customfield_", ""), words: f.name })),
           set: (next) => a.setPolicy({ ...policy, fields: next === "all" ? [] : next }),
           none: "None"
         }),
-        lists ? null : h("p", { class: "small muted" }, "Reading your projects and boards from Jira\u2026")
+        lists ? null : h("p", { class: "note pad" }, "Reading your projects and boards from Jira\u2026")
       ),
-      h("h2", {}, "What"),
+      h("h3", {}, "What, to start from"),
       h(
         "div",
-        { class: "presets", role: "group", "aria-label": "Presets" },
-        ...PRESETS.map((p) => h("button", { type: "button", class: `btn${preset === p.id ? " on" : ""}`, "aria-pressed": String(preset === p.id), "data-fid": `preset-${p.id}`, onclick: () => a.setPolicy({ ...policy, operations: presetModes(p.id) }) }, p.words)),
-        h("span", { class: `btn static${preset === null ? " on" : ""}`, "aria-hidden": "true" }, "Custom")
+        { class: "card", role: "radiogroup", "aria-label": "Presets" },
+        ...PRESETS.map(
+          (p) => h(
+            "button",
+            { type: "button", role: "radio", class: "preset", "aria-checked": String(preset === p.id), "data-fid": `preset-${p.id}`, onclick: () => a.setPolicy({ ...policy, operations: presetModes(p.id) }) },
+            h("span", { class: `radio${preset === p.id ? " on" : ""}`, "aria-hidden": "true" }),
+            h("b", {}, p.words),
+            fingerprint({ ...policy, operations: presetModes(p.id) }),
+            h("span", { class: "note" }, PRESET_WORDS[p.id])
+          )
+        )
       ),
-      ...GROUPS.map((g) => h("div", { class: "panel ops" }, h("div", { class: "ops-head" }, h("h3", {}, g.title), h("span", { class: "small muted" }, "Off \xB7 Ask \xB7 Allow")), ...OPERATIONS.filter((o) => o.group === g.group).map((o) => opRow(o, policy, ui, a)))),
-      h("h2", {}, "Limits"),
+      h("h3", {}, "What, line by line", preset === null ? h("span", { class: "custom" }, " \xB7 Custom") : null),
       h(
         "div",
-        { class: "panel" },
-        limit("Changes in one turn before every further one asks", "writes", policy.writesPerTurn, 1, 500, (n) => ({ ...policy, writesPerTurn: n })),
-        limit("Minutes an approval waits", "minutes", policy.approvalMinutes, 1, 60, (n) => ({ ...policy, approvalMinutes: n })),
-        h("p", { class: "small muted" }, "A change here applies to the next call, also in a turn that runs.")
-      )
+        { class: "card mx" },
+        h("div", { class: "mx-head" }, h("span", {}, "Operation"), h("span", {}, "Off"), h("span", {}, "Ask"), h("span", {}, "Allow")),
+        ...GROUPS.flatMap((g) => {
+          const { head, open } = groupHead(g, policy, ui, a);
+          return [head, ...open ? OPERATIONS.filter((o) => o.group === g.group).flatMap((o) => opRow(o, policy, ui, a)) : []];
+        })
+      ),
+      h("h3", {}, "Limits"),
+      h(
+        "div",
+        { class: "card" },
+        h("p", { class: "limit" }, "After ", number("writes", policy.writesPerTurn, 1, 500, (n) => ({ ...policy, writesPerTurn: n }), "Changes in one turn before every further one asks"), " changes in one turn, every further one asks."),
+        h("p", { class: "limit" }, "An approval waits ", number("minutes", policy.approvalMinutes, 1, 60, (n) => ({ ...policy, approvalMinutes: n }), "Minutes an approval waits"), " minutes for you.")
+      ),
+      h("p", { class: "note" }, "A change here applies to the next call, also in a turn that runs.")
     );
   }
 
+  // extension-jura/src/ui/diff.ts
+  var DIFF_MAX = 1200;
+  var words = (text) => text.match(/^\s+|\S+\s*/g) ?? [];
+  function wordDiff(before, after) {
+    const a = words(before);
+    const b = words(after);
+    if (a.length > DIFF_MAX || b.length > DIFF_MAX) return null;
+    const width = b.length + 1;
+    const table = new Uint16Array((a.length + 1) * width);
+    for (let i2 = a.length - 1; i2 >= 0; i2 -= 1) for (let j2 = b.length - 1; j2 >= 0; j2 -= 1) table[i2 * width + j2] = a[i2] === b[j2] ? (table[(i2 + 1) * width + j2 + 1] ?? 0) + 1 : Math.max(table[(i2 + 1) * width + j2] ?? 0, table[i2 * width + j2 + 1] ?? 0);
+    const out = [];
+    const push = (kind, text) => {
+      const last = out[out.length - 1];
+      if (last && last.kind === kind) last.text += text;
+      else out.push({ kind, text });
+    };
+    let i = 0;
+    let j = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) {
+        push("same", b[j] ?? "");
+        i += 1;
+        j += 1;
+      } else if ((table[(i + 1) * width + j] ?? 0) >= (table[i * width + j + 1] ?? 0)) {
+        push("out", a[i] ?? "");
+        i += 1;
+      } else {
+        push("in", b[j] ?? "");
+        j += 1;
+      }
+    }
+    for (; i < a.length; i += 1) push("out", a[i] ?? "");
+    for (; j < b.length; j += 1) push("in", b[j] ?? "");
+    return out;
+  }
+  function changed(pieces) {
+    const count2 = (kind) => pieces.filter((p) => p.kind === kind).reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
+    return { out: count2("out"), in: count2("in") };
+  }
+
+  // extension-jura/src/ui/menu.ts
+  function menuView(id, items, close, options = {}) {
+    let n = 0;
+    const entries = items.map((item) => {
+      if (item === "sep") return h("div", { class: "menusep", role: "separator" });
+      const fid = `${id}:m${n}`;
+      n += 1;
+      return h(
+        "button",
+        {
+          type: "button",
+          class: `menuitem${item.danger ? " danger" : ""}${item.current ? " current" : ""}`,
+          role: "menuitem",
+          "aria-current": item.current ? "true" : null,
+          tabindex: "-1",
+          "data-fid": fid,
+          onclick: () => {
+            close();
+            item.run();
+          }
+        },
+        item.mark ?? null,
+        h("span", { class: "menuitem-label" }, item.label),
+        item.hint ? h("span", { class: "menuitem-hint" }, item.hint) : null
+      );
+    });
+    return h(
+      "div",
+      {
+        class: `menu${options.down ? " down" : ""}`,
+        role: "menu",
+        "aria-label": options.label ?? null,
+        "data-menu": id,
+        onkeydown: (event) => {
+          const e = event;
+          const menu = e.currentTarget;
+          const all = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+          const at = all.indexOf(menu.ownerDocument.activeElement);
+          const go = (index) => all[(index + all.length) % all.length]?.focus();
+          if (e.key === "ArrowDown") go(at + 1);
+          else if (e.key === "ArrowUp") go(at - 1);
+          else if (e.key === "Home") go(0);
+          else if (e.key === "End") go(all.length - 1);
+          else if (e.key === "Escape") {
+            close();
+            Array.from(menu.ownerDocument.querySelectorAll("[data-menu-button]")).find((b) => b.dataset.menuButton === id)?.focus();
+          } else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      ...entries
+    );
+  }
+  function focusMenu(root, id) {
+    Array.from(root.querySelectorAll("[data-menu]")).find((m) => m.dataset.menu === id)?.querySelector('[role="menuitem"]')?.focus();
+  }
+
   // extension-jura/src/ui/words.ts
-  var WORDS = {
+  var WORDS2 = {
     unreachable: "The bridge does not answer. Is it running in the container, and is its port forwarded? If it was started again, connect with its new code.",
     code_invalid: "The bridge refuses the code. It was started again and printed a new one: connect with that.",
     not_bridge: "Something else answers at this address, not Jura's bridge.",
@@ -464,7 +763,7 @@
     no_jira: "Set up your Jira first.",
     failed: "Something went wrong."
   };
-  var wordsFor = (code, say) => say ?? WORDS[code] ?? `Something went wrong (${code}).`;
+  var wordsFor = (code, say) => say ?? WORDS2[code] ?? `Something went wrong (${code}).`;
   var two = (n) => String(n).padStart(2, "0");
   var timeOf = (iso) => {
     const d = new Date(iso);
@@ -482,54 +781,169 @@
     const s = Math.max(0, Math.ceil(ms / 1e3));
     return `${Math.floor(s / 60)}:${two(s % 60)}`;
   };
-
-  // extension-jura/src/ui/activity.ts
-  var OUTCOME = { done: "done", refused: "refused", denied: "denied", expired: "expired", failed: "failed", withdrawn: "withdrawn" };
-  var changeTool = (tool) => {
-    const o = operation(tool);
-    return o !== null && isChange(o);
+  var spanOf = (ms) => {
+    const s = Math.max(0, Math.round(ms / 1e3));
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
   };
-  function outcomeWords(l) {
-    if (l.outcome === "done") return l.by === "you" ? "approved by you" : "done";
-    const why = l.error && l.error !== l.outcome ? `: ${l.error.replace(/_/g, " ")}` : "";
-    return `${OUTCOME[l.outcome]}${why}`;
-  }
-  function activityScreen(ui, a) {
-    const log = ui.log;
-    const filters = [
-      { id: "all", words: "All" },
-      { id: "changes", words: "Changes" },
-      { id: "refused", words: "Not done" }
-    ];
-    const head = h(
+  var dayLong = (iso) => {
+    const d = new Date(iso);
+    const full = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    const near = dayOf(iso);
+    return near === "Today" || near === "Yesterday" ? `${near} \xB7 ${full}` : full;
+  };
+  var STOPPED = {
+    unknown_tool: "Not a tool of the catalogue.",
+    bad_arguments: "The arguments did not fit the tool.",
+    off: "This operation is off under Access.",
+    plan_mode: "The conversation was in Plan: no change is made there.",
+    out_of_scope: "Outside the projects and boards you allow. Nothing was passed to Claude.",
+    field_not_allowed: "A custom field you did not allow.",
+    denied: "You denied it.",
+    expired: "Nobody answered in time.",
+    refused_by_guard: "Not one of the requests Jura makes.",
+    jira_refused: "Jira refused it.",
+    not_signed_in: "Jira asked you to sign in.",
+    unreachable: "Jira did not answer.",
+    no_jira_tab: "No tab of your Jira was open."
+  };
+  var stoppedWords = (code) => code && STOPPED[code] || "It did not go through.";
+  var modKey = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "") ? "\u2318" : "Ctrl";
+
+  // extension-jura/src/ui/card.ts
+  var REASONS = ["Not now", "Wrong issue", "Say it differently"];
+  var SHORT = 48;
+  var isLong = (before, after) => after.length > SHORT || (before ?? "").length > SHORT || /\n/.test(`${before ?? ""}${after}`);
+  var isDelete = (p) => p.tool.startsWith("delete_");
+  function textChange(p, i, label, before, after, ui, a) {
+    const id = `new-${p.id}-${i}`;
+    const pieces = before === null ? null : wordDiff(before, after);
+    const alone = isOpen(ui, id);
+    const n = pieces ? changed(pieces) : null;
+    const swap = pieces ? h("button", { type: "button", class: "link", "data-fid": `whole-${p.id}-${i}`, "aria-pressed": String(alone), onclick: () => a.toggle(id) }, alone ? "Show what changed" : "Show the new text alone") : null;
+    if (pieces && !alone)
+      return h(
+        "div",
+        { class: "ask-text" },
+        h("div", { class: "lab" }, h("span", {}, `${label} \xB7 ${n?.out ?? 0} ${n?.out === 1 ? "word" : "words"} out, ${n?.in ?? 0} in`), swap),
+        h("div", { class: "to-jira", "data-text": "diff" }, ...pieces.map((x) => x.kind === "same" ? x.text : h(x.kind === "out" ? "del" : "ins", {}, x.text)))
+      );
+    return h(
       "div",
-      { class: "activity-head" },
-      h("div", { class: "segs", role: "group", "aria-label": "Show" }, ...filters.map((f) => h("button", { type: "button", class: `seg${ui.logFilter === f.id ? " on" : ""}`, "aria-pressed": String(ui.logFilter === f.id), "data-fid": `filter-${f.id}`, onclick: () => a.logFilter(f.id) }, f.words))),
-      h("span", { class: "grow" }),
-      iconButton("download", "Export as CSV", { "data-fid": "export", disabled: !log?.length, onclick: () => a.exportLog() })
+      { class: "ask-text" },
+      h("div", { class: "lab" }, h("span", {}, before === null ? label : `${label} \xB7 the new text`), swap),
+      // Too long to compare: the two texts, one under the other.
+      before !== null && !pieces ? h("div", { class: "to-jira out", "data-text": "before" }, before) : null,
+      h("div", { class: "to-jira", "data-text": "after" }, after)
     );
-    if (!log) return append(h("div", { class: "screen" }), head, h("div", { class: "skeleton" }));
-    const lines = filtered(log, ui.logFilter, changeTool);
-    const root = append(h("div", { class: "screen activity", "data-scroll": "activity" }), head);
-    if (!lines.length) root.append(h("p", { class: "empty muted" }, log.length ? "Nothing of this kind yet." : "Nothing was asked of Jira yet. Every call Claude makes will be a line here, without its text."));
-    let day = "";
-    for (const l of lines) {
-      const d = dayOf(l.at);
-      if (d !== day) {
-        day = d;
-        root.append(h("h3", { class: "day" }, d));
-      }
-      root.append(
+  }
+  function card(p, ui, a, links) {
+    const pending = ui.state?.pending ?? [];
+    const alike = pending.filter((x) => x.session === p.session && x.tool === p.tool);
+    const index = alike.findIndex((x) => x.id === p.id) + 1;
+    const pv = p.preview;
+    const { ms, part } = partLeft(p.at, p.expires, ui.now);
+    const key2 = pv?.issue?.key ?? null;
+    const href = key2 ? links.issue(key2) : null;
+    const denying = ui.denying === p.id;
+    const menuId = `card-${p.id}`;
+    const menuOpen = ui.menu === menuId;
+    const act = actOf(p.tool);
+    const short = (pv?.lines ?? []).filter((l) => !isLong(l.before, l.after));
+    const long = (pv?.lines ?? []).map((l, i) => ({ l, i })).filter(({ l }) => isLong(l.before, l.after));
+    return h(
+      "section",
+      {
+        class: `ask${p.askOnly ? " gone" : ""}${ms < 6e4 ? " late" : ""}`,
+        role: "region",
+        tabindex: "-1",
+        "aria-label": `Claude asks: ${pv?.title ?? p.words}`,
+        "data-approval": p.id,
+        "data-at": p.at,
+        "data-expires": p.expires,
+        style: `--left: ${(part * 100).toFixed(1)}%`,
+        // JA-08.12: the keys act only with the focus in the card, and never Enter alone.
+        onkeydown: (event) => {
+          const e = event;
+          if (!(e.metaKey || e.ctrlKey) || ui.busy) return;
+          if (e.key === "Enter") a.approve(p.id);
+          else if (e.key === "Backspace" && !(e.target instanceof HTMLInputElement)) a.denying(p.id);
+          else return;
+          e.preventDefault();
+        }
+      },
+      h(
+        "div",
+        { class: "ask-head" },
+        h("span", { class: "kick" }, icon("hand", { size: 13 }), isDelete(p) ? "Claude asks to delete" : "Claude asks"),
+        h("span", { class: "ask-time", role: "timer", "data-prefix": alike.length > 1 ? `${index} of ${alike.length} \xB7 ` : "" }, alike.length > 1 ? `${index} of ${alike.length} \xB7 ` : "", `${left(ms)} left`)
+      ),
+      h("h4", {}, titleOf(p.tool, key2, pv?.title ?? p.words)),
+      pv?.issue ? h("p", { class: "about" }, href ? outLink(href, { class: "key" }, pv.issue.key) : h("span", { class: "key" }, pv.issue.key), " ", pv.issue.summary) : null,
+      short.length ? h(
+        "dl",
+        { class: "fields" },
+        ...short.flatMap((l) => [h("dt", {}, l.label), h("dd", {}, l.before !== null ? h("span", { class: "loz was" }, l.before) : null, l.before !== null ? h("span", { class: "arrow", "aria-label": "becomes" }, "\u2192") : null, h("span", { class: `loz${l.before === null ? " add" : ""}` }, l.after))])
+      ) : null,
+      ...long.map(({ l, i }) => textChange(p, i, l.label, l.before, l.after, ui, a)),
+      pv?.text ? h("div", { class: "ask-text" }, h("div", { class: "lab" }, h("span", {}, isDelete(p) ? pv.text.label : `${pv.text.label} \xB7 goes to Jira as written, in your name`)), h("div", { class: `to-jira${isDelete(p) ? " out" : ""}`, "data-text": "whole" }, pv.text.value)) : null,
+      pv?.request ? h("div", { class: "ask-text" }, h("div", { class: "lab" }, h("span", {}, "The whole request")), h("pre", { class: "to-jira mono" }, `${pv.request.method} ${pv.request.path}${pv.request.query ? `?${pv.request.query}` : ""}${pv.request.body ? `
+
+${pv.request.body}` : ""}`)) : null,
+      p.reason === "cap" ? h("p", { class: "note" }, "This turn has made as many changes as Access allows without asking, so the rest ask.") : null,
+      p.askOnly ? h("p", { class: "note" }, isDelete(p) ? "Jira cannot bring it back. Deleting always asks." : "This always asks: it cannot be allowed.") : null,
+      denying ? h(
+        "div",
+        { class: "deny" },
+        h("div", { class: "reasons", role: "group", "aria-label": "A reason to start from" }, ...REASONS.map((r, i) => h("button", { type: "button", class: "chip offer", "data-fid": `why-${p.id}-${i}`, onclick: (e) => {
+          const f = e.target.closest(".deny")?.querySelector("input");
+          if (f) {
+            f.value = r;
+            f.focus();
+          }
+        } }, r))),
         h(
           "div",
-          { class: `line ${l.outcome}` },
-          h("time", { datetime: l.at }, timeOf(l.at)),
-          h("div", { class: "line-body" }, h("p", {}, h("b", {}, operation(l.tool)?.words ?? l.tool), l.keys.length ? h("code", {}, l.keys.slice(0, 4).join(", ") + (l.keys.length > 4 ? ` +${l.keys.length - 4}` : "")) : null, l.fields.length ? h("span", { class: "muted" }, ` ${l.fields.join(", ")}`) : null), h("p", { class: "small muted" }, outcomeWords(l)))
+          { class: "acts" },
+          h("input", { class: "field", type: "text", placeholder: "Why not? Claude reads this (optional)", "aria-label": "Reason", "data-fid": `reason-${p.id}`, "data-keep": true, maxlength: 500, onkeydown: (e) => e.key === "Enter" && !e.metaKey && !e.ctrlKey ? a.deny(p.id, e.target.value) : e.key === "Escape" ? a.denying(null) : void 0 }),
+          h("button", { class: "btn danger", type: "button", "data-fid": `deny-send-${p.id}`, onclick: (e) => a.deny(p.id, e.target.closest(".deny")?.querySelector("input")?.value ?? "") }, "Deny"),
+          h("button", { class: "btn quiet", type: "button", onclick: () => a.denying(null) }, "Back")
         )
-      );
+      ) : h(
+        "div",
+        { class: "acts" },
+        // JA-08.9: the button says what will happen in Jira.
+        h("button", { class: `btn ${p.askOnly && isDelete(p) ? "del" : "go"}`, type: "button", "data-fid": `approve-${p.id}`, disabled: ui.busy, onclick: () => a.approve(p.id) }, act, h("kbd", { "aria-hidden": "true" }, `${modKey()} \u21B5`)),
+        h("button", { class: "btn", type: "button", "data-fid": `deny-${p.id}`, onclick: () => a.denying(p.id) }, "Deny\u2026"),
+        h("span", { class: "grow" }),
+        !p.askOnly && alike.length > 1 ? h("button", { class: "btn quiet", type: "button", "data-fid": `approve-all-${p.id}`, disabled: ui.busy, onclick: () => a.approve(p.id, { all: true }) }, actAllOf(p.tool, alike.length)) : null,
+        !p.askOnly ? h(
+          "div",
+          { class: "menu-at" },
+          iconButton("down", "More ways to answer", { class: "btn sq", "aria-haspopup": "menu", "aria-expanded": String(menuOpen), "data-fid": `more-${p.id}`, "data-menu-button": menuId, onclick: () => a.menu(menuOpen ? null : menuId) }),
+          menuOpen ? menuView(menuId, [{ label: `${act}, and don't ask again in this conversation`, run: () => a.approve(p.id, { trust: true }) }], () => a.menu(null)) : null
+        ) : null
+      )
+    );
+  }
+  var partLeft = (at, expires, now) => {
+    const started = new Date(at).getTime();
+    const ends = new Date(expires).getTime();
+    const ms = ends - now;
+    return { ms, part: ends > started ? Math.max(0, Math.min(1, ms / (ends - started))) : 0 };
+  };
+  function tick(root, now) {
+    for (const el of root.querySelectorAll("[data-approval][data-expires]")) {
+      const { ms, part } = partLeft(el.dataset.at ?? "", el.dataset.expires ?? "", now);
+      el.style.setProperty("--left", `${(part * 100).toFixed(1)}%`);
+      el.classList.toggle("late", ms < 6e4);
+      const time = el.querySelector(".ask-time");
+      if (time) time.textContent = `${time.dataset.prefix ?? ""}${left(ms)} left`;
     }
-    root.append(h("div", { class: "btnrow" }, h("button", { type: "button", class: "btn ghost small", "data-fid": "clear-log", onclick: () => a.confirm("Clear the log in this browser? Jira keeps its own history.", "Clear", () => a.clearLog()) }, "Clear the log")));
-    return root;
+    for (const el of root.querySelectorAll("[data-since]")) el.textContent = `${el.dataset.prefix ?? ""}${left(now - Number(el.dataset.since))}`;
+  }
+  function mayFocusCard(active) {
+    if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) return active.value === "";
+    return !(active instanceof HTMLElement && active.isContentEditable);
   }
 
   // extension-jura/src/ui/markdown.ts
@@ -585,7 +999,7 @@
     if (last < text.length) out.push(...linked(text.slice(last), links));
     return out;
   }
-  var cells = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  var cells2 = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
   var isRule = (row) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(row);
   function markdown(text, links) {
     const root = h("div", { class: "md" });
@@ -617,10 +1031,10 @@
       }
       if (/^\s*\|/.test(line) && isRule(lines[i + 1] ?? "")) {
         flush();
-        const head = cells(line);
+        const head = cells2(line);
         i += 2;
         const body = [];
-        while (i < lines.length && /^\s*\|/.test(lines[i] ?? "")) body.push(cells(lines[i++] ?? ""));
+        while (i < lines.length && /^\s*\|/.test(lines[i] ?? "")) body.push(cells2(lines[i++] ?? ""));
         root.append(h("div", { class: "md-table" }, h("table", {}, h("thead", {}, h("tr", {}, ...head.map((c) => h("th", {}, ...inline(c, links))))), h("tbody", {}, ...body.map((r) => h("tr", {}, ...r.map((c) => h("td", {}, ...inline(c, links)))))))));
         continue;
       }
@@ -648,166 +1062,104 @@ ${(lines[i] ?? "").trim()}`;
     return root;
   }
 
-  // extension-jura/src/ui/menu.ts
-  function menuView(id, items, close) {
-    let n = 0;
-    const entries = items.map((item) => {
-      if (item === "sep") return h("div", { class: "menusep", role: "separator" });
-      const fid = `${id}:m${n}`;
-      n += 1;
-      return h(
-        "button",
-        {
-          type: "button",
-          class: `menuitem${item.danger ? " danger" : ""}`,
-          role: "menuitem",
-          tabindex: "-1",
-          "data-fid": fid,
-          onclick: () => {
-            close();
-            item.run();
-          }
-        },
-        item.label
-      );
-    });
-    return h(
-      "div",
-      {
-        class: "menu",
-        role: "menu",
-        "data-menu": id,
-        onkeydown: (event) => {
-          const e = event;
-          const menu = e.currentTarget;
-          const all = Array.from(menu.querySelectorAll('[role="menuitem"]'));
-          const at = all.indexOf(menu.ownerDocument.activeElement);
-          const go = (index) => all[(index + all.length) % all.length]?.focus();
-          if (e.key === "ArrowDown") go(at + 1);
-          else if (e.key === "ArrowUp") go(at - 1);
-          else if (e.key === "Home") go(0);
-          else if (e.key === "End") go(all.length - 1);
-          else if (e.key === "Escape") {
-            close();
-            Array.from(menu.ownerDocument.querySelectorAll("[data-menu-button]")).find((b) => b.dataset.menuButton === id)?.focus();
-          } else return;
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      },
-      ...entries
-    );
-  }
-  function focusMenu(root, id) {
-    Array.from(root.querySelectorAll("[data-menu]")).find((m) => m.dataset.menu === id)?.querySelector('[role="menuitem"]')?.focus();
-  }
-
   // extension-jura/src/ui/agent.ts
-  var AGENT_MENU = "agent-menu";
   var UNTITLED = "New conversation";
-  var KEY3 = /^[A-Z][A-Z0-9_]{0,49}-[1-9][0-9]{0,9}$/;
+  var KEY3 = new RegExp(KEY);
   var sessionsOf = (s) => s?.link.state === "connected" ? s.link.sessions : [];
   var shown = (ui) => sessionsOf(ui.state).find((x) => x.id === ui.selected) ?? null;
   var modeOfShown = (ui) => ui.selected ? ui.state?.modes[ui.selected] ?? "plan" : ui.newMode;
-  function linksOf(s) {
+  function linksOf2(s) {
     const jira = s?.jira?.base ?? null;
     return { jira, issue: (key2) => jira && s && KEY3.test(key2) && projectInScope(s.policy, key2.split("-")[0] ?? "") ? `${jira}/browse/${key2}` : null };
   }
-  var toolWords = (tool) => operation(tool)?.words ?? tool;
-  function card(p, ui, a, links) {
-    const pending = ui.state?.pending ?? [];
-    const alike = pending.filter((x) => x.session === p.session && x.tool === p.tool);
-    const index = alike.findIndex((x) => x.id === p.id) + 1;
-    const pv = p.preview;
-    const ms = new Date(p.expires).getTime() - ui.now;
-    const href = pv?.issue ? links.issue(pv.issue.key) : null;
-    const denying = ui.denying === p.id;
-    return h(
-      "section",
-      { class: `approval${p.askOnly ? " ask-only" : ""}`, "aria-label": `Needs your approval: ${p.words}`, "data-approval": p.id },
-      h("header", {}, h("span", { class: "approval-kicker" }, icon("hand", { size: 14 }), "Needs your approval"), alike.length > 1 ? h("span", { class: "muted small" }, `${index} of ${alike.length}`) : null),
-      h("h4", {}, pv?.title ?? p.words),
-      pv?.issue ? h("p", { class: "approval-issue" }, href ? outLink(href, { class: "key" }, pv.issue.key) : h("b", {}, pv.issue.key), " ", pv.issue.summary) : null,
-      pv && pv.lines.length ? h(
-        "dl",
-        { class: "changes" },
-        ...pv.lines.flatMap((l) => [
-          h("dt", {}, l.label),
-          h("dd", {}, l.before !== null ? h("span", { class: "before" }, l.before) : null, l.before !== null ? h("span", { class: "arrow", "aria-label": "becomes" }, "\u2192") : null, h("span", { class: "after" }, l.after))
-        ])
-      ) : null,
-      pv?.text ? h("div", { class: "approval-text" }, h("span", { class: "small muted" }, pv.text.label), h("pre", {}, pv.text.value)) : null,
-      pv?.request ? h("div", { class: "approval-text" }, h("span", { class: "small muted" }, "The whole request"), h("pre", {}, `${pv.request.method} ${pv.request.path}${pv.request.query ? `?${pv.request.query}` : ""}${pv.request.body ? `
-
-${pv.request.body}` : ""}`)) : null,
-      p.reason === "cap" ? h("p", { class: "small muted" }, "This turn has made as many changes as Access allows without asking, so the rest ask.") : null,
-      p.askOnly ? h("p", { class: "small muted" }, "This always asks: it cannot be allowed.") : null,
-      denying ? h(
-        "div",
-        { class: "deny-row" },
-        h("input", { class: "field", type: "text", placeholder: "Why not? Claude reads this (optional)", "aria-label": "Reason", "data-fid": `deny-${p.id}`, maxlength: 500, onkeydown: (e) => e.key === "Enter" ? a.deny(p.id, e.target.value) : e.key === "Escape" ? a.denying(null) : void 0 }),
-        h("button", { class: "btn danger", type: "button", "data-fid": `deny-send-${p.id}`, onclick: (e) => a.deny(p.id, e.target.closest(".deny-row")?.querySelector("input")?.value ?? "") }, "Deny"),
-        h("button", { class: "btn ghost", type: "button", onclick: () => a.denying(null) }, "Back")
-      ) : h(
-        "div",
-        { class: "approval-actions" },
-        h("button", { class: "btn primary", type: "button", "data-fid": `approve-${p.id}`, disabled: ui.busy, onclick: () => a.approve(p.id) }, "Approve"),
-        h("button", { class: "btn", type: "button", "data-fid": `deny-${p.id}`, onclick: () => a.denying(p.id) }, "Deny"),
-        h("span", { class: "grow" }),
-        !p.askOnly && alike.length > 1 ? h("button", { class: "btn ghost", type: "button", "data-fid": `approve-all-${p.id}`, disabled: ui.busy, onclick: () => a.approve(p.id, { all: true }) }, `Approve all ${alike.length}`) : null,
-        !p.askOnly ? h("button", { class: "btn ghost small", type: "button", title: `Allow "${p.words}" in this conversation without asking, until it is closed`, "data-fid": `trust-${p.id}`, disabled: ui.busy, onclick: () => a.approve(p.id, { trust: true }) }, "Approve, don't ask again here") : null
-      ),
-      ms < 6e4 ? h("p", { class: "expires small", role: "timer" }, `Expires in ${left(ms)}`) : null
-    );
+  var op = (tool) => operation(tool);
+  var toolWords = (tool) => op(tool)?.words ?? tool;
+  var isRead = (tool) => op(tool)?.group === "read";
+  function stoppedWords2(o) {
+    if (o.code === "denied") return `you ${o.note || "denied"}`;
+    if (o.code === "expired") return "nobody answered";
+    const step = stepOf(o.code);
+    if (!step) return o.note || "stopped";
+    if (step === "jira") return o.note || "Jira said no";
+    return `stopped at ${stepWords(step)}${o.code === "plan_mode" ? " \xB7 Plan" : o.code === "off" ? " \xB7 off" : ""}`;
   }
-  function callRow(r) {
-    const state = r.outcome === null ? "waiting" : r.outcome.ok ? "ok" : "refused";
+  function about(r, links) {
+    if (!r.about) return null;
+    const href = KEY3.test(r.about) ? links.issue(r.about) : null;
+    return href ? outLink(href, { class: "key" }, r.about) : h("code", {}, r.about);
+  }
+  function callRow(r, links, waits) {
+    const change = !isRead(r.tool);
+    const o = r.outcome;
+    const state = o === null ? "waits" : o.ok ? change ? "change" : "read" : "stopped";
+    const end = o === null ? waits ? "waits for you" : "on its way" : o.ok ? o.note === "approved" ? "you approved" : o.note || (change ? "allowed" : "") : stoppedWords2(o);
     return h(
       "p",
-      { class: `call ${state}`, "data-call": r.id },
-      h("span", { class: "dot", "aria-hidden": "true" }),
-      h("b", {}, toolWords(r.tool)),
-      r.about ? h("code", {}, r.about) : null,
-      r.outcome?.note ? h("span", { class: "note" }, r.outcome.note) : r.outcome === null ? h("span", { class: "note" }, "waiting") : null
+      { class: `step ${state}`, "data-call": r.id, title: o && !o.ok && o.note ? o.note : null },
+      node(o === null ? "wait" : o.ok ? change ? "change" : "read" : "stop"),
+      h("span", { class: "what" }, h("b", {}, toolWords(r.tool)), about(r, links)),
+      h("span", { class: "end" }, end, o && !o.ok ? trace(o.code) : null)
     );
   }
-  function folded(rows) {
-    const first = rows[0];
-    return h(
-      "details",
-      { class: "calls" },
-      h("summary", {}, h("span", { class: "dot", "aria-hidden": "true" }), h("b", {}, toolWords(first.tool)), h("span", { class: "note" }, `${rows.length} calls`)),
-      ...rows.map(callRow)
+  function folded(rows, ui, a, links) {
+    const id = `fold-${rows[0]?.id ?? ""}`;
+    const open = isOpen(ui, id);
+    const policy = ui.state?.policy;
+    const where = policy && policy.projects !== "all" && policy.projects.length === 1 ? ` in ${policy.projects[0]}` : "";
+    const tools = [...new Set(rows.map((r) => r.tool))];
+    const counts = tools.length <= 2 ? tools.map((t) => countOf(t, rows.filter((r) => r.tool === t).length)).join(" \xB7 ") : `${tools.length} kinds`;
+    const head = h(
+      "button",
+      { type: "button", class: "step read fold", "aria-expanded": String(open), "data-fid": id, "data-fold": String(rows.length), onclick: () => a.toggle(id) },
+      node("read"),
+      h("span", { class: "what" }, h("b", {}, `Read ${rows.length} things${where}`)),
+      h("span", { class: "end" }, counts, icon(open ? "down" : "right", { size: 11 }))
     );
+    return open ? [head, h("div", { class: "steps in" }, ...rows.map((r) => callRow(r, links, false)))] : [head];
+  }
+  var count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  function receipt(turn, done) {
+    const words2 = turn.reads + turn.changes + turn.stopped === 0 ? "no call to Jira" : [count(turn.reads, "read", "reads"), count(turn.changes, "change", "changes"), ...turn.stopped ? [`${turn.stopped} stopped`] : []].join(" \xB7 ");
+    const took = done.at && turn.at ? new Date(done.at).getTime() - new Date(turn.at).getTime() : null;
+    return h("p", { class: "receipt" }, h("span", {}, done.outcome === "stopped" ? `Stopped \xB7 ${words2}` : words2), done.at ? h("span", {}, took !== null ? `${timeOf(done.at)} \xB7 ${spanOf(took)}` : timeOf(done.at)) : null);
   }
   function conversation(ui, a) {
-    const links = linksOf(ui.state);
+    const links = linksOf2(ui.state);
     const pending = (ui.state?.pending ?? []).filter((p) => p.session === ui.selected);
-    const root = h("div", { class: "log", role: "log", "aria-label": "The conversation with Claude", "data-scroll": "log" });
+    const root = h("div", { class: "stream", role: "log", "aria-label": "The conversation with Claude", "data-scroll": "log", "data-follow": true });
     const outcomes = /* @__PURE__ */ new Map();
-    for (const e of ui.events) if (e.kind === "outcome") outcomes.set(e.id, { ok: e.ok, note: e.note });
+    for (const e of ui.events) if (e.kind === "outcome") outcomes.set(e.id, { ok: e.ok, note: e.note, code: e.code ?? null });
     const placed = /* @__PURE__ */ new Set();
     let text = "";
     let run = [];
+    let turn = { at: null, reads: 0, changes: 0, stopped: 0 };
     const flushText = () => {
-      if (text.trim()) root.append(h("div", { class: "claude-text" }, markdown(text, links)));
+      if (text.trim()) root.append(h("div", { class: "claude" }, markdown(text, links)));
       text = "";
     };
     const flushRun = () => {
-      let ok = [];
-      const flushOk = () => {
-        if (ok.length > 2) root.append(folded(ok));
-        else ok.forEach((r) => root.append(callRow(r)));
-        ok = [];
+      const steps = h("div", { class: "steps" });
+      let reads = [];
+      const flushReads = () => {
+        if (reads.length > 1) steps.append(...folded(reads, ui, a, links));
+        else reads.forEach((r) => steps.append(callRow(r, links, false)));
+        reads = [];
       };
       for (const r of run) {
-        if (r.outcome?.ok) ok.push(r);
-        else {
-          flushOk();
-          root.append(callRow(r));
+        if (r.outcome?.ok && isRead(r.tool)) {
+          reads.push(r);
+          continue;
+        }
+        flushReads();
+        const wait = pending.find((p) => p.id === r.id);
+        steps.append(callRow(r, links, !!wait));
+        if (wait) {
+          steps.append(card(wait, ui, a, links));
+          placed.add(wait.id);
         }
       }
-      flushOk();
+      flushReads();
+      if (run.length) root.append(steps);
       run = [];
     };
     for (const e of ui.events) {
@@ -819,151 +1171,58 @@ ${pv.request.body}` : ""}`)) : null,
       }
       flushText();
       if (e.kind === "call") {
-        const row = { kind: "call", id: e.id, tool: e.tool, about: e.about, outcome: outcomes.get(e.id) ?? null };
-        const wait = pending.find((p) => p.id === e.id);
-        if (run.length && run[0]?.tool !== e.tool) flushRun();
-        run.push(row);
-        if (wait) {
-          flushRun();
-          root.append(card(wait, ui, a, links));
-          placed.add(wait.id);
-        }
+        const outcome = outcomes.get(e.id) ?? null;
+        const o = op(e.tool);
+        if (outcome?.ok && o && isChange(o)) turn.changes += 1;
+        else if (outcome?.ok) turn.reads += 1;
+        else if (outcome) turn.stopped += 1;
+        run.push({ id: e.id, tool: e.tool, about: e.about, outcome });
         continue;
       }
       flushRun();
-      if (e.kind === "prompt") root.append(h("div", { class: "you", "aria-label": "You" }, h("p", {}, e.text)));
-      else if (e.kind === "tool") root.append(h("p", { class: "call foreign" }, h("span", { class: "dot", "aria-hidden": "true" }), h("b", {}, e.name), e.about ? h("code", {}, e.about) : null, h("span", { class: "note" }, "not a Jura tool")));
-      else if (e.kind === "denied") root.append(h("p", { class: "call refused" }, h("span", { class: "dot", "aria-hidden": "true" }), h("b", {}, e.name), h("span", { class: "note" }, "refused by Claude Code")));
-      else if (e.kind === "done" && e.outcome === "failed") root.append(h("p", { class: "failed", role: "alert" }, `Claude Code failed: ${e.error ?? "no reason given"}`));
-      else if (e.kind === "done" && e.outcome === "stopped") root.append(h("p", { class: "small muted" }, "Stopped."));
+      if (e.kind === "prompt") {
+        turn = { at: e.at ?? null, reads: 0, changes: 0, stopped: 0 };
+        root.append(h("p", { class: "you", "aria-label": "You" }, e.text));
+      } else if (e.kind === "tool") root.append(h("p", { class: "step stopped" }, node("stop"), h("span", { class: "what" }, h("b", {}, e.name), e.about ? h("code", {}, e.about) : null), h("span", { class: "end" }, "not a Jura tool")));
+      else if (e.kind === "denied") root.append(h("p", { class: "step stopped" }, node("stop"), h("span", { class: "what" }, h("b", {}, e.name)), h("span", { class: "end" }, "refused by Claude Code")));
+      else if (e.kind === "done") {
+        if (e.outcome === "failed") root.append(h("p", { class: "turn-failed", role: "alert" }, `Claude Code failed: ${e.error ?? "no reason given"}`));
+        root.append(receipt(turn, e));
+      }
     }
     flushRun();
     flushText();
     for (const p of pending) if (!placed.has(p.id)) root.append(card(p, ui, a, links));
     const s = shown(ui);
-    if (ui.events.length === 0) root.append(empty(ui));
-    if (s?.running) root.append(h("p", { class: "working", role: "status" }, h("span", { class: "star", "aria-hidden": "true" }, "\u273B"), pending.length ? " Waiting for you\u2026" : " Claude is working\u2026"));
+    if (ui.events.length === 0) root.append(empty(ui, a));
+    if (s?.running) root.append(working(ui, pending));
     return root;
   }
-  function empty(ui) {
-    const plan = modeOfShown(ui) === "plan";
-    return h(
-      "div",
-      { class: "empty" },
-      icon("mountain", { size: 28 }),
-      h("p", {}, "Ask Claude about your Jira, or ask it to do something there."),
-      h("p", { class: "small muted" }, plan ? "This conversation is in Plan: Claude reads and proposes, and changes nothing. Switch to Act below when you want changes." : "This conversation is in Act: changes follow what you set under Access.")
-    );
+  function working(ui, pending) {
+    if (pending.length) {
+      const since = Math.min(...pending.map((p) => new Date(p.at).getTime()));
+      return h("p", { class: "working", role: "status" }, h("span", { class: "spark", "aria-hidden": "true" }), "Waiting for you", h("span", { class: "t", "data-since": String(since), "data-prefix": `${pending.length > 1 ? `${pending.length} cards \xB7 ` : ""}Claude holds \xB7 ` }, pending.length > 1 ? `${pending.length} cards \xB7 ` : "", `Claude holds \xB7 ${left(ui.now - since)}`));
+    }
+    const ended = new Set(ui.events.filter((e) => e.kind === "outcome").map((e) => e.id));
+    const open = [...ui.events].reverse().find((e) => e.kind === "call" && !ended.has(e.id));
+    const last = ui.events[ui.events.length - 1];
+    const words2 = open ? `${toolWords(open.tool)}\u2026` : last?.kind === "text" ? "Claude is writing\u2026" : "Claude is working\u2026";
+    return h("p", { class: "working shimmer", role: "status" }, h("span", { class: "spark", "aria-hidden": "true" }), words2);
   }
-  function switcher(ui, a) {
-    const sessions = sessionsOf(ui.state);
-    const pending = ui.state?.pending ?? [];
-    const s = shown(ui);
-    const name = s?.title || UNTITLED;
-    const label = (x) => `${x.title || UNTITLED}${pending.some((p) => p.session === x.id) ? " \xB7 waiting for you" : x.running ? " \xB7 working" : ""}`;
-    return h(
-      "label",
-      { class: `chip switch${s?.running ? " working" : ""}`, title: `${name}. Switch to another conversation.` },
-      s?.running ? icon("wheel", { size: 12 }) : icon("agent", { size: 12 }),
-      h("span", { class: "switch-name" }, name),
-      icon("down", { size: 12 }),
-      h(
-        "select",
-        { "aria-label": "Conversation", "data-fid": "switch", onchange: (e) => a.select(e.target.value) },
-        ...sessions.map((x) => h("option", { value: x.id, selected: x.id === ui.selected }, label(x))),
-        s ? null : h("option", { value: "", selected: true }, UNTITLED)
-      )
-    );
-  }
-  function modeSwitch(ui, a) {
-    const mode = modeOfShown(ui);
-    const option = (m, word, title) => h("button", { type: "button", class: `seg${mode === m ? " on" : ""}`, "aria-pressed": String(mode === m), title, "data-fid": `mode-${m}`, onclick: () => a.setMode(m) }, word);
-    return h("div", { class: "segs", role: "group", "aria-label": "Plan or Act" }, option("plan", "Plan", "Plan: Claude reads and proposes; every change is refused"), option("act", "Act", "Act: changes follow what you set under Access"));
-  }
-  function chipsRow(ui, a) {
-    const items = [];
-    const attached = (kind, words) => h("span", { class: "chip attached" }, icon(kind, { size: 12 }), words, h("button", { type: "button", class: "chip-x", "aria-label": `Remove ${words}`, onclick: () => a.detach(kind) }, icon("cross", { size: 10 })));
-    const offerChip = (kind, words) => h("button", { type: "button", class: "chip offer", "data-fid": `attach-${kind}`, title: `Tell Claude about the ${kind} of the open tab`, onclick: () => a.attach(kind) }, icon("plus", { size: 10 }), words);
-    if (ui.chips.issue) items.push(attached("issue", ui.chips.issue));
-    else if (ui.context.issue) items.push(offerChip("issue", `This issue ${ui.context.issue}`));
-    if (ui.chips.board) items.push(attached("board", `Board ${ui.chips.board}`));
-    else if (ui.context.board) items.push(offerChip("board", `This board ${ui.context.board}`));
-    return items.length ? h("div", { class: "chips" }, ...items) : null;
-  }
-  function slashList(ui, a) {
-    const draft = ui.drafts[ui.selected ?? ""] ?? "";
-    if (!draft.startsWith("/") || draft.includes("\n")) return null;
-    const query = draft.slice(1).toLowerCase();
-    const prompts = (ui.state?.prompts ?? []).filter((p) => p.name.toLowerCase().includes(query));
-    return h(
-      "div",
-      { class: "slash", role: "listbox", "aria-label": "Kept prompts" },
-      prompts.length ? null : h("p", { class: "small muted" }, 'No kept prompt matches. Keep one with \u2026 then "Keep this prompt".'),
-      ...prompts.map((p, i) => h("button", { type: "button", role: "option", class: "slash-item", "data-fid": `slash-${i}`, onclick: () => a.usePrompt(p) }, h("b", {}, p.name), h("span", { class: "small muted" }, p.text.slice(0, 90))))
-    );
-  }
-  function menuItems(ui, a) {
-    const s = shown(ui);
-    return [
-      { label: UNTITLED, run: () => a.newConversation() },
-      { label: "Keep this prompt", run: () => a.sheet({ kind: "keep" }) },
-      ...s ? [{ label: "Close conversation", run: () => a.closeConversation(s.id) }] : [],
-      "sep",
-      { label: "Disconnect", run: () => a.disconnect(), danger: true }
-    ];
-  }
-  function composer(ui, a) {
+  function empty(ui, a) {
     const s = ui.state;
+    const plan = modeOfShown(ui) === "plan";
     const policy = s?.policy;
-    const running = shown(ui)?.running === true;
-    const waiting = (s?.pending ?? []).some((p) => p.session === ui.selected);
-    const menuOpen = ui.menu === AGENT_MENU;
-    const off = !policy || !hasScope(policy);
-    const field = h("textarea", {
-      class: "input",
-      name: "prompt",
-      rows: 2,
-      placeholder: off ? "Choose a project under Access first." : "Ask about Jira\u2026  ( / for kept prompts )",
-      disabled: off,
-      "aria-label": "Prompt for Claude",
-      "data-fid": "prompt",
-      value: ui.drafts[ui.selected ?? ""] ?? "",
-      oninput: (e) => a.draft(e.target.value),
-      onkeydown: (e) => {
-        const key2 = e;
-        if (key2.key !== "Enter" || key2.shiftKey || key2.isComposing) return;
-        key2.preventDefault();
-        a.send();
-      }
-    });
+    const one = policy && policy.projects !== "all" && policy.projects.length === 1 ? policy.projects[0] : null;
+    const where = !policy ? "your Jira" : one ? ui.lists?.projects.find((p) => p.key === one)?.name ?? one : policy.projects === "all" ? "your Jira" : `your ${policy.projects.length} projects`;
+    const open = s && ui.context.issue && linksOf2(s).issue(ui.context.issue) ? ui.context.issue : null;
     return h(
       "div",
-      { class: "composer" },
-      slashList(ui, a),
-      field,
-      chipsRow(ui, a),
-      h(
-        "div",
-        { class: "bar" },
-        h(
-          "div",
-          { class: "bar-start" },
-          switcher(ui, a),
-          policy ? h("button", { type: "button", class: `scope${changesAllowed(policy) ? " hot" : ""}`, "data-fid": "scope", title: "What the agent may see and do. Click to change it under Access.", onclick: () => a.tab("access") }, icon("shield", { size: 12 }), changesAllowed(policy) ? `${scopeWords(policy).split(" \xB7 ")[0]} \xB7 changes allowed` : scopeWords(policy)) : null
-        ),
-        h(
-          "div",
-          { class: "bar-end" },
-          modeSwitch(ui, a),
-          h(
-            "div",
-            { class: "menu-at" },
-            iconButton("more", "Conversation actions", { class: "icon", "aria-haspopup": "menu", "aria-expanded": String(menuOpen), "data-fid": "agent-more", "data-menu-button": AGENT_MENU, onclick: () => a.menu(menuOpen ? null : AGENT_MENU) }),
-            menuOpen ? menuView(AGENT_MENU, menuItems(ui, a), () => a.menu(null)) : null
-          ),
-          running ? iconButton("stop", waiting ? "Stop. The calls that wait are withdrawn." : "Stop", { class: "send stop", "data-fid": "stop", onclick: () => a.stop() }) : iconButton("send", "Send. Enter sends, Shift with Enter is a new line.", { class: "send", disabled: ui.busy || off, "data-fid": "send", onclick: () => a.send() })
-        )
-      )
+      { class: "hello" },
+      h("h3", {}, `What should Claude look at in ${where}?`),
+      h("p", {}, plan ? "This conversation is in Plan. Claude reads and proposes; nothing changes in Jira." : "This conversation is in Act. Changes follow what you set under Access."),
+      open && !ui.chips.issue ? h("div", { class: "open-tab" }, h("span", { class: "key" }, open), h("span", { class: "note" }, "is open in your tab"), h("button", { type: "button", class: "btn", "data-fid": "ask-open", onclick: () => a.attach("issue") }, "Ask about it")) : null,
+      s?.prompts.length ? h("div", { class: "starters", role: "group", "aria-label": "Kept prompts" }, ...s.prompts.slice(0, 6).map((p, i) => h("button", { type: "button", class: "starter", "data-fid": `starter-${i}`, onclick: () => a.usePrompt(p) }, h("code", { "aria-hidden": "true" }, "/"), h("span", {}, p.name), icon("right", { size: 12 })))) : null
     );
   }
   function suggested(ui, a) {
@@ -972,14 +1231,14 @@ ${pv.request.body}` : ""}`)) : null,
     const found = suggestion(s.policy, ui.context, ui.lists, s.settings.quiet);
     if (!found) return null;
     const add = (both) => a.setPolicy(accepted(s.policy, found, both));
-    const notNow = h("button", { class: "btn ghost", type: "button", "data-fid": "suggest-not-now", title: "Do not suggest this again. You can still add it under Access.", onclick: () => a.settings({ ...s.settings, quiet: [...s.settings.quiet, found.id] }) }, "Not now");
+    const notNow = h("button", { class: "btn quiet", type: "button", "data-fid": "suggest-not-now", title: "Do not suggest this again. You can still add it under Access.", onclick: () => a.settings({ ...s.settings, quiet: [...s.settings.quiet, found.id] }) }, "Not now");
     if (found.kind === "project")
       return h(
         "section",
         { class: "suggest", "aria-label": `Suggestion: add project ${found.key}`, "data-suggest": found.id },
         icon("issue", { size: 16 }),
         h("div", { class: "suggest-words" }, h("p", {}, h("b", {}, found.issue), " is open in your tab. Its project ", h("b", {}, found.name), ` (${found.key}) is not in scope, so Claude cannot read it.`)),
-        h("div", { class: "suggest-actions" }, h("button", { class: "btn primary", type: "button", "data-fid": "suggest-add", disabled: ui.busy, onclick: () => add(false) }, `Add ${found.key}`), notNow)
+        h("div", { class: "acts" }, h("button", { class: "btn go", type: "button", "data-fid": "suggest-add", disabled: ui.busy, onclick: () => add(false) }, `Add ${found.key}`), notNow)
       );
     return h(
       "section",
@@ -989,14 +1248,97 @@ ${pv.request.body}` : ""}`)) : null,
         "div",
         { class: "suggest-words" },
         h("p", {}, "The board ", h("b", {}, found.name), " is open in your tab. Claude cannot use it yet."),
-        found.project ? h("p", { class: "small muted" }, `Its project ${found.project.name} (${found.project.key}) is not in scope either: without it, Claude sees the board but none of its issues.`) : null
+        found.project ? h("p", { class: "small" }, `Its project ${found.project.name} (${found.project.key}) is not in scope either: without it, Claude sees the board but none of its issues.`) : null
       ),
       h(
         "div",
-        { class: "suggest-actions" },
-        found.project ? h("button", { class: "btn primary", type: "button", "data-fid": "suggest-add-both", disabled: ui.busy, onclick: () => add(true) }, `Add board and ${found.project.key}`) : null,
-        h("button", { class: found.project ? "btn" : "btn primary", type: "button", "data-fid": "suggest-add", disabled: ui.busy, onclick: () => add(false) }, found.project ? "Board only" : "Add board"),
+        { class: "acts" },
+        found.project ? h("button", { class: "btn go", type: "button", "data-fid": "suggest-add-both", disabled: ui.busy, onclick: () => add(true) }, `Add board and ${found.project.key}`) : null,
+        h("button", { class: found.project ? "btn" : "btn go", type: "button", "data-fid": "suggest-add", disabled: ui.busy, onclick: () => add(false) }, found.project ? "Board only" : "Add board"),
         notNow
+      )
+    );
+  }
+  function modeSwitch(ui, a) {
+    const mode = modeOfShown(ui);
+    const option = (m, word, title) => h("button", { type: "button", class: mode === m ? "on" : "", "aria-pressed": String(mode === m), title, "data-fid": `mode-${m}`, onclick: () => a.setMode(m) }, word);
+    return h("div", { class: "mode", role: "group", "aria-label": "Plan or Act" }, option("plan", "Plan", "Plan: Claude reads and proposes; every change is refused. Shift with Tab switches."), option("act", "Act", "Act: changes follow what you set under Access. Shift with Tab switches."));
+  }
+  function chips(ui, a) {
+    const items = [];
+    const attached = (kind, words2) => h("span", { class: "chip" }, icon(kind, { size: 12 }), words2, h("button", { type: "button", class: "chip-x", "aria-label": `Remove ${words2}`, onclick: () => a.detach(kind) }, icon("cross", { size: 10 })));
+    const offer = (kind, words2, value) => h("button", { type: "button", class: "chip offer", "data-fid": `attach-${kind}`, title: `Tell Claude about the ${kind} of the open tab`, onclick: () => a.attach(kind) }, icon("plus", { size: 10 }), words2, " ", h("code", {}, value));
+    if (ui.chips.issue) items.push(attached("issue", ui.chips.issue));
+    else if (ui.context.issue) items.push(offer("issue", "This issue", ui.context.issue));
+    if (ui.chips.board) items.push(attached("board", `Board ${ui.chips.board}`));
+    else if (ui.context.board) items.push(offer("board", "This board", String(ui.context.board)));
+    return items;
+  }
+  function slashList(ui, a) {
+    const draft = ui.drafts[ui.selected ?? ""] ?? "";
+    if (!draft.startsWith("/") || draft.includes("\n")) return null;
+    const query = draft.slice(1).toLowerCase();
+    const prompts = (ui.state?.prompts ?? []).filter((p) => p.name.toLowerCase().includes(query));
+    return h(
+      "div",
+      { class: "slash", role: "listbox", "aria-label": "Kept prompts" },
+      prompts.length ? null : h("p", { class: "note" }, 'No kept prompt matches. Keep one with \u2026 then "Keep this prompt".'),
+      ...prompts.map((p, i) => h("button", { type: "button", role: "option", class: "slash-item", "data-fid": `slash-${i}`, onclick: () => a.usePrompt(p) }, h("b", {}, p.name), h("span", { class: "note" }, p.text.slice(0, 90))))
+    );
+  }
+  function boundaryLine(ui, a) {
+    const s = ui.state;
+    if (!s) return null;
+    const b = boundary(s.policy, modeOfShown(ui), ui.selected ? s.trusted[ui.selected] ?? [] : []);
+    return h(
+      "button",
+      { type: "button", class: `bound ${b.heat}`, "data-fid": "scope", "data-heat": b.heat, title: "What Claude may see and do now. Click to change it under Access.", onclick: () => a.go("access") },
+      h("span", { class: "heat", "aria-hidden": "true" }),
+      h("span", { class: "where" }, b.where),
+      h("span", { class: "what" }, ...b.what.map((p) => p.strong ? h("b", {}, p.text) : p.text)),
+      icon("right", { size: 12 })
+    );
+  }
+  function composer(ui, a) {
+    const s = ui.state;
+    const policy = s?.policy;
+    const running = shown(ui)?.running === true;
+    const waiting = (s?.pending ?? []).filter((p) => p.session === ui.selected).length;
+    const off = !policy || !hasScope(policy);
+    const field = h("textarea", {
+      class: "input",
+      name: "prompt",
+      rows: 2,
+      placeholder: off ? "Choose a project under Access first." : waiting ? waiting > 1 ? "Answer the cards, or stop the turn." : "Answer the card, or stop the turn." : running ? "Claude is working. Write the next prompt meanwhile." : "Ask about Jira, or type / for a kept prompt",
+      disabled: off,
+      "aria-label": "Prompt for Claude",
+      "data-fid": "prompt",
+      value: ui.drafts[ui.selected ?? ""] ?? "",
+      oninput: (e) => a.draft(e.target.value),
+      onkeydown: (e) => {
+        const key2 = e;
+        if (key2.key === "Tab" && key2.shiftKey) {
+          key2.preventDefault();
+          a.setMode(modeOfShown(ui) === "plan" ? "act" : "plan");
+          return;
+        }
+        if (key2.key !== "Enter" || key2.shiftKey || key2.isComposing || key2.metaKey || key2.ctrlKey) return;
+        key2.preventDefault();
+        a.send();
+      }
+    });
+    return h(
+      "div",
+      { class: "composer" },
+      slashList(ui, a),
+      boundaryLine(ui, a),
+      field,
+      h(
+        "div",
+        { class: "bar" },
+        h("div", { class: "bar-start" }, ...chips(ui, a)),
+        modeSwitch(ui, a),
+        running ? iconButton("stop", waiting ? "Stop. The calls that wait are withdrawn." : "Stop", { class: "send stop", "data-fid": "stop", onclick: () => a.stop() }) : iconButton("up", "Send. Enter sends, Shift with Enter is a new line.", { class: "send", disabled: ui.busy || off, "data-fid": "send", onclick: () => a.send() })
       )
     );
   }
@@ -1011,13 +1353,228 @@ ${pv.request.body}` : ""}`)) : null,
     return append(h("div", { class: "agent" }), elsewhere(ui, a), conversation(ui, a), suggested(ui, a), error, composer(ui, a));
   }
 
+  // extension-jura/src/ui/activity.ts
+  var changeTool = (tool) => {
+    const o = operation(tool);
+    return o !== null && isChange(o);
+  };
+  var BY = { policy: "Access allowed it.", you: "You decided.", gate: "The gate decided." };
+  function outcomeWords(l) {
+    if (l.outcome === "done") return l.by === "you" ? "you approved" : "allowed";
+    if (l.outcome === "denied") return "you denied";
+    if (l.outcome === "expired") return "nobody answered";
+    if (l.outcome === "withdrawn") return "withdrawn";
+    const step = stepOf(l.error);
+    if (step) return `stopped at ${stepWords(step)}${l.error === "plan_mode" ? " \xB7 Plan" : ""}`;
+    return l.outcome === "failed" ? "failed" : "stopped";
+  }
+  var codeOf = (l) => l.outcome === "denied" || l.outcome === "expired" ? l.outcome : l.error;
+  function activityScreen(ui, a) {
+    const log = ui.log;
+    const filters = [
+      { id: "all", words: "All" },
+      { id: "changes", words: "Changes" },
+      { id: "refused", words: "Stopped" }
+    ];
+    const head = h(
+      "div",
+      { class: "filters" },
+      h("div", { class: "pills", role: "group", "aria-label": "Show" }, ...filters.map((f) => h("button", { type: "button", class: `pill${ui.logFilter === f.id ? " on" : ""}`, "aria-pressed": String(ui.logFilter === f.id), "data-fid": `filter-${f.id}`, onclick: () => a.logFilter(f.id) }, f.words))),
+      h("label", { class: "find" }, icon("find", { size: 12 }), h("input", { type: "text", placeholder: "ATK-\u2026", "aria-label": "Find an issue key", "data-fid": "log-key", value: ui.logKey, oninput: (e) => a.logKey(e.target.value) }))
+    );
+    if (!log) return append(h("div", { class: "screen activity" }), head, h("div", { class: "skeleton" }));
+    const key2 = ui.logKey.trim().toUpperCase();
+    const lines = filtered(log, ui.logFilter, changeTool).filter((l) => !key2 || l.keys.some((k) => k.includes(key2)));
+    const root = append(h("div", { class: "screen activity", "data-scroll": "activity" }), head);
+    if (!lines.length) root.append(h("p", { class: "empty" }, log.length ? "Nothing of this kind." : "Nothing was asked of Jira yet. Every call Claude makes will be a line here, without its text."));
+    const titles = new Map(sessionsOf(ui.state).map((s) => [s.id, s.title]));
+    const shown2 = [];
+    for (const line of lines) {
+      const last = shown2[shown2.length - 1];
+      const read = !changeTool(line.tool) && line.outcome === "done";
+      if (last && read && last.line.outcome === "done" && last.line.tool === line.tool && last.line.session === line.session && new Date(last.line.at).toDateString() === new Date(line.at).toDateString()) last.n += 1;
+      else shown2.push({ line, n: 1, id: `line-${line.at}-${line.tool}-${line.keys[0] ?? ""}` });
+    }
+    let day = "";
+    let session = null;
+    for (const { line: l, n, id } of shown2) {
+      const d = new Date(l.at).toDateString();
+      if (d !== day) {
+        day = d;
+        session = null;
+        const ofDay = lines.filter((x) => new Date(x.at).toDateString() === d);
+        const changes = ofDay.filter((x) => changeTool(x.tool) && x.outcome === "done").length;
+        root.append(h("h3", { class: "day" }, h("span", {}, dayLong(l.at)), h("span", {}, `${ofDay.length} ${ofDay.length === 1 ? "call" : "calls"} \xB7 ${changes} ${changes === 1 ? "change" : "changes"}`)));
+      }
+      if (l.session !== session) {
+        session = l.session;
+        root.append(h("p", { class: "turn" }, titles.get(l.session) || (titles.has(l.session) ? "A conversation" : "A conversation since closed")));
+      }
+      const ok = l.outcome === "done";
+      const change = changeTool(l.tool);
+      const open = isOpen(ui, id);
+      const words2 = outcomeWords(l);
+      root.append(
+        h(
+          "button",
+          { type: "button", class: "led", "aria-expanded": String(open), "data-fid": id, "data-line": l.outcome, onclick: () => a.toggle(id) },
+          h("time", { datetime: l.at }, timeOf(l.at)),
+          node(ok ? change ? "change" : "read" : "stop"),
+          h("span", { class: "what" }, h("b", {}, operation(l.tool)?.words ?? l.tool), n > 1 ? h("em", {}, `\xD7 ${n}`) : null, ...n > 1 ? [] : l.keys.slice(0, 3).map((k) => h("code", {}, k)), n === 1 && l.keys.length > 3 ? h("em", {}, `+${l.keys.length - 3}`) : null, n === 1 && l.fields.length ? h("em", {}, l.fields.join(", ")) : null),
+          h("span", { class: `v${ok && l.by === "you" ? " me" : ok ? "" : " stop"}` }, words2)
+        )
+      );
+      if (open)
+        root.append(
+          h(
+            "div",
+            { class: "open-line" },
+            passage(codeOf(l)),
+            h("p", { class: "note" }, ok ? n > 1 ? `${n} calls went through every step. ` : "It went through every step. " : `${stoppedWords(codeOf(l))} `, BY[l.by], l.keys.length && n === 1 ? ` Issues: ${l.keys.join(", ")}.` : "", l.fields.length && n === 1 ? ` Fields: ${l.fields.join(", ")}.` : "")
+          )
+        );
+    }
+    return root;
+  }
+
+  // extension-jura/src/ui/palette.ts
+  function commands(ui, a) {
+    const s = ui.state;
+    if (!s) return [];
+    const mode = modeOfShown(ui);
+    const pending = s.pending;
+    return [
+      { label: "New conversation", hint: "Conversation", run: () => a.newConversation() },
+      ...sessionsOf(s).filter((x) => x.id !== ui.selected).map((x) => ({ label: x.title || UNTITLED, hint: pending.some((p) => p.session === x.id) ? "waits for you" : x.running ? "working" : "Conversation", run: () => a.select(x.id) })),
+      { label: mode === "plan" ? "Switch to Act" : "Switch to Plan", hint: "Mode", run: () => a.setMode(mode === "plan" ? "act" : "plan") },
+      { label: "The conversation", hint: "Go to", run: () => a.go("agent") },
+      { label: "Access", hint: "Go to", run: () => a.go("access") },
+      { label: "Activity", hint: "Go to", run: () => a.go("activity") },
+      { label: "Settings", hint: "Go to", run: () => a.go("settings") },
+      { label: "Keep this prompt", hint: "Prompt", run: () => a.sheet({ kind: "keep" }) },
+      ...s.prompts.map((p) => ({ label: p.name, hint: "Kept prompt", run: () => {
+        a.go("agent");
+        a.usePrompt(p);
+      } })),
+      ...ui.selected ? [{ label: "Stop the turn", hint: "Conversation", run: () => a.stop() }] : [],
+      { label: "Disconnect", hint: "Claude Code", run: () => a.disconnect() }
+    ];
+  }
+  var matching = (all, query) => {
+    const q = query.trim().toLowerCase();
+    return q ? all.filter((c) => `${c.label} ${c.hint}`.toLowerCase().includes(q)) : all;
+  };
+  function paletteView(ui, a) {
+    const found = matching(commands(ui, a), ui.palette ?? "");
+    const run = (c) => {
+      if (!c) return;
+      a.palette(null);
+      c.run();
+    };
+    const move = (e, list) => {
+      const items = Array.from(list.querySelectorAll('[role="option"]'));
+      const at = items.indexOf(list.ownerDocument.activeElement);
+      if (e.key === "ArrowDown") items[Math.min(items.length - 1, at + 1)]?.focus();
+      else if (e.key === "ArrowUp") (at <= 0 ? list.querySelector("input") : items[at - 1])?.focus();
+      else return;
+      e.preventDefault();
+    };
+    return h(
+      "div",
+      { class: "scrim top", onclick: (e) => e.target === e.currentTarget ? a.palette(null) : void 0 },
+      h(
+        "div",
+        { class: "palette", role: "dialog", "aria-modal": "true", "aria-label": "Every action", onkeydown: (e) => move(e, e.currentTarget) },
+        h("input", { class: "field", type: "text", placeholder: "What do you want to do?", "aria-label": "Find an action", "data-fid": "palette-input", value: ui.palette ?? "", oninput: (e) => a.palette(e.target.value), onkeydown: (e) => e.key === "Enter" ? run(found[0]) : void 0 }),
+        h("div", { class: "pop-items", role: "listbox", "aria-label": "Actions" }, ...found.map((c, i) => h("button", { type: "button", role: "option", class: "menuitem", "data-fid": `palette-${i}`, onclick: () => run(c) }, h("span", { class: "menuitem-label" }, c.label), h("span", { class: "menuitem-hint" }, c.hint))), found.length ? null : h("p", { class: "note" }, "Nothing by that name."))
+      )
+    );
+  }
+
   // extension-jura/src/ui/setup.ts
   var BRIDGE_COMMAND = "node dist-bridge/bridge.mjs";
   var needsSetup = (ui) => !ui.state?.jira || !hasScope(ui.state.policy) || ui.state.link.state === "none";
-  function step(n, title, done, open, ...body) {
-    return h("section", { class: `step${done ? " done" : ""}${open ? " open" : ""}` }, h("h3", {}, h("span", { class: "n", "aria-hidden": "true" }, done ? icon("check", { size: 12 }) : String(n)), title), ...open || done ? body : []);
+  function station(n, title, at, said, ...body) {
+    return h(
+      "section",
+      { class: `station ${at}`, "aria-current": at === "now" ? "step" : null },
+      h("span", { class: "pin", "aria-hidden": "true" }, at === "done" ? icon("check", { size: 12 }) : h("span", {}, String(n))),
+      h("div", {}, h("h4", {}, title), said ? h("p", { class: "said" }, said) : null, at === "now" && body.some(Boolean) ? h("div", { class: "body" }, ...body) : at === "done" ? h("div", { class: "after" }, ...body) : null)
+    );
   }
-  var fieldOf = (e) => e.target.closest(".btnrow")?.querySelector("input") ?? null;
+  var PROJECTS_SHOWN = 100;
+  function projectFinder(ui, a) {
+    const s = ui.state;
+    const projects = ui.lists?.projects ?? [];
+    const tab = ui.lists ? tabProject({ ...ui.context, project: ui.project }, { projects, boards: ui.lists.boards }) : null;
+    const matches = findProjects(projects, ui.query);
+    const ordered = tab && matches.includes(tab) ? [tab, ...matches.filter((p) => p !== tab)] : matches;
+    const shown2 = ordered.slice(0, PROJECTS_SHOWN);
+    const pick = (p) => {
+      if (!p || !s) return;
+      a.query("");
+      a.setPolicy({ ...s.policy, projects: [p.key] });
+    };
+    const options = (from) => Array.from(from.closest(".find")?.querySelectorAll('[role="option"]') ?? []);
+    const count2 = `${matches.length === projects.length ? "" : `${matches.length} of `}${projects.length} ${projects.length === 1 ? "project" : "projects"}${ordered.length > shown2.length ? `. The first ${PROJECTS_SHOWN} are listed: type to find the others.` : ""}`;
+    return h(
+      "div",
+      { class: "find" },
+      h("input", {
+        class: "field",
+        type: "text",
+        role: "combobox",
+        "aria-expanded": "true",
+        "aria-controls": "project-list",
+        "aria-autocomplete": "list",
+        "aria-label": "Find a project",
+        placeholder: "Find a project by key or name",
+        autocomplete: "off",
+        spellcheck: "false",
+        "data-fid": "project-find",
+        value: ui.query,
+        oninput: (e) => a.query(e.target.value),
+        onkeydown: (event) => {
+          const e = event;
+          if (e.key === "Enter") pick(shown2[0]);
+          else if (e.key === "ArrowDown") options(e.target)[0]?.focus();
+          else return;
+          e.preventDefault();
+        }
+      }),
+      h(
+        "div",
+        {
+          class: "pick",
+          id: "project-list",
+          role: "listbox",
+          "aria-label": "Projects",
+          "data-scroll": "projects",
+          onkeydown: (event) => {
+            const e = event;
+            const all = options(e.target);
+            const at = all.indexOf(e.target);
+            if (e.key === "ArrowDown") all[Math.min(all.length - 1, at + 1)]?.focus();
+            else if (e.key === "ArrowUp") (at <= 0 ? e.target.closest(".find")?.querySelector("input") : all[at - 1])?.focus();
+            else return;
+            e.preventDefault();
+          }
+        },
+        ...shown2.map(
+          (p) => h(
+            "button",
+            { type: "button", role: "option", "aria-selected": "false", tabindex: "-1", "data-fid": `pick-${p.key}`, "aria-label": `${p.key} \xB7 ${p.name}`, "aria-description": p === tab ? "Open in your tab" : null, onclick: () => pick(p) },
+            h("code", {}, p.key),
+            h("span", {}, p.name, p === tab ? h("i", { class: "note" }, " \xB7 open in your tab") : null),
+            icon("right", { size: 12 })
+          )
+        ),
+        !ui.lists ? h("p", { class: "note" }, "Reading your projects\u2026") : shown2.length ? null : h("p", { class: "note" }, projects.length ? "No project by that key or name." : "Jira lists no project for you.")
+      ),
+      projects.length ? h("p", { class: "note", "aria-live": "polite" }, count2) : null
+    );
+  }
+  var fieldOf = (e) => e.target.closest(".row")?.querySelector("input") ?? null;
   function connectRow(ui, a) {
     const go = (e) => {
       const code = fieldOf(e)?.value.trim();
@@ -1025,9 +1582,22 @@ ${pv.request.body}` : ""}`)) : null,
     };
     return h(
       "div",
-      { class: "btnrow" },
-      h("input", { class: "field", type: "password", placeholder: "http://127.0.0.1:47816#\u2026", autocomplete: "off", "aria-label": "Connection code", "data-fid": "code", onkeydown: (e) => e.key === "Enter" ? go(e) : void 0 }),
-      h("button", { class: "btn primary", type: "button", disabled: ui.busy, "data-fid": "connect", onclick: go }, "Connect")
+      { class: "row" },
+      h("input", {
+        class: "field",
+        type: "password",
+        placeholder: "http://127.0.0.1:47816#\u2026",
+        autocomplete: "off",
+        "aria-label": "Connection code",
+        "data-fid": "code",
+        "data-keep": true,
+        onkeydown: (e) => e.key === "Enter" ? go(e) : void 0,
+        onpaste: (e) => {
+          const pasted = e.clipboardData?.getData("text").trim() ?? "";
+          if (parseCode(pasted)) a.connect(pasted);
+        }
+      }),
+      h("button", { class: "btn go", type: "button", disabled: ui.busy, "data-fid": "connect", onclick: go }, "Connect")
     );
   }
   function setupScreen(ui, a) {
@@ -1039,42 +1609,44 @@ ${pv.request.body}` : ""}`)) : null,
       const base = fieldOf(e)?.value.trim();
       if (base) a.checkJira(base);
     };
-    const projects = ui.lists?.projects ?? [];
+    const found = jira ? null : ui.found;
+    const offers = s && ui.lists && scoped ? boardOffers(s.policy, ui.context, ui.lists) : [];
+    const readOnly = s ? { ...s.policy, operations: presetModes("read") } : null;
     return append(
-      h("div", { class: "screen setup", "data-scroll": "setup" }),
-      h("div", { class: "hello" }, icon("mountain", { size: 22 }), h("div", {}, h("h2", {}, "Jura"), h("p", { class: "small muted" }, "Claude Code in your dev container, working in your Jira, inside the bounds you set."))),
-      step(
-        1,
-        "Your Jira",
-        !!jira,
-        !jira,
-        jira ? h("p", { class: "small" }, `Signed in as ${jira.user.displayName} at ${jira.base}`) : h("div", {}, h("div", { class: "btnrow" }, h("input", { class: "field", type: "url", placeholder: "https://example.com/jira", "aria-label": "Jira address", "data-fid": "jira", onkeydown: (e) => e.key === "Enter" ? check(e) : void 0 }), h("button", { class: "btn primary", type: "button", disabled: ui.busy, "data-fid": "jira-check", onclick: check }, "Allow and check")), h("p", { class: "small muted" }, "Chrome asks to allow this one address. Jura uses your own sign-in there; it stores no password."))
-      ),
-      step(
-        2,
-        "What the agent may see",
-        !!jira && scoped,
-        !!jira && !scoped,
-        scoped && s ? h("p", { class: "small" }, s.policy.projects === "all" ? "All projects" : s.policy.projects.join(", "), " \xB7 change it under Access") : h(
-          "div",
-          {},
-          h("p", { class: "small muted" }, "Choose one project to start. Boards and more under Access. The agent starts Read only."),
-          h("div", { class: "pick" }, ...projects.length ? projects.slice(0, 30).map((p) => h("button", { type: "button", class: "chip offer", "data-fid": `pick-${p.key}`, onclick: () => s && a.setPolicy({ ...s.policy, projects: [p.key] }) }, `${p.key} \xB7 ${p.name}`)) : [h("p", { class: "small muted" }, "Reading your projects\u2026")])
-        )
-      ),
-      step(
-        3,
-        "Claude Code in your dev container",
-        linked2,
-        !!jira && scoped && !linked2,
-        linked2 && s?.link.state === "connected" ? h("p", { class: "small" }, `Connected to ${s.link.name || "the bridge"} at ${s.link.address}`) : h(
-          "div",
-          {},
-          h("p", { class: "small" }, "In the container's terminal, run the bridge and paste the code it prints:"),
-          h("pre", { class: "cmd" }, BRIDGE_COMMAND),
-          connectRow(ui, a),
-          h("p", { class: "small muted" }, "Chrome asks once to allow 127.0.0.1: that is this computer. VS Code forwards the bridge's port from the container."),
-          s?.link.state === "lost" ? h("p", { class: "error" }, wordsFor(s.link.reason)) : null
+      h("div", { class: "setup", "data-scroll": "setup" }),
+      icon("peaks", { size: 26 }),
+      h("h3", {}, "Claude works in your Jira. You hold the gate."),
+      h("p", { class: "lede" }, "Three links make the chain. Nothing else connects the container to Jira."),
+      h(
+        "div",
+        { class: "stations" },
+        station(
+          1,
+          "Your Jira",
+          jira ? "done" : "now",
+          jira ? `Signed in as ${jira.user.displayName} at ${jira.base}` : `${found ? `The open tab looks like a Jira: ${found.base.replace(/^https?:\/\//, "")}.` : "Open Jura on a tab of your Jira, or type its address."} Jura uses your own sign-in there; it stores no password.`,
+          found ? h("button", { class: "btn go", type: "button", disabled: ui.busy, "data-fid": "jira-found", onclick: () => a.checkJira(found.base, { project: found.project, board: found.board }) }, found.project ? `Allow and use ${found.project}` : found.board !== null ? "Allow and use the open board's project" : "Allow and use this Jira") : null,
+          found ? h("p", { class: "note" }, "Or another address:") : null,
+          jira ? null : h("div", { class: "row" }, h("input", { class: "field", type: "url", placeholder: "https://example.com/jira", "aria-label": "Jira address", "data-fid": "jira", "data-keep": true, onkeydown: (e) => e.key === "Enter" ? check(e) : void 0 }), h("button", { class: `btn${found ? "" : " go"}`, type: "button", disabled: ui.busy, "data-fid": "jira-check", onclick: check }, "Allow and check")),
+          jira ? null : h("p", { class: "note" }, "Chrome asks to allow this one address.")
+        ),
+        station(
+          2,
+          "The gate, in this browser",
+          !jira ? "later" : scoped ? "done" : "now",
+          scoped && s ? `Claude may see ${s.policy.projects === "all" ? "all projects" : s.policy.projects.join(", ")}. Change it under Access.` : "Which project may Claude see? You can add more later.",
+          scoped ? offers.length ? h("div", { class: "tokens" }, h("span", { class: "note" }, "Its boards:"), ...offers.map((b) => h("button", { type: "button", class: "chip offer", "data-fid": `offer-board-${b.id}`, onclick: () => s && s.policy.boards !== "all" && a.setPolicy({ ...s.policy, boards: [...s.policy.boards, b.id] }) }, icon("plus", { size: 10 }), b.name))) : null : projectFinder(ui, a),
+          scoped || !readOnly ? null : h("div", { class: "starts" }, "Claude starts Read only: ten reads, no change.", fingerprint(readOnly))
+        ),
+        station(
+          3,
+          "Claude Code, in your dev container",
+          linked2 ? "done" : jira && scoped ? "now" : "later",
+          linked2 && s?.link.state === "connected" ? `Connected to ${s.link.name || "the bridge"} at ${s.link.address}` : "Start the bridge there and paste its code here.",
+          linked2 ? null : h("div", { class: "cmd" }, h("code", {}, BRIDGE_COMMAND), iconButton("copy", "Copy the command", { "data-fid": "copy-command", onclick: () => a.copy(BRIDGE_COMMAND) })),
+          linked2 ? null : connectRow(ui, a),
+          linked2 ? null : h("p", { class: "note" }, "Chrome asks once to allow 127.0.0.1: that is this computer. VS Code forwards the bridge's port from the container."),
+          !linked2 && s?.link.state === "lost" ? h("p", { class: "error" }, wordsFor(s.link.reason)) : null
         )
       ),
       ui.error ? h("p", { class: "error", role: "alert" }, wordsFor(ui.error.code, ui.error.say)) : null
@@ -1082,73 +1654,158 @@ ${pv.request.body}` : ""}`)) : null,
   }
 
   // extension-jura/src/ui/settings.ts
+  var JIRA_WORDS = { not_signed_in: "Jira asks you to sign in. Sign in to Jira in a tab.", unreachable: "Jira does not answer.", no_jira_tab: "No tab of your Jira is open: requests go through one." };
   function settingsScreen(ui, a) {
     const s = ui.state;
     if (!s) return h("div", { class: "skeleton" });
     const link = s.link;
+    const quiet = s.settings.quiet.length;
     return append(
       h("div", { class: "screen settings", "data-scroll": "settings" }),
-      h("h2", {}, "Jira"),
+      h("div", { class: "chain-row" }, chain(linksOf(s)), h("span", { class: "note" }, linksOf(s).words)),
+      h("h3", {}, "Jira"),
       h(
         "div",
-        { class: "panel" },
-        s.jira ? h("p", {}, h("b", {}, s.jira.base), h("br"), h("span", { class: "small muted" }, `Signed in as ${s.jira.user.displayName} (${s.jira.user.name})`)) : h("p", { class: "muted" }, "No Jira yet."),
+        { class: "card pad" },
+        s.jira ? h("p", {}, h("b", {}, s.jira.base), h("br"), h("span", { class: "note" }, `Signed in as ${s.jira.user.displayName} (${s.jira.user.name})`)) : h("p", { class: "note" }, "No Jira yet."),
+        JIRA_WORDS[s.health] ? h("p", { class: "error" }, JIRA_WORDS[s.health]) : null,
         h(
           "label",
           { class: "check" },
           h("input", { type: "checkbox", checked: s.settings.viaTab, "data-fid": "via-tab", onchange: (e) => a.settings({ ...s.settings, viaTab: e.target.checked }) }),
-          h("span", {}, "Send requests through an open Jira tab", h("br"), h("span", { class: "small muted" }, "For a Jira that refuses requests from the extension. A tab of your Jira must stay open."))
+          h("span", {}, "Send requests through an open Jira tab", h("br"), h("span", { class: "note" }, "For a Jira that refuses requests from the extension. A tab of your Jira must stay open."))
         ),
-        s.settings.quiet.length ? h("p", { class: "small muted" }, `You turned down ${s.settings.quiet.length} ${s.settings.quiet.length === 1 ? "suggestion" : "suggestions"} to add a board or project. `, h("button", { class: "btn ghost small", type: "button", "data-fid": "suggest-again", onclick: () => a.settings({ ...s.settings, quiet: [] }) }, "Suggest again")) : null,
-        h("div", { class: "btnrow" }, s.jira ? h("button", { class: "btn", type: "button", "data-fid": "change-jira", onclick: () => a.confirm("Use another Jira? The projects, boards and custom fields you chose, and the log, are forgotten.", "Change address", () => a.changeJira()) }, "Change address") : null)
+        quiet ? h("p", { class: "note" }, `You turned down ${quiet} ${quiet === 1 ? "suggestion" : "suggestions"} to add a board or project. `, h("button", { class: "link", type: "button", "data-fid": "suggest-again", onclick: () => a.settings({ ...s.settings, quiet: [] }) }, "Suggest again")) : null,
+        s.jira ? h("div", { class: "acts" }, h("button", { class: "btn", type: "button", "data-fid": "change-jira", onclick: () => a.confirm("Use another Jira? The projects, boards and custom fields you chose, and the log, are forgotten.", "Change address", () => a.changeJira()) }, "Change address")) : null
       ),
-      h("h2", {}, "Claude Code"),
+      h("h3", {}, "Claude Code"),
       h(
         "div",
-        { class: "panel" },
-        link.state === "connected" ? h("p", {}, `Connected to ${link.name || "the bridge"} at ${link.address}`) : link.state === "lost" ? h("p", { class: "error" }, wordsFor(link.reason)) : h("p", { class: "muted" }, "Not connected."),
-        h("p", { class: "small muted" }, "Start the bridge in the container with ", h("code", {}, BRIDGE_COMMAND), " and paste the code it prints."),
-        link.state === "connected" ? h("div", { class: "btnrow" }, h("button", { class: "btn", type: "button", "data-fid": "disconnect", onclick: () => a.disconnect() }, "Disconnect")) : connectRow(ui, a)
+        { class: "card pad" },
+        link.state === "connected" ? h("p", {}, `Connected to ${link.name || "the bridge"} at ${link.address}`) : link.state === "lost" ? h("p", { class: "error" }, wordsFor(link.reason)) : h("p", { class: "note" }, "Not connected."),
+        h("p", { class: "note" }, "Start the bridge in the container with ", h("code", {}, BRIDGE_COMMAND), " and paste the code it prints."),
+        link.state === "connected" ? h("div", { class: "acts" }, h("button", { class: "btn", type: "button", "data-fid": "disconnect", onclick: () => a.disconnect() }, "Disconnect")) : connectRow(ui, a)
       ),
-      h("h2", {}, "Kept prompts"),
+      h("h3", {}, "Kept prompts"),
       h(
         "div",
-        { class: "panel" },
-        ...s.prompts.length ? s.prompts.map((p) => h("div", { class: "kept" }, h("div", { class: "grow" }, h("b", {}, p.name), h("p", { class: "small muted" }, p.text.slice(0, 120))), h("button", { class: "btn ghost small", type: "button", "data-fid": `remove-${p.id}`, onclick: () => a.removePrompt(p.id) }, "Remove"))) : [h("p", { class: "muted small" }, "None. Keep one from the \u2026 menu under the prompt.")]
+        { class: "card" },
+        ...s.prompts.length ? s.prompts.map((p) => h("div", { class: "kept" }, h("div", { class: "grow" }, h("b", {}, p.name), h("p", { class: "note" }, p.text.slice(0, 120))), h("button", { class: "btn quiet", type: "button", "data-fid": `remove-${p.id}`, onclick: () => a.removePrompt(p.id) }, "Remove"))) : [h("p", { class: "note pad" }, "None. Keep one from the \u2026 menu.")]
       ),
-      h("h2", {}, "Appearance"),
+      h("h3", {}, "Appearance"),
       h(
         "div",
-        { class: "panel segs", role: "radiogroup", "aria-label": "Theme" },
-        ...["system", "light", "dark"].map((t) => h("button", { type: "button", role: "radio", class: `seg${s.settings.theme === t ? " on" : ""}`, "aria-checked": String(s.settings.theme === t), "data-fid": `theme-${t}`, onclick: () => a.settings({ ...s.settings, theme: t }) }, t === "system" ? "As Chrome" : t === "light" ? "Light" : "Dark"))
+        { class: "mode", role: "radiogroup", "aria-label": "Theme" },
+        ...["system", "light", "dark"].map((t) => h("button", { type: "button", role: "radio", class: s.settings.theme === t ? "on" : "", "aria-checked": String(s.settings.theme === t), "data-fid": `theme-${t}`, onclick: () => a.settings({ ...s.settings, theme: t }) }, t === "system" ? "As Chrome" : t === "light" ? "Light" : "Dark"))
       ),
-      h("h2", {}, "Actions"),
-      h("div", { class: "panel" }, h("button", { class: "btn danger", type: "button", "data-fid": "forget", onclick: () => a.confirm("Forget everything Jura keeps in this browser: the Jira address, the access you set, the connection, the log and the kept prompts?", "Forget everything", () => a.forget()) }, "Forget everything in this browser"))
+      h("h3", {}, "Actions"),
+      h("div", { class: "acts" }, h("button", { class: "btn danger", type: "button", "data-fid": "forget", onclick: () => a.confirm("Forget everything Jura keeps in this browser: the Jira address, the access you set, the connection, the log and the kept prompts?", "Forget everything", () => a.forget()) }, "Forget everything in this browser"))
     );
   }
 
   // extension-jura/src/ui/app.ts
-  var INITIAL = { tab: "agent", state: null, selected: null, events: [], next: 0, drafts: {}, newMode: "plan", context: { issue: null, board: null }, chips: { issue: null, board: null }, busy: false, error: null, menu: null, sheet: null, denying: null, lists: null, log: null, logFilter: "all", now: Date.now() };
-  var TABS = [
-    { id: "agent", words: "Agent", icon: "agent" },
-    { id: "activity", words: "Activity", icon: "activity" },
-    { id: "access", words: "Access", icon: "shield" },
-    { id: "settings", words: "Settings", icon: "gear" }
-  ];
-  function tabs(ui, a) {
-    const waiting = ui.state?.pending.length ?? 0;
+  var INITIAL = { place: "agent", state: null, selected: null, events: [], next: 0, drafts: {}, newMode: "plan", context: { issue: null, board: null }, project: null, found: null, chips: { issue: null, board: null }, busy: false, error: null, menu: null, query: "", sheet: null, denying: null, toggled: [], palette: null, lists: null, log: null, logFilter: "all", logKey: "", now: Date.now() };
+  var PLACES = {
+    activity: { words: "Activity", hint: "last 1000 \xB7 no text kept" },
+    access: { words: "Access", hint: "applies to the next call" },
+    settings: { words: "Settings", hint: "" }
+  };
+  var SWITCHER = "switcher";
+  var MORE = "more";
+  var CHAIN = "chain";
+  function switcher(ui, a) {
+    const sessions = sessionsOf(ui.state);
+    const pending = ui.state?.pending ?? [];
+    const s = shown(ui);
+    const name = s?.title || UNTITLED;
+    const elsewhere2 = pending.filter((p) => p.session !== ui.selected).length;
+    const open = ui.menu === SWITCHER;
+    const items = [
+      ...sessions.map((x) => {
+        const waits = pending.some((p) => p.session === x.id);
+        return { label: x.title || UNTITLED, mark: node(waits ? "wait" : x.running ? "change" : "idle"), hint: waits ? "waits for you" : x.running ? "working" : "", current: x.id === ui.selected, run: () => a.select(x.id) };
+      }),
+      ...sessions.length ? ["sep"] : [],
+      { label: UNTITLED, run: () => a.newConversation() },
+      ...s ? [{ label: "Close this conversation", run: () => a.closeConversation(s.id) }] : []
+    ];
     return h(
-      "nav",
-      { class: "tabs", role: "tablist", "aria-label": "Jura" },
-      ...TABS.map(
-        (t) => h(
-          "button",
-          { type: "button", role: "tab", class: `tab${ui.tab === t.id ? " on" : ""}`, "aria-selected": String(ui.tab === t.id), "data-fid": `tab-${t.id}`, onclick: () => a.tab(t.id) },
-          icon(t.icon, { size: 14 }),
-          t.words,
-          t.id === "agent" && waiting ? h("span", { class: "badge", "aria-label": `${waiting} waiting for you` }, String(waiting)) : null
+      "div",
+      { class: "menu-at title-at" },
+      h(
+        "button",
+        { type: "button", class: "title", "aria-haspopup": "menu", "aria-expanded": String(open), title: `${name}. The conversations.`, "data-fid": "switch", "data-menu-button": SWITCHER, onclick: () => a.menu(open ? null : SWITCHER) },
+        h("span", { class: "title-name" }, name),
+        elsewhere2 ? h("span", { class: "pip", "aria-label": `${elsewhere2} ${elsewhere2 === 1 ? "approval waits" : "approvals wait"} in other conversations` }, String(elsewhere2)) : null,
+        icon("down", { size: 12 })
+      ),
+      open ? menuView(SWITCHER, items, () => a.menu(null), { down: true, label: "Conversations" }) : null
+    );
+  }
+  function chainButton(ui, a) {
+    const s = ui.state;
+    if (!s) return null;
+    const l = linksOf(s);
+    const open = ui.menu === CHAIN;
+    const waiting = s.pending.length;
+    const jiraSays = s.health === "not_signed_in" ? "Not signed in. Sign in to Jira in a tab, then send again." : s.health === "unreachable" ? "It does not answer. Is it reachable from this computer?" : s.health === "no_jira_tab" ? "No tab of your Jira is open: requests go through one." : s.jira ? `Signed in as ${s.jira.user.displayName}` : "";
+    const row = (state, name, where, says, fix) => h("div", { class: `chain-link ${state}` }, h("i", { class: `mark ${state}`, "aria-hidden": "true" }), h("div", {}, h("p", {}, h("b", {}, name), where ? h("span", { class: "note" }, ` \xB7 ${where}`) : null), h("p", { class: state === "bad" ? "error" : "note" }, says), fix ?? null));
+    return h(
+      "div",
+      { class: "menu-at" },
+      h("button", { type: "button", class: `ib chain-btn${l.jira === "bad" || l.bridge === "bad" ? " bad" : ""}`, "aria-haspopup": "dialog", "aria-expanded": String(open), "aria-label": `The chain. ${l.words}`, title: l.words, "data-fid": "chain", "data-menu-button": CHAIN, onclick: () => a.menu(open ? null : CHAIN) }, chain(l)),
+      open ? h(
+        "div",
+        { class: "pop down chain-pop", role: "dialog", "aria-label": "The chain", "data-menu": CHAIN },
+        row(l.jira, "Jira", s.jira?.base.replace(/^https?:\/\//, "") ?? "", jiraSays),
+        row("me", "The gate", "this browser", waiting ? `${waiting} ${waiting === 1 ? "approval waits" : "approvals wait"} for you.` : "Every call passes here. Nothing waits."),
+        row(
+          l.bridge,
+          "Claude Code",
+          s.link.state === "none" ? "" : s.link.address,
+          s.link.state === "connected" ? `Connected to ${s.link.name || "the bridge"}.` : s.link.state === "lost" ? wordsFor(s.link.reason) : "Not connected.",
+          s.link.state === "connected" ? null : h("button", { type: "button", class: "link", "data-fid": "chain-fix", onclick: () => a.go("settings") }, "Start the bridge and paste its code under Settings")
         )
-      )
+      ) : null
+    );
+  }
+  function header(ui, a) {
+    const open = ui.menu === MORE;
+    const items = [
+      { label: "Keep this prompt", run: () => a.sheet({ kind: "keep" }) },
+      { label: "Every action\u2026", hint: "Ctrl or \u2318 K", run: () => a.palette("") },
+      { label: "Settings", run: () => a.go("settings") },
+      "sep",
+      { label: "Disconnect", run: () => a.disconnect(), danger: true }
+    ];
+    return h(
+      "header",
+      { class: "top" },
+      icon("peaks", { size: 18 }),
+      switcher(ui, a),
+      h("span", { class: "grow" }),
+      chainButton(ui, a),
+      iconButton("activity", "Activity: what was done", { class: `ib${ui.place === "activity" ? " on" : ""}`, "data-fid": "go-activity", "aria-pressed": String(ui.place === "activity"), onclick: () => a.go(ui.place === "activity" ? "agent" : "activity") }),
+      iconButton("shield", "Access: what Claude may do", { class: `ib${ui.place === "access" ? " on" : ""}`, "data-fid": "go-access", "aria-pressed": String(ui.place === "access"), onclick: () => a.go(ui.place === "access" ? "agent" : "access") }),
+      h("div", { class: "menu-at" }, iconButton("more", "More", { class: "ib", "aria-haspopup": "menu", "aria-expanded": String(open), "data-fid": "more", "data-menu-button": MORE, onclick: () => a.menu(open ? null : MORE) }), open ? menuView(MORE, items, () => a.menu(null), { down: true }) : null)
+    );
+  }
+  function placeHeader(ui, a, place) {
+    const menuId = "place-more";
+    const open = ui.menu === menuId;
+    const p = PLACES[place];
+    return h(
+      "header",
+      { class: "sub" },
+      iconButton("back", "Back to the conversation", { class: "ib", "data-fid": "back", onclick: () => a.go("agent") }),
+      h("h2", {}, p.words),
+      h("span", { class: "hint" }, p.hint),
+      place === "activity" ? h(
+        "div",
+        { class: "menu-at" },
+        iconButton("more", "More", { class: "ib", "aria-haspopup": "menu", "aria-expanded": String(open), "data-fid": "place-more", "data-menu-button": menuId, onclick: () => a.menu(open ? null : menuId) }),
+        open ? menuView(menuId, [{ label: "Export as CSV", run: () => a.exportLog() }, "sep", { label: "Clear the log\u2026", danger: true, run: () => a.confirm("Clear the log in this browser? Jira keeps its own history.", "Clear", () => a.clearLog()) }], () => a.menu(null), { down: true }) : null
+      ) : null
     );
   }
   function sheetView(sheet, ui, a) {
@@ -1156,7 +1813,7 @@ ${pv.request.body}` : ""}`)) : null,
       return h(
         "div",
         { class: "scrim", onclick: (e) => e.target === e.currentTarget ? a.sheet(null) : void 0 },
-        h("div", { class: "sheet", role: "alertdialog", "aria-modal": "true", "aria-label": sheet.yes }, h("p", {}, sheet.text), h("div", { class: "btnrow end" }, h("button", { type: "button", class: "btn", "data-fid": "sheet-no", onclick: () => a.sheet(null) }, "Cancel"), h("button", { type: "button", class: "btn primary", "data-fid": "sheet-yes", onclick: () => {
+        h("div", { class: "sheet", role: "alertdialog", "aria-modal": "true", "aria-label": sheet.yes }, h("p", {}, sheet.text), h("div", { class: "acts end" }, h("button", { type: "button", class: "btn", "data-fid": "sheet-no", onclick: () => a.sheet(null) }, "Cancel"), h("button", { type: "button", class: "btn go", "data-fid": "sheet-yes", onclick: () => {
           a.sheet(null);
           sheet.run();
         } }, sheet.yes)))
@@ -1174,21 +1831,25 @@ ${pv.request.body}` : ""}`)) : null,
         "div",
         { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "Keep this prompt" },
         h("h3", {}, "Keep this prompt"),
-        draft.trim() ? h("pre", { class: "small" }, draft.slice(0, 400)) : h("p", { class: "small muted" }, "Type a prompt first. {issue} and {board} are filled from the chips when you use it."),
-        h("input", { class: "field", type: "text", placeholder: "A name", "aria-label": "Name", "data-fid": "keep-name", maxlength: 120, onkeydown: (e) => e.key === "Enter" ? keep(e) : void 0 }),
-        h("div", { class: "btnrow end" }, h("button", { type: "button", class: "btn", onclick: () => a.sheet(null) }, "Cancel"), h("button", { type: "button", class: "btn primary", disabled: !draft.trim(), "data-fid": "keep", onclick: keep }, "Keep"))
+        draft.trim() ? h("pre", {}, draft.slice(0, 400)) : h("p", { class: "note" }, "Type a prompt first. {issue} and {board} are filled from the chips when you use it."),
+        h("input", { class: "field", type: "text", placeholder: "A name", "aria-label": "Name", "data-fid": "keep-name", "data-keep": true, maxlength: 120, onkeydown: (e) => e.key === "Enter" ? keep(e) : void 0 }),
+        h("div", { class: "acts end" }, h("button", { type: "button", class: "btn", onclick: () => a.sheet(null) }, "Cancel"), h("button", { type: "button", class: "btn go", disabled: !draft.trim(), "data-fid": "keep", onclick: keep }, "Keep"))
       )
     );
   }
   function view(ui, a) {
-    const root = h("div", { class: "app" });
+    const root = h("div", { class: `app${ui.place === "agent" ? "" : " with-place"}` });
     if (!ui.state) return append(root, h("div", { class: "skeleton" }));
     if (needsSetup(ui)) append(root, setupScreen(ui, a));
     else {
-      const screen = ui.tab === "agent" ? agentScreen(ui, a) : ui.tab === "activity" ? activityScreen(ui, a) : ui.tab === "access" ? accessScreen(ui, a) : settingsScreen(ui, a);
-      append(root, tabs(ui, a), screen);
+      append(root, h("div", { class: "pane main" }, header(ui, a), agentScreen(ui, a)));
+      if (ui.place !== "agent") {
+        const screen = ui.place === "activity" ? activityScreen(ui, a) : ui.place === "access" ? accessScreen(ui, a) : settingsScreen(ui, a);
+        append(root, h("div", { class: "pane side", "data-place": ui.place }, placeHeader(ui, a, ui.place), screen));
+      }
     }
     if (ui.sheet) root.append(sheetView(ui.sheet, ui, a));
+    if (ui.palette !== null && !needsSetup(ui)) root.append(paletteView(ui, a));
     return root;
   }
   function applyEvents(ui, session, e) {
@@ -1199,21 +1860,30 @@ ${pv.request.body}` : ""}`)) : null,
     const last = held[held.length - 1]?.n ?? -1;
     return { ...ui, state, events: [...held, ...e.events.filter((x) => x.n > last)], next: e.next };
   }
-  function fill(prompt, chips) {
-    return prompt.text.replace(/\{issue\}/g, chips.issue ?? "{issue}").replace(/\{board\}/g, chips.board ? String(chips.board) : "{board}");
+  function fill(prompt, chips2) {
+    return prompt.text.replace(/\{issue\}/g, chips2.issue ?? "{issue}").replace(/\{board\}/g, chips2.board ? String(chips2.board) : "{board}");
   }
   function start() {
     const root = document.getElementById("root");
     if (!root) return;
     let ui = INITIAL;
     const send = async (message) => await chrome.runtime.sendMessage(message).catch(() => ({ ok: false, error: "failed" })) ?? { ok: false, error: "failed" };
+    let cards = /* @__PURE__ */ new Set();
     const render = () => {
       applyTheme(ui.state?.settings.theme);
       mount(root, view(ui, actions));
+      const now = new Set((ui.state?.pending ?? []).filter((p) => p.session === ui.selected).map((p) => p.id));
+      const fresh = [...now].find((id) => !cards.has(id));
+      cards = now;
+      if (fresh && ui.place === "agent" && mayFocusCard(document.activeElement)) Array.from(root.querySelectorAll("[data-approval]")).find((el) => el.dataset.approval === fresh)?.focus({ preventScroll: true });
     };
+    const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const set = (patch) => {
+      const moved = patch.place !== void 0 && patch.place !== ui.place;
       ui = { ...ui, ...patch };
-      render();
+      const transition = document.startViewTransition;
+      if (moved && !calm && typeof transition === "function") transition.call(document, render);
+      else render();
     };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const failed = (r) => r.ok ? null : { code: r.error, ...r.say ? { say: r.say } : {} };
@@ -1260,8 +1930,8 @@ ${pv.request.body}` : ""}`)) : null,
         }
         const r = await send({ type: "jura:pump" });
         if (r.ok) {
-          const { pending, changed } = r.data;
-          if (changed && ui.state) set({ state: { ...ui.state, pending } });
+          const { pending, changed: changed2 } = r.data;
+          if (changed2 && ui.state) set({ state: { ...ui.state, pending } });
         } else {
           await sleep(3e3);
           await refresh();
@@ -1269,15 +1939,17 @@ ${pv.request.body}` : ""}`)) : null,
       }
     })();
     setInterval(() => {
-      const soon = (ui.state?.pending ?? []).some((p) => new Date(p.expires).getTime() - Date.now() < 61e3);
-      if (soon) set({ now: Date.now() });
+      if (!(ui.state?.pending ?? []).length) return;
+      ui = { ...ui, now: Date.now() };
+      tick(root, ui.now);
     }, 1e3);
     const asked = /* @__PURE__ */ new Set();
     const context = async () => {
       const r = await send({ type: "jura:context" });
       if (r.ok) {
         const c = r.data;
-        if (c.issue !== ui.context.issue || c.board !== ui.context.board) set({ context: c });
+        const same = (x, y) => x?.base === y?.base && x?.project === y?.project && x?.board === y?.board;
+        if (c.issue !== ui.context.issue || c.board !== ui.context.board || c.project !== ui.project || !same(c.found, ui.found)) set({ context: { issue: c.issue, board: c.board }, project: c.project, found: c.found });
         if (c.board !== null && ui.lists && !ui.lists.boards.some((b) => b.id === c.board) && !asked.has(c.board)) {
           asked.add(c.board);
           void loadLists();
@@ -1295,19 +1967,34 @@ ${pv.request.body}` : ""}`)) : null,
       }
     };
     const actions = {
-      tab(tab) {
-        set({ tab, menu: null });
-        if (tab === "activity") actions.loadLog();
-        if (tab === "access" && ui.state?.jira) void loadLists();
+      go(place) {
+        set({ place, menu: null, query: "" });
+        if (place === "activity") actions.loadLog();
+        if (place === "access" && ui.state?.jira) void loadLists();
       },
       menu(id) {
-        set({ menu: id });
-        if (id) focusMenu(root, id);
-        else if (id === null) root.querySelector(`[data-menu-button="${AGENT_MENU}"]`)?.focus();
+        const was = ui.menu;
+        set({ menu: id, query: "" });
+        if (id) {
+          const list = Array.from(root.querySelectorAll("[data-menu]")).find((m) => m.dataset.menu === id);
+          const field = list?.querySelector("input");
+          if (field) field.focus();
+          else focusMenu(root, id);
+        } else if (was) Array.from(root.querySelectorAll("[data-menu-button]")).find((b) => b.dataset.menuButton === was)?.focus();
+      },
+      query: (query) => set({ query }),
+      toggle: (id) => set({ toggled: ui.toggled.includes(id) ? ui.toggled.filter((x) => x !== id) : [...ui.toggled, id] }),
+      palette(text) {
+        const opening = ui.palette === null && text !== null;
+        set({ palette: text, menu: null });
+        if (opening) root.querySelector('[data-fid="palette-input"]')?.focus();
+      },
+      copy(text) {
+        void navigator.clipboard?.writeText(text).catch(() => void 0);
       },
       sheet: (sheet) => set({ sheet }),
       confirm: (text, yes, run) => set({ sheet: { kind: "confirm", text, yes, run } }),
-      checkJira(base) {
+      checkJira(base, take) {
         void busy(async () => {
           let origin;
           try {
@@ -1317,12 +2004,13 @@ ${pv.request.body}` : ""}`)) : null,
           }
           const allowed = await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
           if (!allowed) return set({ error: { code: "not_allowed" } });
-          const r = await send({ type: "jura:jira:check", base });
+          const r = await send({ type: "jura:jira:check", base, project: take?.project ?? null, board: take?.board ?? null });
           if (!r.ok) return set({ error: failed(r) });
           const data = r.data;
-          set({ lists: { projects: data.projects, boards: [], fields: [] } });
+          set({ lists: { projects: data.projects, boards: [], fields: [] }, query: "" });
           await refresh();
           void loadLists();
+          void context();
         });
       },
       changeJira() {
@@ -1330,6 +2018,7 @@ ${pv.request.body}` : ""}`)) : null,
           await send({ type: "jura:jira:forget" });
           set({ lists: null });
           await refresh();
+          void context();
         });
       },
       loadLists: () => void loadLists(),
@@ -1360,7 +2049,7 @@ ${pv.request.body}` : ""}`)) : null,
       },
       select(id) {
         if (!id || id === ui.selected) return;
-        set({ selected: id, events: [], next: 0, menu: null, tab: "agent", denying: null });
+        set({ selected: id, events: [], next: 0, menu: null, place: "agent", denying: null });
         follow();
       },
       newConversation() {
@@ -1414,14 +2103,15 @@ ${pv.request.body}` : ""}`)) : null,
       },
       attach(kind) {
         set({ chips: { ...ui.chips, [kind]: ui.context[kind] } });
+        root.querySelector('[data-fid="prompt"]')?.focus();
       },
       detach(kind) {
         set({ chips: { ...ui.chips, [kind]: null } });
       },
       usePrompt(prompt) {
-        const chips = { issue: ui.chips.issue ?? ui.context.issue, board: ui.chips.board ?? ui.context.board };
-        const text = fill(prompt, chips);
-        set({ drafts: { ...ui.drafts, [ui.selected ?? ""]: text }, chips: { issue: prompt.text.includes("{issue}") ? chips.issue : ui.chips.issue, board: prompt.text.includes("{board}") ? chips.board : ui.chips.board } });
+        const chips2 = { issue: ui.chips.issue ?? ui.context.issue, board: ui.chips.board ?? ui.context.board };
+        const text = fill(prompt, chips2);
+        set({ drafts: { ...ui.drafts, [ui.selected ?? ""]: text }, chips: { issue: prompt.text.includes("{issue}") ? chips2.issue : ui.chips.issue, board: prompt.text.includes("{board}") ? chips2.board : ui.chips.board } });
         root.querySelector('[data-fid="prompt"]')?.focus();
       },
       keepPrompt(name) {
@@ -1457,6 +2147,7 @@ ${pv.request.body}` : ""}`)) : null,
         void send({ type: "jura:log" }).then((r) => r.ok && set({ log: r.data.lines }));
       },
       logFilter: (logFilter) => set({ logFilter }),
+      logKey: (logKey) => set({ logKey }),
       exportLog() {
         if (!ui.log) return;
         const url = URL.createObjectURL(new Blob([csv(ui.log)], { type: "text/csv" }));
@@ -1475,11 +2166,23 @@ ${pv.request.body}` : ""}`)) : null,
           await send({ type: "jura:forget" });
           ui = { ...INITIAL };
           await refresh();
+          void context();
         });
       }
     };
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && ui.sheet) set({ sheet: null });
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && ui.state && !needsSetup(ui)) {
+        e.preventDefault();
+        actions.palette(ui.palette === null ? "" : null);
+      } else if (e.key === "Escape") {
+        if (ui.palette !== null) actions.palette(null);
+        else if (ui.sheet) set({ sheet: null });
+        else if (ui.menu) actions.menu(null);
+        else if (ui.place !== "agent" && !(e.target instanceof HTMLInputElement && e.target.value)) actions.go("agent");
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (ui.menu && e.target instanceof Element && !e.target.closest("[data-menu], [data-menu-button]")) set({ menu: null, query: "" });
     });
     render();
     void refresh().then(() => void context());

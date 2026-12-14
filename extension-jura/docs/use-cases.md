@@ -19,10 +19,10 @@ Words are those of the [glossary](glossary.md).
 
 **Who:** you, the first time. **Goal:** Jura knows your Jira and what the agent may see there.
 
-1. You type your Jira's address and click **Allow and check**.
+1. You open Jura from its icon on a tab of your Jira. Setup names the Jira it sees there, and the project the page shows. You click **Allow and use …**. With no such tab, you type your Jira's address and click **Allow and check**.
 2. Chrome asks to allow that address. You allow it.
-3. Jura asks Jira who you are and shows "Signed in as …".
-4. You choose the projects, and optionally the boards, the agent may use.
+3. Jura asks Jira who you are and shows "Signed in as …". The project the tab named is in scope: the first two stations are done by that one click.
+4. When the tab named no project, you find one among all the projects Jira lists, by typing its key or name, and click it. More projects, and boards, are added under Access.
 
 | | Criterion | State |
 |---|---|---|
@@ -31,12 +31,15 @@ Words are those of the [glossary](glossary.md).
 | JA-01.3 | Jira is asked `myself`; the answer's name and display name are shown. Not signed in (401, or a sign-in page instead of JSON): "Sign in to Jira in a tab, then check again" | Needs J0 |
 | JA-01.4 | The projects offered are those Jira lists for you. The policy starts with no project: the composer is off until one is chosen | Proven |
 | JA-01.5 | Changing the address forgets the policy's projects, boards and custom fields, and the log, after asking | Proven |
+| JA-01.6 | While no Jira is set up, the address of the active tab is read when Chrome gives it (`activeTab`: the tab Jura was opened on from its icon or its shortcut). When it is a page of a Jira (an issue, a project, a board or another `.jspa` page, a search), Setup offers that Jira with its context path, and one click allows, checks and keeps it. It is a guess until Jira answers the check. An address can still be typed. Nothing of a tab is kept before the click | Proven |
+| JA-01.7 | That click takes one project: the one the tab's address named (`/browse/KEY-1`, `/projects/KEY`, `projectKey=KEY`, `selectedIssue=KEY-1`, `project = KEY` in a search), else the project of the board it showed. The service worker takes it only when Jira lists it for you and the policy has no project yet; the board itself is not added | Proven |
+| JA-01.8 | When no project was taken, Setup has a field that finds among every project Jira lists, by key or name, whatever the case, and the list under it: none is left out. The open tab's project comes first, marked. Enter takes the first one found; the arrow keys move through the list. At most 100 are drawn at once, and Setup says so | Proven |
 
 ## JA-02 Connect to the bridge
 
 **Who:** you. **Goal:** the extension and the bridge in the container know each other.
 
-1. In the container's terminal you run the bridge. It prints a connection code once.
+1. In the container's terminal you run the bridge. It prints a connection code once. Or, in VS Code, you run **Jura: Start the Bridge and Copy the Connection Code** (JA-15).
 2. You paste the code in Setup's step 3 (or in Settings) and click **Connect**.
 3. Chrome asks to allow `127.0.0.1`. The extension says "Connected to …".
 
@@ -48,6 +51,7 @@ Words are those of the [glossary](glossary.md).
 | JA-02.4 | An answer that is not the bridge's (`bridge: 'jura'`), or of another protocol version, is refused: "Something else answers", "The bridge is older or newer than this extension" | Proven |
 | JA-02.5 | Disconnect forgets the address and the code in Chrome | Proven |
 | JA-02.6 | The bridge listens on `127.0.0.1` only, prints the code once, and ends on Ctrl+C, stopping every running turn | Proven |
+| JA-02.7 | The header shows the chain: Jira, the gate in this browser, Claude Code. The state says how Jira last answered a call or a check. A link that does not answer is marked, and its sheet says what to do: sign in to Jira, or start the bridge and paste its code | Proven |
 
 ## JA-03 Ask Claude
 
@@ -66,6 +70,8 @@ Words are those of the [glossary](glossary.md).
 | JA-03.5 | Stop ends the turn; calls of that turn that wait are answered `stopped`, and their approvals are withdrawn | Proven |
 | JA-03.6 | Claude's text is shown as text. Markdown is drawn as headings, lists, tables, code and emphasis; a link is a link only when it points to your Jira; an issue key of a project in scope links to the issue | Proven |
 | JA-03.7 | The side panel can be closed while Claude works; opened again, it shows the conversation from the start | Proven |
+| JA-03.8 | A turn that has ended shows a receipt: how many reads, changes and stopped calls, when, and how long it took. It holds counts only. A prompt, a call and the end of a turn say when | Proven |
+| JA-03.9 | While Claude works, the status line names the operation on its way; while a card waits, it says "Waiting for you" and how long Claude has held the call | Proven |
 
 ## JA-04 Several conversations
 
@@ -75,6 +81,7 @@ Words are those of the [glossary](glossary.md).
 | JA-04.2 | The switcher lists them, where Claude is working first, each by the first line of its first prompt | Proven |
 | JA-04.3 | At most eight; a ninth is refused with `too_many` | Proven |
 | JA-04.4 | Close forgets one; a turn running in it is stopped first | Proven |
+| JA-04.5 | The header names the conversation shown. The switcher lists each with whether Claude works in it or it waits for you, in a shape and in words, and carries the count of approvals that wait elsewhere. There are no tabs: Access, Activity and Settings are places beside the conversation, one step in and one back | Proven |
 
 ## JA-05 Claude reads Jira inside the scope
 
@@ -91,6 +98,8 @@ Words are those of the [glossary](glossary.md).
 | JA-05.7 | Each call is a row in the conversation: the operation in words, the issue key or what it was about, and how it ended | Proven |
 | JA-05.8 | Jira's own refusal reaches Claude as `jira_refused` with Jira's status and messages; a sign-in page or 401 as `not_signed_in` | Needs J0 |
 | JA-05.9 | With every page of the extension closed for 60 seconds, the calls that wait are answered `browser_away` | Proven |
+| JA-05.10 | A stopped call's row says at which of the gate's steps it stopped, in words and as a trace of six ticks. The `outcome` event carries the refusal's code, a closed word; a line of Activity opens to the same passage | Proven |
+| JA-05.11 | Two or more reads that went through, in a row between Claude's words, fold into one row with their counts, which opens. A change, a stopped call and a call that waits are never folded | Proven |
 
 ## JA-06 Decide what is allowed
 
@@ -105,6 +114,9 @@ Words are those of the [glossary](glossary.md).
 | JA-06.5 | Setting a change to allow asks first, naming the operation and the projects | Proven |
 | JA-06.6 | A change of the policy applies to the next call, also in a turn that runs. An operation set to off is not offered in the next turn | Proven |
 | JA-06.7 | After `writesPerTurn` changes (20) in one turn, every further change asks, whatever its mode | Proven |
+| JA-06.8 | Access says the policy in sentences and as a fingerprint of one cell for each operation. Both are made by the policy module | Proven |
+| JA-06.9 | The line above the prompt says what Claude may do now: where, and what. It is hot exactly when a change can be made without asking in the shown conversation's mode, by the policy or because you stopped being asked there, and says which; in Plan it is never hot | Proven |
+| JA-06.10 | Each operation's mode is a group of radio buttons named by the operation, in a matrix whose groups fold. Allow is not offered for an ask-only operation: a lock stands there | Proven |
 
 ## JA-07 See what was done
 
@@ -113,7 +125,7 @@ Words are those of the [glossary](glossary.md).
 | JA-07.1 | Every call that reached the gate is a line of the log: the time, the operation, the issue keys, the names of the fields, who decided (the policy or you), and the outcome | Proven |
 | JA-07.2 | No line holds a comment's, a description's or a summary's text, a query or an argument's value: the line has a closed shape | Proven |
 | JA-07.3 | The last 1000 lines are kept, in the extension's storage | Proven |
-| JA-07.4 | Activity filters All, Changes, Refused; Export writes the lines as CSV | Proven |
+| JA-07.4 | Activity is a ledger by day and conversation; it filters All, Changes, Stopped and by an issue key; Export writes the lines as CSV | Proven |
 
 ## JA-08 Approve or deny a change
 
@@ -124,11 +136,15 @@ Words are those of the [glossary](glossary.md).
 | JA-08.1 | A change set to ask waits, and a card appears in its conversation where the call happened. The bar says "Waiting for you"; the Agent tab carries the count | Proven |
 | JA-08.2 | The card shows the operation, the issue, and exactly what will be sent: a comment's whole text; each field before and after; a transition as `from → to`; every field of an issue to create; the whole request of "any other request" | Proven |
 | JA-08.3 | Approve sends the request stored with the call; the page never sends a request's arguments. Deny answers Claude `denied`, with your reason if you gave one | Needs J0 |
-| JA-08.4 | "Approve all N" approves the waiting calls of the same operation in the same conversation. "Don't ask again in this conversation" allows that operation in it until it is closed. Neither is offered for ask-only operations | Proven |
+| JA-08.4 | "Approve all N" approves the waiting calls of the same operation in the same conversation. "Don't ask again in this conversation", under the card's caret, allows that operation in it until it is closed. Neither is offered for ask-only operations | Proven |
 | JA-08.5 | An approval not answered in `approvalMinutes` (10) is answered `expired` | Proven |
 | JA-08.6 | An approval is taken only from a page of the extension | Proven |
 | JA-08.7 | Before a change, the issue is read: its project decides the scope, and its current values are the "before" of the card | Proven |
 | JA-08.8 | A call that waits longer than Claude Code holds an MCP call (300 s) is answered `still_waiting` after 4 minutes; Claude's same call again, with the same arguments in the same turn, joins the one that waits: one call, one card | Proven |
+| JA-08.9 | The card's first button names the act ("Post comment", "Delete comment") and its title the act and its object ("Add a comment to ATK-1"), in words kept beside the catalogue | Proven |
+| JA-08.10 | The card shows the time left from the moment it appears, as a line across its top and in words; both turn red in the last minute. The time moves on without the view being drawn again, and what is typed in a card outlives any redraw | Proven |
+| JA-08.11 | A changed text is shown whole with the words that went out and came in marked; what is not marked as out is exactly the new text. The new text can be read alone. Texts too long to compare are shown one under the other | Proven |
+| JA-08.12 | A card takes the focus only when nothing is being typed, and never on a button. With the focus in a card, Ctrl or ⌘ with Enter does the act and Ctrl or ⌘ with Backspace opens Deny. Enter alone, and Enter in the prompt, never answer a card | Proven |
 
 ## JA-09 Plan first
 
@@ -156,6 +172,7 @@ Words are those of the [glossary](glossary.md).
 | JA-11.1 | "Keep this prompt" stores the prompt being typed under a name, in this browser | Proven |
 | JA-11.2 | `/` in an empty field lists the kept prompts; choosing one fills the field, with `{issue}` and `{board}` taken from the chips | Proven |
 | JA-11.3 | Three prompts are there at first; any can be removed | Proven |
+| JA-11.4 | An empty conversation says the bounds, lists the kept prompts, and offers the issue of the open tab when it is in scope | Proven |
 
 ## JA-12 Any other request
 
@@ -174,3 +191,28 @@ Words are those of the [glossary](glossary.md).
 |---|---|---|
 | JA-13.1 | Settings offers "Send requests through an open Jira tab". With it, each request to Jira is made by a script in a tab of your Jira, with the same guard | Needs J0 |
 | JA-13.2 | With no tab of your Jira open, a call is answered `no_jira_tab` | Proven |
+
+## JA-14 Work from the keyboard, see it in any setting
+
+**Who:** you, with the keyboard, in the dark, with more contrast, or without motion.
+
+| | Criterion | State |
+|---|---|---|
+| JA-14.1 | Ctrl or ⌘ with K lists every action with a filter: the conversations, a new one, Plan or Act, the places, the kept prompts. Each can be done from the list; Escape steps back | Proven |
+| JA-14.2 | Every text meets AA contrast (4.5 to 1) and every mark and control border 3 to 1, in both themes, computed from the stylesheet's tokens. No state is colour alone: each has a shape and words. With reduced motion nothing moves; forced colours and more contrast have their rules. It works at 320 px | Proven |
+
+## JA-15 Start the bridge from VS Code
+
+**Who:** you, in VS Code, with the workspace in a dev container. **Goal:** the bridge runs beside Claude Code and the code is on your clipboard, without a terminal.
+
+1. You run **Jura: Start the Bridge and Copy the Connection Code** from the Command Palette.
+2. The bridge, the same one as the terminal command, listens on `127.0.0.1` in the workspace. VS Code forwards the port to your computer, and the code with that address is copied.
+3. You paste it in Jura in Chrome (JA-02). The status bar says **Jura** while the bridge runs; a click on it copies the code again or stops the bridge.
+
+| | Criterion | State |
+|---|---|---|
+| JA-15.1 | Nothing listens until you run the command. Then the bridge listens, and a code at the address VS Code forwards its port to is copied; it opens the bridge | Proven |
+| JA-15.2 | Starting again, or **Copy the Connection Code**, copies the same code. A port that is taken gives way to another free one. Copy before a start copies nothing and says so | Proven |
+| JA-15.3 | **Stop the Bridge** asks first; then every turn stops, the port closes, the status bar item goes and the code is good no more. Closing the window stops the bridge without asking | Proven |
+| JA-15.4 | A port that VS Code forwards off this computer (not `127.0.0.1` or `localhost`) is not copied, since Jura in Chrome would refuse it (JA-02.1), and the bridge does not stay up | Proven |
+| JA-15.5 | Claude Code is looked for where the setting `jura.claudePath` says, on the path, where its installer puts it, then inside VS Code's Claude Code extension. It runs in `jura.workFolder`, by default `~/.jura/work` | Proven |

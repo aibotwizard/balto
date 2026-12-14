@@ -4,6 +4,7 @@
 // token for the MCP endpoint and its own offer of tools; a call of a tool is queued for the browser.
 import { aboutOf, operation } from '../shared/catalogue';
 import { PROMPT_MAX, SESSIONS_MAX, type BridgeEvent, type CallResult, type EventBody, type Events, type SessionInfo } from '../shared/protocol';
+import { CODE } from '../shared/steps';
 import type { Calls } from './calls';
 import type { Run } from './run';
 import { createMapper } from './stream';
@@ -74,7 +75,9 @@ export function createConversation(o: ConversationOptions) {
     const last = events[events.length - 1];
     if (body.kind === 'text' && last?.kind === 'text' && last.n >= read) last.text += body.text;
     else {
-      events.push({ n: next, ...body });
+      // JA-03.8: what starts and ends a turn, and each call, says when.
+      const stamped: EventBody = body.kind === 'prompt' || body.kind === 'call' || body.kind === 'done' ? { ...body, at: lastAt } : body;
+      events.push({ n: next, ...stamped });
       next += 1;
       if (events.length > keep) events = events.slice(events.length - keep);
     }
@@ -165,7 +168,7 @@ export function createConversation(o: ConversationOptions) {
         add({ kind: 'call', id: queued.id, tool, about: aboutOf(tool, args) });
         held = {
           result: queued.result.then((result) => {
-            add({ kind: 'outcome', id: queued.id, ok: result.ok, note: result.note });
+            add({ kind: 'outcome', id: queued.id, ok: result.ok, note: result.note, code: !result.ok && CODE.test(result.error) ? result.error : null });
             return result;
           }),
         };

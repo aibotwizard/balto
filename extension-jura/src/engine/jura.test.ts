@@ -114,6 +114,51 @@ describe('setup (JA-01, JA-02)', () => {
     expect(await jura.handle({ type: 'jura:prompt', session: null, text: 'hi', mode: 'plan' })).toMatchObject({ ok: false });
   });
 
+  it('JA-01.6: before Jira is set up the open tab says where a Jira is; after, which project it shows', async () => {
+    const chrome = fakeChrome({ tabUrl: `${JIRA}/browse/ATK-1` });
+    const jura = createJura({ chrome, fetch: jiraFetch(world().model), now: () => new Date(), serial: (f) => f() });
+    expect(await jura.handle({ type: 'jura:context' })).toEqual({ ok: true, data: { issue: null, board: null, project: null, found: { base: JIRA, project: 'ATK', board: null } } });
+    chrome.tabUrl = 'https://example.com/pricing';
+    expect(await jura.handle({ type: 'jura:context' })).toEqual({ ok: true, data: { issue: null, board: null, project: null, found: null } });
+    chrome.tabUrl = undefined;
+    expect(await jura.handle({ type: 'jura:context' })).toMatchObject({ ok: true, data: { found: null } });
+    await jura.handle({ type: 'jura:jira:check', base: JIRA });
+    chrome.tabUrl = `${JIRA}/projects/SEC/summary`;
+    expect(await jura.handle({ type: 'jura:context' })).toEqual({ ok: true, data: { issue: null, board: null, project: 'SEC', found: null } });
+    chrome.tabUrl = `${JIRA}/browse/ATK-1`;
+    expect(await jura.handle({ type: 'jura:context' })).toEqual({ ok: true, data: { issue: 'ATK-1', board: null, project: 'ATK', found: null } });
+  });
+
+  it('JA-01.7: the check takes the project the tab named, or its board\'s, only when Jira lists it and none is chosen', async () => {
+    const fresh = () => {
+      const w = world();
+      const jura = createJura({ chrome: fakeChrome(), fetch: jiraFetch(w.model), now: () => new Date(), serial: (f) => f() });
+      const projects = async () => (((await jura.handle({ type: 'jura:state' })) as Extract<Answer, { ok: true }>).data as State).policy.projects;
+      return { ...w, jura, projects };
+    };
+    const named = fresh();
+    expect(await named.jura.handle({ type: 'jura:jira:check', base: JIRA, project: 'ATK' })).toMatchObject({ ok: true, data: { project: 'ATK' } });
+    expect(await named.projects()).toEqual(['ATK']);
+    // One is chosen: a later check leaves it.
+    expect(await named.jura.handle({ type: 'jura:jira:check', base: JIRA, project: 'SEC' })).toMatchObject({ ok: true, data: { project: null } });
+    expect(await named.projects()).toEqual(['ATK']);
+
+    const unknown = fresh();
+    expect(await unknown.jura.handle({ type: 'jura:jira:check', base: JIRA, project: 'NOPE' })).toMatchObject({ ok: true, data: { project: null } });
+    expect(await unknown.jura.handle({ type: 'jura:jira:check', base: JIRA, project: 'all' })).toMatchObject({ ok: true, data: { project: null } });
+    expect(await unknown.projects()).toEqual([]);
+
+    const board = fresh();
+    expect(await board.jura.handle({ type: 'jura:jira:check', base: JIRA, board: board.boards.secBoard })).toMatchObject({ ok: true, data: { project: 'SEC' } });
+    expect(await board.projects()).toEqual(['SEC']);
+    const state = ((await board.jura.handle({ type: 'jura:state' })) as Extract<Answer, { ok: true }>).data as State;
+    expect(state.policy.boards).toEqual([]);
+
+    const noBoard = fresh();
+    expect(await noBoard.jura.handle({ type: 'jura:jira:check', base: JIRA, board: 404 })).toMatchObject({ ok: true, data: { project: null } });
+    expect(await noBoard.projects()).toEqual([]);
+  });
+
   it('JA-01.5: another address forgets the scope and the log', async () => {
     const s = await setup({ policy: { boards: [1], fields: ['customfield_10100'] } });
     const session = await prompt(s, 'CALL get_issue {"key":"ATK-1"}');
@@ -175,11 +220,37 @@ describe('a turn through the gate (JA-03, JA-05, JA-08, JA-09)', () => {
     expect(log.map((l) => [l.tool, l.keys, l.outcome, l.error])).toEqual([['get_issue', ['ATK-1'], 'done', null], ['get_issue', ['SEC-1'], 'refused', 'out_of_scope']]);
   });
 
+  it('JA-05.10, JA-03.8: an outcome carries the refusal\'s code; a prompt, a call and the end of a turn say when', async () => {
+    const s = await setup();
+    const session = await prompt(s, 'CALL get_issue {"key":"ATK-1"}\nCALL get_issue {"key":"SEC-1"}');
+    const { events } = await drive(s, session, ended);
+    const outcomes = events.filter((e): e is Extract<BridgeEvent, { kind: 'outcome' }> => e.kind === 'outcome');
+    expect(outcomes.map((o) => o.code)).toEqual([null, 'out_of_scope']);
+    for (const e of events) if (e.kind === 'prompt' || e.kind === 'call' || e.kind === 'done') expect(e.at, e.kind).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(events.find((e) => e.kind === 'text')).not.toHaveProperty('at');
+  });
+
+  it('JA-02.7: the state says how Jira last answered', async () => {
+    const s = await setup();
+    expect((await s.data<State>({ type: 'jura:state' })).health).toBe('ok');
+    s.model.signedInAs = null;
+    const session = await prompt(s, 'CALL get_issue {"key":"ATK-1"}');
+    await drive(s, session, ended);
+    expect((await s.data<State>({ type: 'jura:state' })).health).toBe('not_signed_in');
+    // A refusal by the gate says nothing about Jira; an answer of Jira's does.
+    s.model.signedInAs = 'teo';
+    const other = await prompt(s, 'CALL get_issue {"key":"ATK-1"}');
+    await drive(s, other, ended);
+    expect((await s.data<State>({ type: 'jura:state' })).health).toBe('ok');
+  });
+
   it('JA-08.1, JA-08.3: a change that asks waits with its card; approved, the stored request is made and Claude goes on', async () => {
     const s = await setup({ policy: { operations: presetModes('comment') } });
     const session = await prompt(s, 'CALL add_comment {"key":"ATK-1","body":"Fixed in 2.3"}');
     const { pending } = await drive(s, session, (_e, p) => p.length > 0);
     expect(pending).toEqual([expect.objectContaining({ tool: 'add_comment', words: 'Add a comment', askOnly: false, reason: 'ask' })]);
+    // JA-08.10: when the card appeared, for the time it has left.
+    expect(new Date(pending[0]!.expires).getTime() - new Date(pending[0]!.at).getTime()).toBe(10 * 60_000);
     expect(pending[0]).not.toHaveProperty('args');
     expect(pending[0]?.preview?.text?.value).toBe('Fixed in 2.3');
     expect(s.model.comments('ATK-1')).toHaveLength(1);
@@ -208,6 +279,8 @@ describe('a turn through the gate (JA-03, JA-05, JA-08, JA-09)', () => {
     const { pending } = await drive(s, session, (_e, p) => p.length === 2);
     await s.data({ type: 'jura:approve', id: pending[0]!.id, all: true, trust: true });
     await drive(s, session, ended);
+    // JA-06.9: the pages are told, so the line above the prompt can say it.
+    expect((await s.data<State>({ type: 'jura:state' })).trusted[session]).toEqual(['add_comment']);
     expect(s.model.comments('ATK-1').at(-1)?.body).toBe('one');
     expect(s.model.comments('ATK-2').at(-1)?.body).toBe('two');
     await prompt(s, 'CALL add_comment {"key":"ATK-2","body":"three"}', 'act', session);

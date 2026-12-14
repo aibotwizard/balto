@@ -66,6 +66,7 @@ src/policy/   PURE: the policy, presets, the offer
 src/jira/     the only code that knows Jira: ops, guard, shape, jql, port, setup
 src/engine/   the service worker: gate, handlers, store, log, bridge client
 src/bridge/   the bridge, for Node in the container: routes, MCP, calls, conversations, run
+src/vscode/   the bridge from a VS Code command (JA-15)
 src/ui/       the side panel
 test/, e2e/   a Jira in memory, a stand-in Claude Code, Playwright
 docs/         this package's documentation

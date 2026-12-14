@@ -23,6 +23,12 @@ const PATHS = {
   mountain: 'M3 19l6-10 4 6 3-4 5 8z',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   key: 'M8 14a4 4 0 1 1 3.500-6H21v3h-2v3h-3v-3h-4.500A4 4 0 0 1 8 14z',
+  back: 'M15 6l-6 6 6 6',
+  lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3',
+  find: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  peaks: 'M2.500 19l6.500-11 4 6.500 3-4.500 5.500 9z',
+  up: 'M12 19V5M5 12l7-7 7 7',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -58,3 +58,25 @@ export function boardOffers(policy: Policy, open: Open, known: Known): { id: num
   const rest = free.filter((b) => b.id !== open.board && b.project !== null && policy.projects !== 'all' && policy.projects.includes(b.project));
   return [...first, ...rest].slice(0, OFFERS_MAX).map((b) => ({ id: b.id, name: b.name || `Board ${b.id}`, open: b.id === open.board }));
 }
+
+/** JA-01.8: the project of the open tab: the one its page names, else its issue's, else its board's; only one Jira lists. */
+export function tabProject(open: Open & { project?: string | null }, known: Known): { key: string; name: string } | null {
+  const key = open.project ?? open.issue?.split('-')[0] ?? known.boards.find((b) => b.id === open.board)?.project ?? null;
+  return (key && known.projects.find((p) => p.key === key)) || null;
+}
+
+/**
+ * JA-01.8: the projects that match what is typed, in their key or their name, whatever the case. None
+ * is left out. Those whose key starts as typed come first, then those whose name does, then the rest;
+ * within each, Jira's order.
+ */
+export function findProjects<P extends { key: string; name: string }>(projects: readonly P[], typed: string): P[] {
+  const q = typed.trim().toLowerCase();
+  if (!q) return [...projects];
+  const rank = (p: P): number => (p.key.toLowerCase().startsWith(q) ? 0 : p.name.toLowerCase().startsWith(q) ? 1 : p.key.toLowerCase().includes(q) || p.name.toLowerCase().includes(q) ? 2 : 3);
+  return projects
+    .map((p, i) => ({ p, i, r: rank(p) }))
+    .filter((x) => x.r < 3)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.p);
+}

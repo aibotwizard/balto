@@ -14,12 +14,13 @@ Documentation: [docs/](docs/README.md). Agents start at [AGENTS.md](AGENTS.md). 
 ## Try it
 
 ```bash
-node extension-jura/build.mjs                    # dist/ and dist-bridge/bridge.mjs
+node extension-jura/build.mjs                    # dist/, dist-bridge/bridge.mjs, jura-vscode.vsix
+code --install-extension extension-jura/jura-vscode.vsix
 ```
 
 1. Chrome: `chrome://extensions`, Developer mode, **Load unpacked**, choose `extension-jura/dist`. Click Jura's icon.
-2. In the dev container's terminal: `node extension-jura/dist-bridge/bridge.mjs`. It prints a connection code.
-3. In the side panel: your Jira's address, a project, the code.
+2. In VS Code: **Jura: Start the Bridge and Copy the Connection Code**; in a dev container window, install the extension in the container first ("Install in Dev Container"). Or, in the dev container's terminal: `node extension-jura/dist-bridge/bridge.mjs`, which prints the code.
+3. Open the side panel on a tab of your Jira: one click takes its address and the project it shows. Elsewhere, type the address and find the project. Then paste the code.
 
 ## Commands
 

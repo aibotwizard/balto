@@ -208,6 +208,9 @@ function aboutOf(tool, args) {
   return "";
 }
 
+// extension-jura/src/shared/steps.ts
+var CODE = /^[a-z_]{1,40}$/;
+
 // extension-jura/src/bridge/stream.ts
 var ABOUT_MAX = 120;
 var OURS = "mcp__jira__";
@@ -295,7 +298,8 @@ function createConversation(o) {
     const last = events[events.length - 1];
     if (body.kind === "text" && last?.kind === "text" && last.n >= read) last.text += body.text;
     else {
-      events.push({ n: next, ...body });
+      const stamped = body.kind === "prompt" || body.kind === "call" || body.kind === "done" ? { ...body, at: lastAt } : body;
+      events.push({ n: next, ...stamped });
       next += 1;
       if (events.length > keep) events = events.slice(events.length - keep);
     }
@@ -380,7 +384,7 @@ function createConversation(o) {
         add({ kind: "call", id: queued.id, tool, about: aboutOf(tool, args) });
         held = {
           result: queued.result.then((result2) => {
-            add({ kind: "outcome", id: queued.id, ok: result2.ok, note: result2.note });
+            add({ kind: "outcome", id: queued.id, ok: result2.ok, note: result2.note, code: !result2.ok && CODE.test(result2.error) ? result2.error : null });
             return result2;
           })
         };
